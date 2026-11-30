@@ -65,17 +65,15 @@ function drawHeader(
   if (logoImage) {
     const logoSize = 32;
     page.drawImage(logoImage, { x: LEFT, y: y - logoSize + 6, width: logoSize, height: logoSize });
-    page.drawText("DIVA Asso.", { x: LEFT + logoSize + 10, y, size: 16, font: bold, color: colors.primary });
-    page.drawText(`Transaction Archive — ${year}`, {
+    page.drawText(`Archive des Transactions — ${year}`, {
       x: LEFT + logoSize + 10,
-      y: y - 16,
-      size: 10,
-      font,
-      color: colors.muted,
+      y: y - 10,
+      size: 13,
+      font: bold,
+      color: colors.primary,
     });
   } else {
-    page.drawText("DIVA Asso.", { x: LEFT, y, size: 16, font: bold, color: colors.primary });
-    page.drawText(`Transaction Archive — ${year}`, { x: LEFT, y: y - 16, size: 10, font, color: colors.muted });
+    page.drawText(`Archive des Transactions — ${year}`, { x: LEFT, y: y - 10, size: 13, font: bold, color: colors.primary });
   }
   y -= 40;
   page.drawText(`Member: ${memberName}`, { x: LEFT, y, size: 10, font, color: colors.muted });

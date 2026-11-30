@@ -122,7 +122,7 @@ export async function settleContribution(
       paymentSuccessEmailHtml(recipientLang, {
         recipientName: user.name,
         beneficiaryName: contribution.membershipSlot.beneficiaryName,
-        paidByName,
+        paidByName: isRelativePayer ? paidByName : undefined,
         sessionLabel,
         amount: totalPaid,
         transRef: contribution.fapshiTxRef ?? contribution.id,
@@ -580,23 +580,23 @@ export function paymentSuccessEmailHtml(
     <p style="margin-top: 0;">${t("paymentReceivedEmailGreeting", { name: escapeHtml(data.recipientName) })}</p>
     <p>${t("paymentReceivedEmailIntro")}</p>
     
-    <table width="100%" style="margin: 18px 0; border-collapse: collapse; font-size: 14px;">
-      <tr>
+    <table width="100%" style="margin: 18px 0; border-collapse: collapse; font-size: 14px; border: 1px solid rgba(2, 91, 52, 0.15); border-radius: 8px; overflow: hidden;">
+      <tr style="border-bottom: 1px solid rgba(2, 91, 52, 0.1);">
         <td style="${tdLabelStyle}"><strong>${forLabelText} :</strong></td>
         <td style="${tdValStyle}">${namesHtml}</td>
       </tr>
       ${paidByLine}
-      <tr>
+      <tr style="border-bottom: 1px solid rgba(2, 91, 52, 0.1);">
         <td style="${tdLabelStyle}"><strong>${t("contributionLabel")} :</strong></td>
         <td style="${tdValStyle}">${escapeHtml(data.sessionLabel)}</td>
       </tr>
-      <tr>
+      <tr style="border-bottom: 1px solid rgba(2, 91, 52, 0.1);">
         <td style="${tdLabelStyle}"><strong>${t("amountLabel")} :</strong></td>
         <td style="padding: 6px 0; font-weight: 700; color: #003528; text-align: right; vertical-align: top; font-size: 16px;">${formatXAF(data.amount)}</td>
       </tr>
       <tr>
         <td style="${tdLabelStyle}"><strong>${t("transactionIdLabel")} :</strong></td>
-        <td style="padding: 6px 0; font-family: monospace; text-align: right; vertical-align: top; font-size: 13px; word-break: break-all;">${escapeHtml(data.transRef)}</td>
+        <td style="padding: 6px 0; font-family: monospace; text-align: right; vertical-align: top; font-size: 13px; word-break: break-all; color: #025b34;">${escapeHtml(data.transRef)}</td>
       </tr>
     </table>
 

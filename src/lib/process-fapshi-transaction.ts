@@ -5,6 +5,7 @@ import { settleFine } from "@/lib/settle-fine";
 import { scheduleInAppNotifications } from "@/lib/notifications/dispatch";
 import { triggerAutomatedRefund } from "@/lib/trigger-fapshi-refund";
 import { formatXAF } from "@/lib/format-currency";
+import { getNextDueDate } from "@/lib/tontine-engine";
 import type { PaymentAttempt } from "@/generated/prisma/client";
 
 import { TONTINE_TYPE_LABELS as TONTINE_LABELS } from "@/lib/tontine-labels";
@@ -103,10 +104,102 @@ async function settleOrFlagContribution(
   }
 
   if (outcome.kind === "duplicate") {
+    // Check if we can automatically roll forward this duplicate payment to the NEXT cycle
     const slot = await prisma.membershipSlot.findFirst({
       where: { contributions: { some: { id: attempt.contributionId! } } },
-      select: { beneficiaryName: true },
+      include: {
+        membership: { include: { user: true, tontineSession: true } },
+        contributions: { where: { id: attempt.contributionId! } },
+      },
     });
+
+    if (slot && Array.isArray((slot as any).contributions) && (slot as any).contributions.length > 0 && (slot as any).membership?.tontineSession) {
+      const currentContrib = (slot as any).contributions[0];
+      const session = (slot as any).membership.tontineSession;
+      try {
+        const nextDueDate = getNextDueDate(session.type, new Date(currentContrib.dueDate.getTime() + 24 * 3600 * 1000));
+
+        // Check if nextDueDate is already paid
+        const nextPaid = await prisma.contribution.findUnique({
+          where: {
+            membershipSlotId_dueDate: {
+              membershipSlotId: slot.id,
+              dueDate: nextDueDate,
+            },
+          },
+        });
+
+        if (!nextPaid || nextPaid.status !== "PAID") {
+          const rolledContribution = await prisma.contribution.upsert({
+            where: {
+              membershipSlotId_dueDate: {
+                membershipSlotId: slot.id,
+                dueDate: nextDueDate,
+              },
+            },
+            create: {
+              membershipSlotId: slot.id,
+              dueDate: nextDueDate,
+              amountPaid: currentContrib.amountPaid,
+              feePaid: currentContrib.feePaid,
+              finePaid: 0,
+              status: "PAID",
+              paidAt,
+              fapshiTxRef: transId,
+              payerPhone: currentContrib.payerPhone,
+              paidByUserId: currentContrib.paidByUserId,
+            },
+            update: {
+              amountPaid: currentContrib.amountPaid,
+              feePaid: currentContrib.feePaid,
+              finePaid: 0,
+              status: "PAID",
+              paidAt,
+              fapshiTxRef: transId,
+            },
+            include: {
+              membershipSlot: { include: { membership: { include: { user: true, tontineSession: true } } } },
+              paidByUser: true,
+            },
+          });
+
+          await prisma.paymentAttempt.update({
+            where: { id: attempt.id },
+            data: {
+              status: "SUCCESSFUL",
+              contributionId: rolledContribution.id,
+            },
+          });
+
+          await settleContribution(rolledContribution, { paidAt, origin });
+
+          const targetUser = slot.membership.user;
+          const nextDateLabel = nextDueDate.toLocaleDateString("fr-FR", {
+            day: "numeric",
+            month: "long",
+            year: "numeric",
+            timeZone: "Africa/Douala",
+          });
+
+          await scheduleInAppNotifications({
+            tontineSessionId: session.id,
+            type: "PAYMENT_SUCCESS",
+            recipients: [
+              {
+                userId: targetUser.id,
+                message: `🌿 Votre paiement en double pour ${slot.beneficiaryName} a été automatiquement crédité et coché pour la séance suivante du ${nextDateLabel} (« ${session.title || session.type} ») !`,
+                actionUrl: `/sessions/${session.id}`,
+              },
+            ],
+          }).catch(() => {});
+
+          return { status: "SUCCESSFUL" };
+        }
+      } catch (err) {
+        console.error("[processFapshiTransaction] Error rolling duplicate contribution to next cycle:", err);
+      }
+    }
+
     await flagDuplicate(attempt, slot?.beneficiaryName ?? "—");
     return { status: "SUCCESSFUL", duplicate: true };
   }
@@ -195,13 +288,60 @@ async function settleBulkPayment(
     if (!fresh) return { kind: "missing" as const };
     if (fresh.status === "SUCCESSFUL") return { kind: "alreadyProcessed" as const };
 
-    const contributions = await tx.contribution.findMany({ where: { bulkPaymentId: fresh.id } });
+    const contributions = await tx.contribution.findMany({
+      where: { bulkPaymentId: fresh.id },
+      include: {
+        membershipSlot: {
+          include: {
+            membership: { include: { tontineSession: true } },
+          },
+        },
+      },
+    });
     for (const c of contributions) {
       await tx.$queryRaw`SELECT id FROM contributions WHERE id = ${c.id} FOR UPDATE`;
     }
     const claimedIds: string[] = [];
     for (const c of contributions) {
-      if (c.status === "PAID") continue;
+      if (c.status === "PAID") {
+        // Roll forward duplicate payment to the NEXT cycle!
+        try {
+          const sessionType = c.membershipSlot.membership.tontineSession.type;
+          const nextDue = getNextDueDate(sessionType, new Date(c.dueDate.getTime() + 24 * 3600 * 1000));
+          const rolled = await tx.contribution.upsert({
+            where: {
+              membershipSlotId_dueDate: {
+                membershipSlotId: c.membershipSlotId,
+                dueDate: nextDue,
+              },
+            },
+            create: {
+              membershipSlotId: c.membershipSlotId,
+              dueDate: nextDue,
+              amountPaid: c.amountPaid,
+              feePaid: c.feePaid,
+              finePaid: 0,
+              status: "PAID",
+              paidAt,
+              fapshiTxRef: `${transId}-${c.id}-next`,
+              payerPhone: c.payerPhone,
+              paidByUserId: c.paidByUserId,
+            },
+            update: {
+              amountPaid: c.amountPaid,
+              feePaid: c.feePaid,
+              finePaid: 0,
+              status: "PAID",
+              paidAt,
+              fapshiTxRef: `${transId}-${c.id}-next`,
+            },
+          });
+          claimedIds.push(rolled.id);
+        } catch {
+          // If cannot roll forward, keep existing
+        }
+        continue;
+      }
       await tx.contribution.update({
         where: { id: c.id },
         data: { status: "PAID", paidAt, fapshiTxRef: `${transId}-${c.id}` },

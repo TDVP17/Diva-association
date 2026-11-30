@@ -155,6 +155,20 @@ export function WalletClient({
   const [savingPin, setSavingPin] = useState(false);
   const [pinError, setPinError] = useState<string | null>(null);
   const [pinSuccess, setPinSuccess] = useState<string | null>(null);
+  const [pinResetStatus, setPinResetStatus] = useState<string>("NONE");
+  const [requestingReset, setRequestingReset] = useState(false);
+
+  useEffect(() => {
+    if (isPinOpen) {
+      fetch("/api/wallet/pin")
+        .then((res) => res.json())
+        .then((data) => {
+          if (data.hasPin) setHasPin(true);
+          if (data.resetStatus) setPinResetStatus(data.resetStatus);
+        })
+        .catch(() => {});
+    }
+  }, [isPinOpen]);
 
   const searchParams = useSearchParams();
   useEffect(() => {
@@ -410,6 +424,30 @@ export function WalletClient({
     }
   }
 
+  async function handleRequestPinReset() {
+    setRequestingReset(true);
+    setPinError(null);
+    setPinSuccess(null);
+    try {
+      const res = await fetch("/api/wallet/pin", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "request_reset" }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setPinError(data.error || "Impossible d'envoyer la demande.");
+      } else {
+        setPinResetStatus("REQUESTED");
+        setPinSuccess(data.message || "Demande de réinitialisation envoyée à l'administrateur !");
+      }
+    } catch {
+      setPinError("Erreur réseau.");
+    } finally {
+      setRequestingReset(false);
+    }
+  }
+
   async function handleSavePin(e: React.FormEvent) {
     e.preventDefault();
     setPinError(null);
@@ -431,7 +469,7 @@ export function WalletClient({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           pin: newPin,
-          ...(hasPin ? { currentPin } : {}),
+          ...(hasPin && pinResetStatus !== "APPROVED" ? { currentPin } : {}),
         }),
       });
       const data = await res.json();
@@ -440,6 +478,7 @@ export function WalletClient({
         return;
       }
       setHasPin(true);
+      setPinResetStatus("NONE");
       setPinSuccess(data.message || "Code PIN enregistré !");
       setCurrentPin("");
       setNewPin("");
@@ -1425,10 +1464,37 @@ export function WalletClient({
               </div>
             )}
 
+            {pinResetStatus === "APPROVED" && (
+              <div className="p-3 bg-emerald-50 border border-emerald-300 rounded-xl text-xs text-emerald-900 font-medium flex items-start gap-2">
+                <span className="material-symbols-outlined text-[18px] text-emerald-700 shrink-0">verified_user</span>
+                <span>Votre réinitialisation a été approuvée par l&apos;administrateur ! Vous pouvez définir votre nouveau code PIN sans saisir l&apos;ancien.</span>
+              </div>
+            )}
+            {pinResetStatus === "REQUESTED" && (
+              <div className="p-3 bg-amber-50 border border-amber-300 rounded-xl text-xs text-amber-900 font-medium flex items-start gap-2">
+                <span className="material-symbols-outlined text-[18px] text-amber-700 shrink-0">hourglass_top</span>
+                <span>Votre demande de réinitialisation est en attente de validation par l&apos;administrateur.</span>
+              </div>
+            )}
+
             <form onSubmit={handleSavePin} className="flex flex-col gap-3">
-              {hasPin && (
+              {hasPin && pinResetStatus !== "APPROVED" && (
                 <div className="flex flex-col gap-1">
-                  <label className="text-xs font-bold text-slate-700">Code PIN actuel</label>
+                  <div className="flex items-center justify-between">
+                    <label className="text-xs font-bold text-slate-700">Code PIN actuel</label>
+                    <button
+                      type="button"
+                      disabled={requestingReset || pinResetStatus === "REQUESTED"}
+                      onClick={handleRequestPinReset}
+                      className="text-[11px] text-emerald-700 hover:text-emerald-900 font-bold underline cursor-pointer disabled:opacity-50"
+                    >
+                      {pinResetStatus === "REQUESTED"
+                        ? "En attente admin..."
+                        : requestingReset
+                        ? "Envoi..."
+                        : "Code PIN oublié ?"}
+                    </button>
+                  </div>
                   <input
                     type="password"
                     inputMode="numeric"

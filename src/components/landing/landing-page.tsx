@@ -30,10 +30,9 @@ export function LandingPage({ lang }: { lang: Lang }) {
       {/* Header */}
       <header className="w-full sticky top-0 z-40 bg-surface/95 backdrop-blur-sm border-b border-outline-variant/30">
         <div className="max-w-6xl mx-auto px-container-padding h-16 flex items-center justify-between">
-          <Link href="/" className="flex items-center gap-2 min-w-0">
+          <Link href="/" className="flex items-center min-w-0" aria-label="Accueil">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/icons/icon-512.png" alt="DIVA Asso." className="w-8 h-8 rounded-lg flex-shrink-0" />
-            <span className="font-title-md text-title-md text-primary tracking-tight truncate">DIVA Asso.</span>
+            <img src="/new-logo.png?v=2" alt="Logo" className="w-9 h-9 object-contain flex-shrink-0" />
           </Link>
           <div className="flex items-center gap-2 sm:gap-3 flex-shrink-0">
             <LanguageToggle currentLang={lang} />
@@ -166,9 +165,8 @@ export function LandingPage({ lang }: { lang: Lang }) {
         <div className="max-w-6xl mx-auto px-container-padding py-stack-gap-lg flex flex-col sm:flex-row items-center justify-between gap-stack-gap-md">
           <div className="flex items-center gap-2">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/icons/icon-512.png" alt="DIVA Asso." className="w-6 h-6 rounded-md" />
+            <img src="/new-logo.png?v=2" alt="Logo" className="w-8 h-8 object-contain" />
             <div>
-              <p className="font-label-md text-label-md text-on-surface">DIVA Asso.</p>
               <p className="font-label-sm text-[11px] text-on-surface-variant">{t("landingFooterTagline")}</p>
             </div>
           </div>

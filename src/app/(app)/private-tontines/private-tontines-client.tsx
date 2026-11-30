@@ -1615,11 +1615,28 @@ export function PrivateTontinesClient({
                   </div>
 
                   <div className="flex items-center gap-2 flex-wrap">
+                    {t.isCreator && (
+                      <button
+                        type="button"
+                        onClick={() => setManagingId(isOpen ? null : t.id)}
+                        className="px-4 py-2 rounded-xl bg-gradient-to-r from-[#025b34] to-[#003528] text-white border border-[#efc25b]/60 hover:brightness-110 shadow-md font-bold text-xs sm:text-sm transition-all cursor-pointer flex items-center gap-1.5 active:scale-95"
+                      >
+                        <span className="material-symbols-outlined text-[18px] text-[#efc25b]">tune</span>
+                        <span>{isOpen ? "Fermer la gestion" : "Gérer"}</span>
+                        {t.pendingCount > 0 && (
+                          <span className="ml-1 px-1.5 py-0.5 rounded-full bg-[#efc25b] text-[#003528] text-[10px] font-black">
+                            {t.pendingCount}
+                          </span>
+                        )}
+                      </button>
+                    )}
+
                     <Link
                       href={`/sessions/${t.id}`}
-                      className="px-3.5 py-2 rounded-xl bg-emerald-50 text-emerald-900 border border-emerald-200 font-bold text-xs hover:bg-emerald-100 transition-colors"
+                      className="px-3.5 py-2 rounded-xl bg-emerald-50 text-emerald-900 border border-emerald-200 font-bold text-xs hover:bg-emerald-100 transition-colors flex items-center gap-1"
                     >
-                      Ouvrir la cotisation
+                      <span className="material-symbols-outlined text-[16px]">visibility</span>
+                      <span>Ouvrir</span>
                     </Link>
 
                     {/* Non-creator member leave button */}
@@ -1631,22 +1648,6 @@ export function PrivateTontinesClient({
                         className="px-3 py-2 rounded-xl bg-slate-100 hover:bg-red-50 text-slate-700 hover:text-red-700 text-xs font-bold cursor-pointer"
                       >
                         Quitter
-                      </button>
-                    )}
-
-                    {t.isCreator && (
-                      <button
-                        type="button"
-                        onClick={() => setManagingId(isOpen ? null : t.id)}
-                        className="px-3.5 py-2 rounded-xl bg-slate-900 text-white font-bold text-xs hover:bg-slate-800 transition-colors cursor-pointer flex items-center gap-1"
-                      >
-                        <span className="material-symbols-outlined text-[16px]">tune</span>
-                        <span>{isOpen ? "Fermer gestion" : "Gérer"}</span>
-                        {t.pendingCount > 0 && (
-                          <span className="ml-1 px-1.5 py-0.2 rounded-full bg-amber-400 text-slate-900 text-[10px] font-extrabold">
-                            {t.pendingCount}
-                          </span>
-                        )}
                       </button>
                     )}
                   </div>
@@ -1665,22 +1666,22 @@ export function PrivateTontinesClient({
                       {hasReachedMinParticipants ? "check_circle" : "group"}
                     </span>
                     <span>
-                      {approvedMembers.length} / {minParticipants} participants requis pour démarrer
+                      {approvedMembers.length} / {minParticipants} requis pour démarrer
                     </span>
                   </span>
                   {!hasReachedMinParticipants && (
                     <span className="text-[11px] text-slate-500">
-                      (Il manque {minParticipants - approvedMembers.length} participant(s))
+                      ({minParticipants - approvedMembers.length} manquant(s))
                     </span>
                   )}
                 </div>
 
                 {/* Admin approval status banners */}
                 {isPendingAdmin && (
-                  <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-xs text-amber-950 flex items-start gap-2.5">
+                  <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-950 flex items-start gap-2">
                     <span className="material-symbols-outlined text-amber-700 text-[18px] flex-shrink-0">hourglass_top</span>
                     <span>
-                      <strong>En attente de validation par l&apos;admin DIVA Asso :</strong> votre lien d&apos;invitation sécurisé sera automatiquement généré et visible ici dès que l&apos;administration aura approuvé votre cotisation.
+                      <strong>En attente validation admin :</strong> votre lien d&apos;invitation sécurisé sera actif dès approbation.
                     </span>
                   </div>
                 )}

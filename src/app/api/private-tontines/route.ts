@@ -13,6 +13,7 @@ import {
   calculateAdditionalFeeSplit,
   evaluatePrivateLaunchReadiness,
 } from "@/lib/private-tontine-finance";
+import { formatXAF } from "@/lib/format-currency";
 import type { TontineType } from "@/generated/prisma/client";
 
 const ALLOWED_TYPES: TontineType[] = [
@@ -302,7 +303,7 @@ export async function POST(request: Request) {
 
   const user = await prisma.user.findUnique({
     where: { id: userId },
-    select: { id: true, name: true, isBanned: true },
+    select: { id: true, name: true, email: true, preferredLang: true, isBanned: true },
   });
   if (!user || user.isBanned) {
     return NextResponse.json({ error: "Compte non autorisé" }, { status: 403 });
@@ -391,8 +392,8 @@ export async function POST(request: Request) {
         data: {
           membershipId: membership.id,
           beneficiaryName: user.name,
-          officialPosition: 1,
-          ballDrawn: 1,
+          officialPosition: null,
+          ballDrawn: null,
         },
       });
     }
@@ -448,6 +449,44 @@ export async function POST(request: Request) {
       lang: gLang,
     });
     await sendEmailSafe(guarantorUser.email, gTitle, gHtml).catch(() => {});
+  }
+
+  // 1B. Notify Creator that creation is registered and pending validation
+  const creatorLang = user.preferredLang === "en" ? "en" : "fr";
+  const creatorMsg =
+    creatorLang === "fr"
+      ? `Votre demande de création de la cotisation privée « ${created.title} » est enregistrée avec succès. Elle est actuellement en attente de l'accord de votre garant (${guarantorUser.name}) et de la validation administrative DIVA Asso.`
+      : `Your private tontine creation request "${created.title}" was submitted successfully. It is currently awaiting guarantor agreement (${guarantorUser.name}) and DIVA Asso administrative approval.`;
+
+  await scheduleInAppNotifications({
+    tontineSessionId: created.id,
+    type: "ADMIN_BROADCAST",
+    recipients: [
+      {
+        userId: user.id,
+        message: creatorMsg,
+        actionUrl: "/private-tontines",
+      },
+    ],
+  }).catch(() => {});
+
+  if (user.email) {
+    const cTitle =
+      creatorLang === "fr"
+        ? `DIVA Asso — Création de votre cotisation privée « ${created.title} »`
+        : `DIVA Asso — Private Tontine Created: "${created.title}"`;
+    const cHtml = renderBrandedEmailHtml({
+      title: cTitle,
+      bodyText:
+        creatorLang === "fr"
+          ? `Salut ${user.name},\n\nVotre demande de création de la cotisation privée « ${created.title} » a été enregistrée avec succès.\n\n• Montant par versement : ${formatXAF(Number(created.amount))}\n• Garant désigné : ${guarantorUser.name}\n• Statut : En attente de l'accord du garant puis de la validation administrative\n\nDès que votre garant aura accepté et que l'administrateur aura validé votre cotisation, vous recevrez automatiquement votre lien d'invitation sécurisé à partager à vos proches.`
+          : `Hello ${user.name},\n\nYour request to create the private tontine "${created.title}" was submitted successfully.\n\n• Amount per turn: ${formatXAF(Number(created.amount))}\n• Designated guarantor: ${guarantorUser.name}\n• Status: Awaiting guarantor acceptance and administrative approval\n\nOnce approved, you will receive your secure invitation link to share with your members.`,
+      actionUrl: "/private-tontines",
+      actionLabel: creatorLang === "fr" ? "Voir mes cotisations" : "View my cotisations",
+      recipientName: user.name,
+      lang: creatorLang,
+    });
+    await sendEmailSafe(user.email, cTitle, cHtml).catch(() => {});
   }
 
   // 2. Notify all Admins to inspect & approve (noting guarantor pending)

@@ -17,10 +17,9 @@ export function LegalPageShell({
     <div className="min-h-screen flex flex-col bg-background">
       <header className="w-full sticky top-0 z-40 bg-surface/95 backdrop-blur-sm border-b border-outline-variant/30">
         <div className="max-w-3xl mx-auto px-container-padding h-16 flex items-center justify-between">
-          <Link href="/" className="flex items-center gap-2 min-w-0">
+          <Link href="/" className="flex items-center min-w-0" aria-label="Accueil">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/icons/icon-512.png" alt="DIVA Asso." className="w-8 h-8 rounded-lg flex-shrink-0" />
-            <span className="font-title-md text-title-md text-primary tracking-tight truncate">DIVA Asso.</span>
+            <img src="/new-logo.png?v=2" alt="Logo" className="w-8 h-8 object-contain flex-shrink-0" />
           </Link>
           <LanguageToggle currentLang={lang} />
         </div>
@@ -37,7 +36,7 @@ export function LegalPageShell({
       <footer className="border-t border-outline-variant/30 bg-surface py-stack-gap-lg">
         <div className="max-w-3xl mx-auto px-container-padding text-center">
           <Link href="/" className="font-label-sm text-label-sm text-primary hover:underline">
-            ← DIVA Asso.
+            ← Accueil
           </Link>
         </div>
       </footer>

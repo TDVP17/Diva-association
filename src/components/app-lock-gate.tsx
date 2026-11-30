@@ -144,14 +144,14 @@ export function AppLockGate({ lang }: { lang: Lang }) {
     >
       <div className="w-full max-w-sm bg-white rounded-3xl p-6 sm:p-8 shadow-2xl border border-slate-100 flex flex-col items-center text-center">
         {/* App Logo */}
-        <div className="relative mb-4">
+        <div className="relative mb-5">
           <div className="w-20 h-20 rounded-2xl bg-white shadow-md border border-slate-100 flex items-center justify-center p-2">
             <Image
-              src="/icons/icon-192.png"
-              alt="DIVA Asso"
+              src="/new-logo.png?v=2"
+              alt="Logo"
               width={64}
               height={64}
-              className="w-16 h-16 object-contain rounded-xl"
+              className="w-16 h-16 object-contain"
               priority
             />
           </div>
@@ -159,9 +159,6 @@ export function AppLockGate({ lang }: { lang: Lang }) {
             <span className="material-symbols-outlined text-[16px]">lock</span>
           </div>
         </div>
-
-        {/* Brand under logo */}
-        <p className="font-bold text-base text-primary tracking-tight mb-1">DIVA Asso.</p>
 
         {/* Lock Info */}
         <h2 className="font-semibold text-lg text-slate-800 mb-1">

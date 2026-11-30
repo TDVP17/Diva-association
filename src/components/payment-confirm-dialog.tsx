@@ -567,13 +567,13 @@ export function PaymentConfirmDialog({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 px-container-padding"
+      className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 px-3 sm:px-4 pb-20 sm:pb-4"
       role="dialog"
       aria-modal="true"
       onClick={step === "form" ? onClose : undefined}
     >
       <div
-        className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-2xl bg-surface p-6 shadow-xl"
+        className="w-full max-w-md max-h-[85dvh] sm:max-h-[90vh] overflow-y-auto rounded-2xl bg-surface p-4 sm:p-6 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         {step === "form" && (
@@ -761,11 +761,11 @@ export function PaymentConfirmDialog({
                       : quote.baseTotal;
 
                   return (walletBalance ?? 0) >= targetAmt ? (
-                    <div className="flex gap-3">
+                    <div className="flex items-center gap-2.5 pt-1">
                       <button
                         type="button"
                         onClick={onClose}
-                        className="flex-1 px-3 py-2.5 rounded-xl border border-outline text-on-surface text-xs font-bold hover:bg-surface-variant/50 transition-colors"
+                        className="flex-1 h-11 px-3 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs sm:text-sm flex items-center justify-center transition-colors cursor-pointer"
                       >
                         {t("cancelAction")}
                       </button>
@@ -773,15 +773,20 @@ export function PaymentConfirmDialog({
                         type="button"
                         onClick={handlePayWithWallet}
                         disabled={payingWithWallet || submitting}
-                        className="flex-1 py-2.5 px-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs sm:text-sm cursor-pointer disabled:opacity-50 flex items-center justify-center gap-1.5 shadow-sm transition-all"
+                        className="flex-1 h-11 px-3 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs sm:text-sm cursor-pointer disabled:opacity-50 flex items-center justify-center gap-1.5 shadow-sm transition-all"
                       >
                         {payingWithWallet ? (
-                          <span>{lang === "fr" ? "Paiement en cours..." : "Processing..."}</span>
+                          <span>{lang === "fr" ? "Paiement..." : "Processing..."}</span>
                         ) : (
-                          <>
-                            <span className="material-symbols-outlined text-[17px]">bolt</span>
-                            <span>{lang === "fr" ? `Confirmer (${formatXAF(targetAmt)})` : `Confirm (${formatXAF(targetAmt)})`}</span>
-                          </>
+                          <div className="flex flex-col items-center justify-center leading-tight">
+                            <span className="font-extrabold text-xs sm:text-sm flex items-center gap-1">
+                              <span className="material-symbols-outlined text-[16px]">bolt</span>
+                              <span>{lang === "fr" ? "Confirmer" : "Confirm"}</span>
+                            </span>
+                            <span className="text-[10px] sm:text-[11px] font-medium opacity-90">
+                              {formatXAF(targetAmt)}
+                            </span>
+                          </div>
                         )}
                       </button>
                     </div>
@@ -946,21 +951,32 @@ export function PaymentConfirmDialog({
 
                 {payError && <p className="font-label-sm text-label-sm text-error mt-3">{payError}</p>}
 
-                <div className="flex gap-3 mt-4">
+                <div className="flex items-center gap-2.5 pt-1 mt-4">
                   <button
+                    type="button"
                     onClick={onClose}
-                    className="flex-1 px-3 py-1.5 rounded-lg border border-outline text-on-surface text-xs font-bold hover:bg-surface-variant/50 transition-colors"
+                    className="flex-1 h-11 px-3 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs sm:text-sm flex items-center justify-center transition-colors cursor-pointer"
                   >
                     {t("cancelAction")}
                   </button>
                   <button
+                    type="button"
                     onClick={() => handleConfirm()}
                     disabled={!quote || submitting || isCurrentOperatorSuspended || (usingNewNumber ? !phone.trim() || isOperatorInvalid : !selectedMethodId)}
-                    className="flex-1 px-3 py-1.5 rounded-lg bg-primary text-on-primary text-xs font-bold hover:opacity-90 active:scale-95 transition-all disabled:opacity-60 cursor-pointer"
+                    className="flex-1 h-11 px-3 rounded-xl bg-primary hover:bg-primary/95 text-on-primary font-bold text-xs sm:text-sm active:scale-95 transition-all disabled:opacity-60 cursor-pointer flex items-center justify-center text-center shadow-sm"
                   >
-                    {submitting
-                      ? t("redirectingToFapshi")
-                      : (lang === "fr" ? `Payer ${formatXAF(totalCharged)}` : `Pay ${formatXAF(totalCharged)}`)}
+                    {submitting ? (
+                      <span>{t("redirectingToFapshi")}</span>
+                    ) : (
+                      <div className="flex flex-col items-center justify-center leading-tight">
+                        <span className="font-extrabold text-xs sm:text-sm">
+                          {lang === "fr" ? "Cotiser" : "Pay"}
+                        </span>
+                        <span className="text-[10px] sm:text-[11px] font-medium opacity-90">
+                          {formatXAF(totalCharged)}
+                        </span>
+                      </div>
+                    )}
                   </button>
                 </div>
               </div>

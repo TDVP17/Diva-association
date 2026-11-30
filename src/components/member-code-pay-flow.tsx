@@ -131,9 +131,8 @@ export function MemberCodePayFlow({
   const [confirmSlotId, setConfirmSlotId] = useState<string | null>(null);
   const confirmSlot = slots.find((s) => s.slotId === confirmSlotId);
 
-  // Slots already paid vs unpaid
+  // Slots to fund
   const unpaidSlots = slots.filter((s) => !s.alreadyPaid);
-  const alreadyPaidSlots = slots.filter((s) => s.alreadyPaid);
 
   if (!member) {
     return (
@@ -390,66 +389,6 @@ export function MemberCodePayFlow({
           </div>
         )}
       </div>
-
-      {alreadyPaidSlots.length > 0 && (
-        <div className="mt-2">
-          <h3 className="font-label-sm text-xs font-semibold uppercase text-emerald-800 tracking-wider mb-2 flex items-center gap-1.5">
-            <span className="material-symbols-outlined text-[16px] text-emerald-600">verified</span>
-            {t("checkedPaid")} ({alreadyPaidSlots.length})
-          </h3>
-          <div className="flex flex-col gap-2">
-            {alreadyPaidSlots.map((s) => (
-              <div
-                key={s.slotId}
-                className="bg-[#f0fdf4] rounded-xl border border-emerald-200/80 p-3.5 flex items-center justify-between gap-3"
-              >
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <span className="material-symbols-outlined text-emerald-600 text-xl font-bold flex-shrink-0">
-                    check_circle
-                  </span>
-                  <div className="min-w-0">
-                    <p className="font-label-md text-label-md text-emerald-950 font-medium truncate">{s.tontineSessionTitle}</p>
-                    <p className="font-label-sm text-xs text-emerald-800/80 truncate">
-                      {s.beneficiaryName} — {formatXAF(s.amount)}
-                    </p>
-                  </div>
-                </div>
-                {s.receiptUrl ? (
-                  <div className="flex items-center gap-1.5 flex-shrink-0">
-                    <a
-                      href={s.receiptUrl.startsWith("/") ? s.receiptUrl : `/api/files/${s.receiptUrl}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-100 hover:bg-emerald-200 text-emerald-800 text-xs font-bold transition-colors shadow-2xs cursor-pointer"
-                    >
-                      <span className="material-symbols-outlined text-[14px]">download</span>
-                      <span>{lang === "fr" ? "Reçu" : "Receipt"}</span>
-                    </a>
-                    <a
-                      href={`https://api.whatsapp.com/send?text=${encodeURIComponent(
-                        lang === "fr"
-                          ? `Salut, voici le reçu de cotisation pour ${s.beneficiaryName} (${s.tontineSessionTitle}) : ${s.receiptUrl.startsWith("http") ? s.receiptUrl : `${typeof window !== "undefined" ? window.location.origin : ""}${s.receiptUrl.startsWith("/") ? s.receiptUrl : `/api/files/${s.receiptUrl}`}`}`
-                          : `Hello, here is the contribution receipt for ${s.beneficiaryName} (${s.tontineSessionTitle}): ${s.receiptUrl.startsWith("http") ? s.receiptUrl : `${typeof window !== "undefined" ? window.location.origin : ""}${s.receiptUrl.startsWith("/") ? s.receiptUrl : `/api/files/${s.receiptUrl}`}`}`,
-                      )}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#25D366] hover:bg-[#128C7E] text-white text-xs font-semibold shadow-2xs cursor-pointer"
-                    >
-                      <span className="material-symbols-outlined text-[14px]">share</span>
-                      <span>WhatsApp</span>
-                    </a>
-                  </div>
-                ) : (
-                  <span className="flex-shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#d1fae5] text-[#065f46] text-xs font-semibold">
-                    <span className="material-symbols-outlined text-[13px]">check</span>
-                    {t("checkedPaid")}
-                  </span>
-                )}
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
 
       {confirmSlot && (
         <PaymentConfirmDialog

@@ -229,12 +229,11 @@ export function renderBrandedEmailHtml(params: BrandedEmailParams): string {
 
         <!-- En-tête avec Logo Officiel DIVA Asso et Badge Coucou mon Asso -->
         <tr>
-          <td style="padding: 26px 24px 22px; text-align: center; background: linear-gradient(180deg, #003528 0%, #025b34 100%); border-bottom: 2px solid #efc25b;">
+          <td style="padding: 26px 24px 22px; text-align: center; background: linear-gradient(180deg, #003528 0%, #025b34 100%);">
             <a href="${baseUrl}" target="_blank" style="text-decoration: none; display: inline-block;">
-              <img src="${logoUrl}" alt="DIVA Asso" width="68" height="68" style="display: block; margin: 0 auto 10px; object-fit: contain;" />
-              <span style="display: block; font-size: 22px; font-weight: 800; color: #ffffff; letter-spacing: -0.5px;">DIVA Asso.</span>
+              <img src="${logoUrl}" alt="DIVA Asso" width="68" height="68" style="display: block; margin: 0 auto; border: 0; outline: none; background: transparent; object-fit: contain;" />
             </a>
-            <div style="display: inline-block; margin-top: 10px; background-color: rgba(239, 194, 91, 0.2); border: 1px solid #efc25b; color: #efc25b; padding: 4px 16px; border-radius: 20px; font-size: 13px; font-weight: 800; letter-spacing: 0.3px;">
+            <div style="display: inline-block; margin-top: 12px; background-color: rgba(239, 194, 91, 0.2); border: 1px solid #efc25b; color: #efc25b; padding: 4px 16px; border-radius: 20px; font-size: 13px; font-weight: 800; letter-spacing: 0.3px;">
               Coucou mon Asso 🌿
             </div>
           </td>
@@ -253,7 +252,7 @@ export function renderBrandedEmailHtml(params: BrandedEmailParams): string {
 
         <!-- Pied de page -->
         <tr>
-          <td style="padding: 22px 24px 26px; background: linear-gradient(180deg, #025b34 0%, #003528 100%); border-top: 1px solid #003528; text-align: center; color: #d1fae5;">
+          <td style="padding: 22px 24px 26px; background: linear-gradient(180deg, #025b34 0%, #003528 100%); border-top: 2px solid #efc25b; text-align: center; color: #d1fae5;">
             <p style="font-size: 12px; color: #ffffff; margin: 0 0 6px 0; font-weight: 600;">
               <strong>DIVA Asso.</strong> — ${
                 params.lang === "en"
@@ -385,7 +384,7 @@ export async function sendWelcomeAndAdminNotifications(params: {
       const adminEmailHtml = renderBrandedEmailHtml({
         title: "Nouveau membre inscrit sur la plateforme",
         bodyHtml: `
-          <p>Bonjour,</p>
+          <p>Salut,</p>
           <p>Un nouvel utilisateur vient de créer son compte sur DIVA Asso :</p>
           <ul style="padding-left: 20px; line-height: 1.8;">
             <li><strong>Nom :</strong> ${params.name}</li>

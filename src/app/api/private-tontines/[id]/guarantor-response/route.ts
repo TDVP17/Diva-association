@@ -61,10 +61,19 @@ export async function POST(
     ...(decision === "REJECT" && rejectionReason ? { guarantorRejectionReason: rejectionReason } : {}),
   };
 
+  const isRejected = decision === "REJECT";
   await prisma.tontineSession.update({
     where: { id },
     data: {
       privateConfig: updatedConfig,
+      ...(isRejected
+        ? {
+            status: "CLOSED",
+            softDeletedAt: new Date(),
+            privateApprovalStatus: "REJECTED",
+            privateRejectionReason: `Demande annulée automatiquement : le garant désigné (${guarantorUser?.name || "Garant"}) a refusé la prise en charge${rejectionReason ? ` (${rejectionReason})` : ""}.`,
+          }
+        : {}),
     },
   });
 
@@ -77,8 +86,8 @@ export async function POST(
             ? `🤝 ${guarantorUser?.name || "Votre garant"} a accepté de vous cautionner pour « ${tontine.title} » 🎉 ! Votre dossier est désormais transmis à l'administration DIVA Asso pour validation finale 🛡️.`
             : `🤝 ${guarantorUser?.name || "Your guarantor"} accepted to guarantee you for "${tontine.title}" 🎉! Your application is now with DIVA Asso admin for final validation 🛡️.`)
         : (creatorLang === "fr"
-            ? `⚠️ ${guarantorUser?.name || "Votre garant"} a décliné votre demande de cautionnement pour « ${tontine.title} ». Vous pouvez sélectionner un autre garant 🤝.`
-            : `⚠️ ${guarantorUser?.name || "Your guarantor"} declined your guarantee request for "${tontine.title}". You may select another guarantor 🤝.`);
+            ? `⚠️ Votre demande de création de la cotisation privée « ${tontine.title} » a été automatiquement annulée car ${guarantorUser?.name || "votre garant désigné"} a refusé d'en être le garant.`
+            : `⚠️ Your private tontine request "${tontine.title}" was automatically cancelled because ${guarantorUser?.name || "your designated guarantor"} declined to guarantee it.`);
 
     await scheduleInAppNotifications({
       tontineSessionId: tontine.id,
@@ -96,7 +105,7 @@ export async function POST(
       const emailTitle =
         decision === "ACCEPT"
           ? (creatorLang === "fr" ? "🤝 Cautionnement validé par votre garant ! 🎉" : "🤝 Guarantee confirmed by your guarantor! 🎉")
-          : (creatorLang === "fr" ? "⚠️ Réponse à votre demande de garant" : "⚠️ Update on your guarantor request");
+          : (creatorLang === "fr" ? "⚠️ Cotisation privée annulée — Refus du garant" : "⚠️ Private tontine cancelled — Guarantor declined");
 
       const emailHtml = renderBrandedEmailHtml({
         title: emailTitle,

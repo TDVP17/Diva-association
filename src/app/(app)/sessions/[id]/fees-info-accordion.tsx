@@ -7,10 +7,12 @@ interface FeesInfoAccordionProps {
   lang: Lang;
   contributionAmount?: number;
   serviceFee?: number;
+  isPrivate?: boolean;
 }
 
 export function FeesInfoAccordion({
   lang,
+  isPrivate = false,
 }: FeesInfoAccordionProps) {
   const [isOpen, setIsOpen] = useState(false);
   const isFr = lang === "fr";
@@ -32,8 +34,14 @@ export function FeesInfoAccordion({
               <h2 className="font-title-sm text-title-sm text-on-surface font-bold">
                 {isFr ? "Comment fonctionnent les frais ?" : "How Do Fees Work?"}
               </h2>
-              <span className="font-label-sm text-xs px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200/80 font-semibold">
-                {isFr ? "Cotisations publiques" : "Public Cotisations"}
+              <span className={`font-label-sm text-xs px-2.5 py-0.5 rounded-full border font-semibold ${
+                isPrivate
+                  ? "bg-amber-50 text-amber-800 border-amber-200/80"
+                  : "bg-emerald-50 text-emerald-800 border-emerald-200/80"
+              }`}>
+                {isPrivate
+                  ? (isFr ? "Cotisation privée" : "Private Cotisation")
+                  : (isFr ? "Cotisation publique" : "Public Cotisation")}
               </span>
             </div>
             <p className="font-label-sm text-xs text-on-surface-variant mt-0.5">
@@ -64,9 +72,9 @@ export function FeesInfoAccordion({
       {isOpen && (
         <div className="border-t border-surface-variant p-4 sm:p-5 bg-surface-container-low/30 space-y-3">
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-            {/* 1. Frais de paiement Orange / MTN */}
+            {/* 1. Frais de paiement */}
             <div className="p-3.5 bg-white rounded-xl border border-surface-variant flex flex-col justify-between">
-              <div className="flex items-center gap-2 mb-2">
+              <div className="flex items-center gap-2 mb-1.5">
                 <div className="w-8 h-8 rounded-lg bg-primary/10 text-primary flex items-center justify-center flex-shrink-0">
                   <span className="material-symbols-outlined text-[18px]">phone_android</span>
                 </div>
@@ -74,19 +82,25 @@ export function FeesInfoAccordion({
                   <h3 className="font-semibold text-on-surface text-xs sm:text-sm">
                     {isFr ? "Frais de paiement" : "Payment Fees"}
                   </h3>
-                  <span className="text-[11px] font-bold text-primary">3,1 % (Orange / MTN)</span>
+                  <span className="text-[11px] font-bold text-primary">
+                    {isPrivate ? "0% Portefeuille" : "0% Portefeuille · 3,1% Mobile"}
+                  </span>
                 </div>
               </div>
               <p className="text-xs text-on-surface-variant leading-relaxed">
                 {isFr
-                  ? "Les frais de paiement chez Orange ou MTN sont de 3,1% sur le montant total à cotiser (uniquement pour les cotisations publiques)."
-                  : "Payment fees on Orange or MTN are 3.1% on the total amount to contribute (public cotisations only)."}
+                  ? (isPrivate
+                      ? "0% de frais via votre Portefeuille virtuel DIVA Asso, ou frais standards de l'opérateur en Mobile Money."
+                      : "0% de frais par Portefeuille DIVA Asso. 3,1% de frais d'opérateur en paiement direct Orange/MTN.")
+                  : (isPrivate
+                      ? "0% fees via DIVA Wallet, or standard operator fees via Mobile Money."
+                      : "0% fees with DIVA Wallet. 3.1% telecom fee on direct Mobile Money payments.")}
               </p>
             </div>
 
-            {/* 2. Gain du tour (+25% des frais) */}
+            {/* 2. À la bouffe */}
             <div className="p-3.5 bg-white rounded-xl border border-surface-variant flex flex-col justify-between">
-              <div className="flex items-center gap-2 mb-2">
+              <div className="flex items-center gap-2 mb-1.5">
                 <div className="w-8 h-8 rounded-lg bg-emerald-500/10 text-emerald-700 flex items-center justify-center flex-shrink-0">
                   <span className="material-symbols-outlined text-[18px]">emoji_events</span>
                 </div>
@@ -95,20 +109,24 @@ export function FeesInfoAccordion({
                     {isFr ? "À la bouffe" : "When Eating the Pot"}
                   </h3>
                   <span className="text-[11px] font-bold text-emerald-700">
-                    {isFr ? "+ 25 % des frais" : "+ 25% of Fees"}
+                    {isPrivate ? "Règles personnalisées" : "+ 25 % des frais"}
                   </span>
                 </div>
               </div>
               <p className="text-xs text-on-surface-variant leading-relaxed">
                 {isFr
-                  ? "Lorsqu'il bouffe, il bouffe le montant à cotiser + 25% des frais."
-                  : "When eating the pot, the member receives the contribution amount + 25% of fees."}
+                  ? (isPrivate
+                      ? "Le bénéficiaire reçoit la cagnotte intégrale selon les paramètres configurés par le créateur de cette cotisation privée."
+                      : "Le bénéficiaire du tour encaisse la totalité du pot + 25% des frais de cotisation de la séance.")
+                  : (isPrivate
+                      ? "The beneficiary receives the full pot according to settings configured by the private manager."
+                      : "The round beneficiary collects the full pot + 25% of the session fees.")}
               </p>
             </div>
 
-            {/* 3. Amendes de retard (50% reversés) */}
+            {/* 3. Amendes de retard */}
             <div className="p-3.5 bg-white rounded-xl border border-surface-variant flex flex-col justify-between">
-              <div className="flex items-center gap-2 mb-2">
+              <div className="flex items-center gap-2 mb-1.5">
                 <div className="w-8 h-8 rounded-lg bg-amber-500/10 text-amber-700 flex items-center justify-center flex-shrink-0">
                   <span className="material-symbols-outlined text-[18px]">gavel</span>
                 </div>
@@ -117,14 +135,18 @@ export function FeesInfoAccordion({
                     {isFr ? "En cas de retard" : "Late Fines"}
                   </h3>
                   <span className="text-[11px] font-bold text-amber-700">
-                    {isFr ? "50 % des amendes" : "50% of Fines"}
+                    {isPrivate ? "Paramétré par le créateur" : "50 % au bénéficiaire"}
                   </span>
                 </div>
               </div>
               <p className="text-xs text-on-surface-variant leading-relaxed">
                 {isFr
-                  ? "Pour les amendes en cas de retard : 50% de chaque personne qui a cotisé en retard est ajouté sur son compte uniquement lorsqu'il bouffe."
-                  : "For late fines: 50% of each late contributor's fine is added to their account only when they eat the pot."}
+                  ? (isPrivate
+                      ? "Pénalités appliquées selon les montants et le délai choisis par le créateur lors de la création de la cotisation privée."
+                      : "50% de chaque amende payée par un retardataire est automatiquement reversée au bénéficiaire du tour.")
+                  : (isPrivate
+                      ? "Penalties applied based on amounts and delay chosen by the private creator."
+                      : "50% of late fines paid are credited directly to the turn beneficiary.")}
               </p>
             </div>
           </div>

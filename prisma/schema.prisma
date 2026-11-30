@@ -342,6 +342,9 @@ model User {
   walletPinSetAt           DateTime?
   walletPinFailedAttempts  Int       @default(0)
   walletPinLockedUntil     DateTime?
+  walletPinResetStatus     String?   @default("NONE")
+  walletPinResetRequestedAt DateTime?
+  walletPinResetApprovedAt DateTime?
   /// Horodatage du dernier changement de numéro de téléphone (verrouillage 48h des retraits).
   phoneChangedAt       DateTime?
   isBanned             Boolean   @default(false)

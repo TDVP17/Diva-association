@@ -138,22 +138,22 @@ async function sendAdminSecurityAlert({
       <h2 style="color: #b91c1c; margin-top: 0;">🚨 Alerte Sécurité DIVA : Tentative suspecte de connexion</h2>
       <p>Un utilisateur a échoué <strong>${failureCount} fois</strong> consécutivement à se connecter à la plateforme.</p>
       
-      <table style="width: 100%; border-collapse: collapse; margin: 16px 0; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px;">
+      <table style="width: 100%; border-collapse: collapse; margin: 16px 0; background: #f1f5f3; border: 1px solid rgba(2, 91, 52, 0.2); border-radius: 8px;">
         <tr>
-          <td style="padding: 10px; font-weight: bold; border-bottom: 1px solid #e2e8f0;">📧 Compte ciblé :</td>
-          <td style="padding: 10px; border-bottom: 1px solid #e2e8f0;"><code>${targetEmail}</code></td>
+          <td style="padding: 10px; font-weight: bold; border-bottom: 1px solid rgba(2, 91, 52, 0.12);">📧 Compte ciblé :</td>
+          <td style="padding: 10px; border-bottom: 1px solid rgba(2, 91, 52, 0.12);"><code>${targetEmail}</code></td>
         </tr>
         <tr>
-          <td style="padding: 10px; font-weight: bold; border-bottom: 1px solid #e2e8f0;">🌐 Adresse IP :</td>
-          <td style="padding: 10px; border-bottom: 1px solid #e2e8f0;"><code>${ip}</code></td>
+          <td style="padding: 10px; font-weight: bold; border-bottom: 1px solid rgba(2, 91, 52, 0.12);">🌐 Adresse IP :</td>
+          <td style="padding: 10px; border-bottom: 1px solid rgba(2, 91, 52, 0.12);"><code>${ip}</code></td>
         </tr>
         <tr>
-          <td style="padding: 10px; font-weight: bold; border-bottom: 1px solid #e2e8f0;">📍 Pays / Localisation :</td>
-          <td style="padding: 10px; border-bottom: 1px solid #e2e8f0;">${country}</td>
+          <td style="padding: 10px; font-weight: bold; border-bottom: 1px solid rgba(2, 91, 52, 0.12);">📍 Pays / Localisation :</td>
+          <td style="padding: 10px; border-bottom: 1px solid rgba(2, 91, 52, 0.12);">${country}</td>
         </tr>
         <tr>
-          <td style="padding: 10px; font-weight: bold; border-bottom: 1px solid #e2e8f0;">🕒 Heure (Cameroun) :</td>
-          <td style="padding: 10px; border-bottom: 1px solid #e2e8f0;">${cameroonTime}</td>
+          <td style="padding: 10px; font-weight: bold; border-bottom: 1px solid rgba(2, 91, 52, 0.12);">🕒 Heure (Cameroun) :</td>
+          <td style="padding: 10px; border-bottom: 1px solid rgba(2, 91, 52, 0.12);">${cameroonTime}</td>
         </tr>
         <tr>
           <td style="padding: 10px; font-weight: bold;">💻 Navigateur :</td>

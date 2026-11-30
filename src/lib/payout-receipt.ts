@@ -51,22 +51,20 @@ export async function generatePayoutReceiptPdf(data: PayoutReceiptData): Promise
     const logoImage = await doc.embedPng(logoBytes);
     const logoSize = 42;
     page.drawImage(logoImage, { x: left, y: y - logoSize + 10, width: logoSize, height: logoSize });
-    page.drawText("DIVA Asso.", { x: left + logoSize + 12, y, size: 20, font: bold, color: primary });
     page.drawText("Reçu Officiel de Versement — Gain de Tontine", {
       x: left + logoSize + 12,
-      y: y - 18,
-      size: 11,
+      y: y - 10,
+      size: 13,
       font: bold,
-      color: emeraldAccent,
+      color: primary,
     });
   } catch {
-    page.drawText("DIVA Asso.", { x: left, y, size: 20, font: bold, color: primary });
     page.drawText("Reçu Officiel de Versement — Gain de Tontine", {
       x: left,
-      y: y - 18,
-      size: 11,
+      y: y - 10,
+      size: 13,
       font: bold,
-      color: emeraldAccent,
+      color: primary,
     });
   }
 

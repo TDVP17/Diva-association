@@ -1428,7 +1428,7 @@ export const translations = {
     receiptConfirmed: "Merci — votre confirmation de réception a été enregistrée.",
     couldNotSubmitPayoutDetails: "Impossible de soumettre vos coordonnées de paiement. Veuillez réessayer.",
     autoReplySupport:
-      "Bonjour {name}, pouvez-vous décrire votre problème en détail ? DIVA Asso vous répondra sous peu.",
+      "Salut {name}, pouvez-vous décrire votre problème en détail ? DIVA Asso vous répondra sous peu.",
     helpCenterTitle: "Centre d'aide",
     helpAndSupport: "Aide et support",
     contactAdminSupport: "Contacter DIVA Asso",
@@ -2575,7 +2575,7 @@ export function formatTranslation(template: string, vars: Record<string, string>
   if (!nameVal) {
     result = result
       .replace(/Salut,\s*\{name\}\s*👋/g, "Salut 👋")
-      .replace(/Bonjour,\s*\{name\}\s*👋/g, "Bonjour 👋")
+      .replace(/Bonjour,\s*\{name\}\s*👋/g, "Salut 👋")
       .replace(/Hello,\s*\{name\}\s*👋/g, "Hello 👋")
       .replace(/Hi,\s*\{name\}\s*👋/g, "Hi 👋")
       .replace(/,\s*\{name\}/g, "")

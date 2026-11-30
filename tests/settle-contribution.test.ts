@@ -84,8 +84,8 @@ describe("settleContribution — recipient-language email/WhatsApp", () => {
     expect(sendEmailSafe).toHaveBeenCalledTimes(1);
     const [, subject, html] = sendEmailSafe.mock.calls[0];
     expect(subject).toMatch(/^Paiement reçu — /);
-    expect(html).toContain("Bonjour Marie Fotso,");
-    expect(html).toContain("🎉 Votre contribution a été reçue avec succès.");
+    expect(html).toContain("Salut Marie Fotso,");
+    expect(html).toContain("Votre contribution a été reçue avec succès");
   });
 
   it("sends the beneficiary's payment-success email in English when preferredLang is en", async () => {
@@ -161,7 +161,8 @@ describe("settleContribution — recipient-language email/WhatsApp", () => {
     expect(html).not.toContain("2\u00A0681");
     expect(html).not.toContain("3,1%");
     expect(html).not.toContain("3.1%");
-    expect(html).toContain("Merci pour votre contribution chez DIVA asso.");
+    expect(html).toContain("Merci");
+    expect(html).toContain("pour votre contribution chez DIVA asso");
     expect(html).not.toContain("caisse commune");
     expect(generateReceiptPdf).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -238,7 +239,8 @@ describe("settleContributionsBatch — consolidated single email for multiple sl
     expect(html).not.toContain("8\u00A0042");
     expect(html).not.toContain("8 042");
     expect(html).toContain("fapshi-tx-999");
-    expect(html).toContain("Merci pour votre contribution chez DIVA asso.");
+    expect(html).toContain("Merci");
+    expect(html).toContain("pour votre contribution chez DIVA asso");
     expect(html).toContain("/api/files/receipts/user-1/bulk-blk-1-owner.pdf");
 
     // Only 1 consolidated in-app notification to the member
@@ -276,7 +278,8 @@ describe("settleContributionsBatch — consolidated single email for multiple sl
     expect(ownerCall[2]).toContain("Joël3");
     expect(ownerCall[2]).toContain("Tantine Grace");
     expect(ownerCall[2]).toContain(formatXAF(7800));
-    expect(ownerCall[2]).toContain("Merci pour votre contribution chez DIVA asso.");
+    expect(ownerCall[2]).toContain("Merci");
+    expect(ownerCall[2]).toContain("pour votre contribution chez DIVA asso");
 
     // Relative payer gets EN email citing all 3 names + 7 800 FCFA + EN closing line
     expect(payerCall[1]).toBe("Payment sent — Chaque dimanche");

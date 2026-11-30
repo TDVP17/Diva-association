@@ -253,6 +253,7 @@ export default async function SessionDetailPage({
             lang={lang}
             contributionAmount={Number(tontineSession.amount)}
             serviceFee={Number(tontineSession.fee)}
+            isPrivate={Boolean(tontineSession.isPrivate)}
           />
           <FinesInfoAccordion
             lang={lang}
@@ -292,6 +293,7 @@ export default async function SessionDetailPage({
             lang={lang}
             contributionAmount={Number(tontineSession.amount)}
             serviceFee={Number(tontineSession.fee)}
+            isPrivate={Boolean(tontineSession.isPrivate)}
           />
           <FinesInfoAccordion
             lang={lang}
@@ -372,6 +374,7 @@ export default async function SessionDetailPage({
             lang={lang}
             contributionAmount={Number(tontineSession.amount)}
             serviceFee={Number(tontineSession.fee)}
+            isPrivate={Boolean(tontineSession.isPrivate)}
           />
           <FinesInfoAccordion
             lang={lang}
@@ -598,8 +601,37 @@ export default async function SessionDetailPage({
     now: new Date(),
   });
 
+  const isPrivatePending = tontineSession.isPrivate && tontineSession.privateApprovalStatus !== "APPROVED";
+  const isDraftOrPending = tontineSession.status === "DRAFT" || isPrivatePending;
+
   return (
     <main className="px-container-padding py-stack-gap-lg max-w-3xl lg:max-w-5xl mx-auto w-full pb-32">
+      {/* Bannière Espace Gestionnaire (Cotisation privée) */}
+      {tontineSession.isPrivate && tontineSession.creatorId === userId && (
+        <div className="bg-gradient-to-r from-emerald-950 via-emerald-900 to-[#003528] text-white p-4 sm:p-5 rounded-2xl shadow-lg border border-[#efc25b]/40 mb-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="w-11 h-11 rounded-xl bg-[#efc25b]/20 flex items-center justify-center text-[#efc25b] shrink-0 font-bold text-xl border border-[#efc25b]/30">
+              👑
+            </div>
+            <div>
+              <p className="text-[11px] uppercase tracking-wider font-bold text-[#efc25b]">
+                {lang === "fr" ? "Cotisation privée · Espace Gestionnaire" : "Private Tontine · Manager Space"}
+              </p>
+              <p className="text-sm font-bold text-white mt-0.5">
+                {lang === "fr" ? "Vous êtes le gestionnaire de cette cotisation" : "You are the manager of this tontine"}
+              </p>
+            </div>
+          </div>
+          <Link
+            href={`/private-tontines?manage=${tontineSession.id}`}
+            className="inline-flex items-center gap-2 px-5 py-2.5 bg-[#efc25b] hover:bg-[#d4a838] text-[#003528] rounded-xl font-bold text-xs sm:text-sm shadow-md transition-all shrink-0 cursor-pointer"
+          >
+            <span className="material-symbols-outlined text-[18px]">tune</span>
+            <span>{lang === "fr" ? "Gérer la cotisation" : "Manage tontine"}</span>
+          </Link>
+        </div>
+      )}
+
       {/* Bannière Cotisation terminée */}
       {isSessionFinished && (
         <div className="bg-gradient-to-r from-emerald-950 via-emerald-900 to-teal-950 text-white rounded-2xl p-5 shadow-lg border border-emerald-500/30 mb-5 flex items-start gap-4">
@@ -673,7 +705,18 @@ export default async function SessionDetailPage({
       )}
 
       {/* 2. Bannière Ton tour */}
-      {!isSessionFinished && (() => {
+      {isDraftOrPending && (
+        <div className="bg-amber-50 border border-amber-200/80 rounded-2xl p-4 my-3 text-center flex items-center justify-center gap-2 text-amber-900 text-xs sm:text-sm font-semibold shadow-2xs">
+          <span className="material-symbols-outlined text-[20px] text-amber-700">hourglass_top</span>
+          <span>
+            {isPrivatePending
+              ? (lang === "fr" ? "Cette cotisation privée est en attente de validation administrative." : "This private tontine is pending administrative validation.")
+              : (lang === "fr" ? "Cette cotisation est en phase de préparation. Le tirage au sort n'a pas encore débuté." : "This session is being prepared. Lucky draw has not started yet.")}
+          </span>
+        </div>
+      )}
+
+      {!isSessionFinished && !isDraftOrPending && (() => {
         const hasUndrawnSlots = myUndrawnSlots.length > 0;
         const totalSlotsCount = allSlotsFlat.length > 0 ? allSlotsFlat.length : (totalRegisteredSlots || 1);
         const isAllPaid = paidCount >= totalSlotsCount;
@@ -802,6 +845,7 @@ export default async function SessionDetailPage({
           lang={lang}
           contributionAmount={Number(tontineSession.amount)}
           serviceFee={Number(tontineSession.fee)}
+          isPrivate={Boolean(tontineSession.isPrivate)}
         />
 
         <FinesInfoAccordion

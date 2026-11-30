@@ -29,7 +29,14 @@ export async function GET(_request: Request, { params }: { params: Promise<{ cod
   }
 
   const memberships = await prisma.membership.findMany({
-    where: { userId: user.id, status: "APPROVED", tontineSession: { status: "ACTIVE" } },
+    where: {
+      userId: user.id,
+      status: "APPROVED",
+      tontineSession: {
+        status: "ACTIVE",
+        isPrivate: false, // Strict isolation: never expose private tontines via public member code lookup
+      },
+    },
     include: { tontineSession: true, slots: { where: { officialPosition: { not: null } } } },
   });
 
@@ -46,8 +53,12 @@ export async function GET(_request: Request, { params }: { params: Promise<{ cod
     for (const slot of m.slots) {
       const contribution = await prisma.contribution.findUnique({
         where: { membershipSlotId_dueDate: { membershipSlotId: slot.id, dueDate } },
-        select: { status: true, receiptPdfUrl: true },
+        select: { status: true },
       });
+      // Do not expose already paid slots or their receipts to relatives
+      if (contribution?.status === "PAID") {
+        continue;
+      }
       rows.push({
         slotId: slot.id,
         beneficiaryName: slot.beneficiaryName,
@@ -55,8 +66,8 @@ export async function GET(_request: Request, { params }: { params: Promise<{ cod
         tontineSessionTitle:
           m.tontineSession.title || TONTINE_LABELS[m.tontineSession.type] || m.tontineSession.type,
         amount: amount + fee,
-        alreadyPaid: contribution?.status === "PAID",
-        receiptUrl: contribution?.receiptPdfUrl ? `/api/files/${contribution.receiptPdfUrl}` : null,
+        alreadyPaid: false,
+        receiptUrl: null,
       });
     }
   }

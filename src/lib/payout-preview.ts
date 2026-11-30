@@ -89,27 +89,22 @@ export async function computePayoutPreview(
   // Déductions : cotisations propres non payées à déduire
   const deductedContributions = unpaidContribAmount + unpaidContribFee;
 
-  // Déductions : amendes impayées
-  let deductedFines = 0;
+  // Règle DIVA Asso : Ne jamais déduire automatiquement les amendes de la cagnotte du bénéficiaire.
+  // C'est au membre de payer ses propres amendes, le système ne doit pas couper son argent.
+  const deductedFines = 0;
   const toDeductFineIds: string[] = [];
-  for (const fine of unpaidFines) {
-    const amount = Number(fine.amount);
-    if (deductedContributions + deductedFines + amount > pot) break;
-    deductedFines += amount;
-    toDeductFineIds.push(fine.id);
-  }
 
-  const deducted = deductedContributions + deductedFines;
+  const deducted = deductedContributions;
   const netPayout = Math.max(0, pot - deducted);
 
   return {
     pot,
-    deductedFines,
+    deductedFines: 0,
     deductedContributions,
     deducted,
     netPayout,
     dueDate,
-    toDeductFineIds,
+    toDeductFineIds: [],
     toDeductContributions,
   };
 }
