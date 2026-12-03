@@ -10,7 +10,7 @@
  * - FAPSHI_BASE_URL (optionnel, défaut auto live/sandbox)
  * - FAPSHI_PAYOUT_API_KEY / FAPSHI_PAYOUT_API_USER / FAPSHI_PAYOUT_BASE_URL (optionnels, remboursements auto)
  * - FAPSHI_PAYOUT_WEBHOOK_SECRET (optionnel)
- * - APP_URL (optionnel, défaut https://www.divaasso.com)
+ * - APP_URL (optionnel, défaut https://divaasso.com)
  */
 
 export type FapshiPaymentStatus =
@@ -110,8 +110,10 @@ function cleanEnv(name: string): string {
 }
 
 export function getAppBaseUrl(): string {
-  const envUrl = cleanEnv("APP_URL").replace(/\/+$/, "");
-  return envUrl || "https://www.divaasso.com";
+  const envUrl = cleanEnv("APP_URL")
+    .replace(/^https?:\/\/www\.divaasso\.com/i, "https://divaasso.com")
+    .replace(/\/+$/, "");
+  return envUrl || "https://divaasso.com";
 }
 
 export function getFapshiBaseUrl(): string {

@@ -261,7 +261,7 @@ export function renderBrandedEmailHtml(params: BrandedEmailParams): string {
               }
             </p>
             <p style="font-size: 11px; color: #efc25b; margin: 0; font-weight: 600;">
-              © ${new Date().getFullYear()} <a href="https://divaasso.com" style="color: #efc25b; text-decoration: underline;">divaasso.com</a> • Cameroun
+              © ${new Date().getFullYear()} DIVA Asso • <a href="https://divaasso.com" style="color: #efc25b; text-decoration: underline;">divaasso.com</a> • Cameroun
             </p>
           </td>
         </tr>
