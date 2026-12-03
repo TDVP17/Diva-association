@@ -52,7 +52,7 @@ describe("email greeting & Asso broadcast title formatting", () => {
       `${ASSO_TITLE_BADGE} — 📢 RAPPEL : Mode de paiement Orange Money inactif.`
     );
     expect(formatBroadcastTitle("DIVA Asso — Communiqué important")).toBe(
-      "DIVA Asso — Communiqué important"
+      `${ASSO_TITLE_BADGE} — Communiqué important`
     );
     expect(formatBroadcastTitle("Salut, Valentine 👋 ! ")).toBe(ASSO_TITLE_BADGE);
   });
@@ -75,7 +75,7 @@ describe("email greeting & Asso broadcast title formatting", () => {
     });
 
     expect(html).toContain(
-      `<h2 style="color: #0f172a; font-size: 18px; font-weight: 700; margin-top: 0; margin-bottom: 18px; line-height: 1.4;">${ASSO_TITLE_BADGE} — 📢 RAPPEL : Mode de paiement Orange Money inactif.</h2>`
+      `<h2 style="color: #003528; font-size: 18px; font-weight: 800; margin-top: 0; margin-bottom: 18px; line-height: 1.4; border-left: 4px solid #efc25b; padding-left: 12px;">${ASSO_TITLE_BADGE} — 📢 RAPPEL : Mode de paiement Orange Money inactif.</h2>`
     );
     expect(html).toContain(
       `<title>${ASSO_TITLE_BADGE} — 📢 RAPPEL : Mode de paiement Orange Money inactif.</title>`
@@ -100,10 +100,10 @@ describe("email greeting & Asso broadcast title formatting", () => {
     expect(html).toContain(
       `<p style="font-size: 16px; font-weight: 700; color: #003528; margin: 0 0 14px 0;">Salut, Valentine 👋</p>`
     );
-    expect(html).toContain("Le service Orange Money est actuellement indisponible.");
+    expect(html).toContain("Le service Orange Money 🟠 est actuellement indisponible.");
   });
 
-  it("does not prepend Salut when admin body already starts with Bonjour", () => {
+  it("replaces Bonjour with Salut and avoids duplicating greeting when body already starts with a greeting", () => {
     const html = renderBrandedEmailHtml({
       title: `${ASSO_TITLE_BADGE} — Message important`,
       bodyText: "Bonjour !\n\nMerci de consulter votre tableau de bord.",
@@ -113,8 +113,9 @@ describe("email greeting & Asso broadcast title formatting", () => {
     });
 
     expect(html).not.toContain("Salut, Valentine");
+    expect(html).not.toContain("Bonjour");
     expect(html).toContain(
-      `<p style="font-size: 16px; font-weight: 700; color: #003528; margin: 0 0 14px 0;">Bonjour !</p>`
+      `<p style="font-size: 16px; font-weight: 700; color: #003528; margin: 0 0 14px 0;">Salut !</p>`
     );
   });
 

@@ -235,7 +235,7 @@ export async function generatePayoutReceiptPdf(data: PayoutReceiptData): Promise
     color: muted,
   });
   y -= 14;
-  page.drawText("Document généré électroniquement par DIVA Asso. — Fait foi d'attestation de gain.", {
+  page.drawText("Document généré électroniquement — Fait foi d'attestation de gain.", {
     x: left,
     y,
     size: 8,

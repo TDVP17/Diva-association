@@ -248,7 +248,7 @@ function renderBrandedEmailHtml(params: BrandedEmailParams): string {
         <tr>
           <td style="padding: 22px 24px 26px; background: linear-gradient(180deg, #025b34 0%, #003528 100%); border-top: 2px solid #efc25b; text-align: center; color: #d1fae5;">
             <p style="font-size: 12px; color: #ffffff; margin: 0 0 6px 0; font-weight: 600;">
-              <strong>DIVA Asso.</strong> — ${
+              ${
                 params.lang === "en"
                   ? "Secure management of tontines, contributions, and guaranteed loans"
                   : "Plateforme sécurisée de gestion des tontines, cotisations et prêts"

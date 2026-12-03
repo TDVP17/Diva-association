@@ -67,7 +67,7 @@ export async function AdminTopBar({
         <img src="/new-logo.png?v=2" alt="DIVA Asso" className="w-8 h-8 sm:w-9 sm:h-9 object-contain flex-shrink-0" />
         <div className="min-w-0">
           <p className="font-title-sm sm:font-title-md font-bold leading-none truncate text-white">
-            {translate(lang, "adminBrand")}
+            {isPresident ? (lang === "fr" ? "Présidence" : "Presidency") : "Administration"}
           </p>
           <p className="font-label-sm text-label-sm text-on-primary/70 leading-none mt-1 truncate">
             {userName}

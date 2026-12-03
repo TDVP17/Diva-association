@@ -182,8 +182,8 @@ export async function generateReceiptPdf(data: ReceiptData): Promise<Buffer> {
   y -= 30;
   page.drawText(
     isFr
-      ? "Merci pour votre contribution chez DIVA Asso."
-      : "Thank you for your contribution to DIVA Asso.",
+      ? "Merci pour votre contribution."
+      : "Thank you for your contribution.",
     {
       x: left,
       y,

@@ -94,6 +94,7 @@ export async function POST(request: Request) {
             paidAmount: newPaidAmount,
             payerPhone: "DIVA_WALLET",
             failureReason: null,
+            ...(isFullSettlement ? { penaltyDistributedAt: new Date() } : {}),
           },
         });
 
@@ -215,24 +216,15 @@ export async function POST(request: Request) {
       fee: Number(tontine.fee),
     });
 
-    // Include any unpaid fines on this slot for the same cycle
-    const unpaidFines = await prisma.fine.findMany({
-      where: {
-        membershipSlotId: slot.id,
-        status: { in: ["UNPAID", "FAILED"] },
-      },
-      select: { id: true, amount: true },
-    });
-    const fineAmount = unpaidFines.reduce((sum, f) => sum + Number(f.amount), 0);
-
+    // Les amendes ne sont pas obligatoires sur-le-champ lors du paiement de cotisation (cotiser seul)
     itemsToPay.push({
       slot,
       dueDate: cycleDate,
       amount,
       fee,
-      fineAmount,
-      fineIds: unpaidFines.map((f) => f.id),
-      total: amount + fee + fineAmount,
+      fineAmount: 0,
+      fineIds: [],
+      total: amount + fee,
     });
   }
 

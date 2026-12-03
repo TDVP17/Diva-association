@@ -99,7 +99,7 @@ export async function creditLateBeneficiaryWithHalfFine(params: {
           if (toDueDateKey(rDate).getTime() === normalizedDueDate.getTime()) {
             const slotForRound = await prisma.membershipSlot.findFirst({
               where: {
-                membership: { tontineSessionId: params.tontineSessionId },
+                membership: { tontineSessionId: params.tontineSessionId, status: "APPROVED" },
                 officialPosition: r,
               },
               include: {

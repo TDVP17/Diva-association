@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
-import { getContributionTotal, getNextDueDate } from "@/lib/tontine-engine";
+import { getContributionTotal } from "@/lib/tontine-engine";
+import { resolveDueDateForSlot } from "@/lib/initiate-slot-payment";
 
 const TONTINE_LABELS: Record<string, string> = {
   HEBDO_SUNDAY: "Weekly Tontine",
@@ -33,24 +34,30 @@ export async function GET(_request: Request, { params }: { params: Promise<{ cod
       userId: user.id,
       status: "APPROVED",
       tontineSession: {
-        status: "ACTIVE",
-        isPrivate: false, // Strict isolation: never expose private tontines via public member code lookup
+        status: { in: ["ACTIVE", "DRAWING"] },
+        softDeletedAt: null,
+        OR: [
+          { isPrivate: false },
+          { isPrivate: true, privateApprovalStatus: "APPROVED" },
+        ],
       },
     },
-    include: { tontineSession: true, slots: { where: { officialPosition: { not: null } } } },
+    include: {
+      tontineSession: true,
+      slots: { where: { officialPosition: { not: null }, ballDrawn: { not: null } } },
+    },
   });
 
-  const now = new Date();
   const rows = [];
   for (const m of memberships) {
     if (m.tontineSession.isPaused) continue;
-    const dueDate = getNextDueDate(m.tontineSession.type, now);
     const { amount, fee } = getContributionTotal({
       amount: Number(m.tontineSession.amount),
       fee: Number(m.tontineSession.fee),
     });
 
     for (const slot of m.slots) {
+      const dueDate = await resolveDueDateForSlot(slot.id, m.tontineSession);
       const contribution = await prisma.contribution.findUnique({
         where: { membershipSlotId_dueDate: { membershipSlotId: slot.id, dueDate } },
         select: { status: true },
@@ -65,6 +72,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ cod
         tontineSessionId: m.tontineSession.id,
         tontineSessionTitle:
           m.tontineSession.title || TONTINE_LABELS[m.tontineSession.type] || m.tontineSession.type,
+        isPrivate: Boolean(m.tontineSession.isPrivate),
         amount: amount + fee,
         alreadyPaid: false,
         receiptUrl: null,

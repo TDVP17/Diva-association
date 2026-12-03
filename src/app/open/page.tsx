@@ -80,7 +80,6 @@ function SmartOpenContent() {
           />
         </div>
 
-        <h1 className="text-xl font-bold text-primary mb-1">DIVA Asso.</h1>
         <p className="text-xs text-on-surface-variant mb-6">
           {isStandalone
             ? "Ouverture directe dans votre application..."

@@ -103,12 +103,24 @@ export async function settleContribution(
 
   // 50% de l'amende revient à la personne qui bouffe en retard (crédité sur son portefeuille virtuel)
   if (Number(contribution.finePaid) > 0) {
+    const matchedFine = prisma.fine?.findFirst
+      ? await prisma.fine.findFirst({
+          where: {
+            membershipSlotId: contribution.membershipSlotId,
+            dueDate: contribution.dueDate,
+            status: "PAID",
+            penaltyDistributedAt: null,
+          },
+          select: { id: true },
+        })
+      : null;
     await creditLateBeneficiaryWithHalfFine({
       tontineSessionId: membership.tontineSessionId,
       dueDate: contribution.dueDate,
       fineAmount: Number(contribution.finePaid),
       finePayerName: payerUser.name,
       sessionTitle: sessionLabel,
+      ...(matchedFine ? { fineId: matchedFine.id } : {}),
     });
   }
 

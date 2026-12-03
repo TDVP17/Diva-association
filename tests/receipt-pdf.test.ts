@@ -58,10 +58,11 @@ describe("generateReceiptPdf", () => {
     expect(bytes.subarray(0, 5).toString("ascii")).toBe("%PDF-");
     const doc = await PDFDocument.load(bytes);
     expect(doc.getPageCount()).toBe(1);
-    expect(doc.getPage(0).getHeight()).toBe(620);
+    expect(doc.getPage(0).getHeight()).toBe(600);
 
     const drawn = extractPageDrawnText(doc);
-    expect(drawn).toContain("Merci pour votre contribution chez DIVA asso.");
+    expect(drawn).toContain("Merci pour votre contribution.");
+    expect(drawn).not.toContain("DIVA Asso.");
     expect(drawn).not.toContain("caisse commune");
     expect(drawn).toContain(formatXAF(2600));
     expect(drawn).not.toContain("2681");
@@ -98,6 +99,6 @@ describe("generateReceiptPdf", () => {
     }
     expect(drawn).toContain(formatXAF(26000));
     expect(drawn).not.toContain(formatXAF(26806));
-    expect(drawn).toContain("Merci pour votre contribution chez DIVA asso.");
+    expect(drawn).toContain("Merci pour votre contribution.");
   });
 });

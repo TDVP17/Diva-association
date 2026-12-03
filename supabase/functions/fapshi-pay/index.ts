@@ -155,7 +155,7 @@ function renderReceiptBrandedEmailHtml(params: {
         <tr>
           <td style="padding: 22px 24px 26px; background: linear-gradient(180deg, #025b34 0%, #003528 100%); border-top: 2px solid #efc25b; text-align: center; color: #d1fae5;">
             <p style="font-size: 12px; color: #ffffff; margin: 0 0 6px 0; font-weight: 600;">
-              <strong>DIVA Asso.</strong> — ${
+              ${
                 params.lang === "en"
                   ? "Secure management of tontines, contributions, and guaranteed loans"
                   : "Plateforme sécurisée de gestion des tontines, cotisations et prêts"
@@ -2223,12 +2223,23 @@ async function finalizeContributionSettlement(
     .eq("id", typed.id);
 
   if (Number(typed.finePaid) > 0) {
-    await supabase
+    const { data: paidFines } = await supabase
       .from("fines")
       .update({ status: "PAID", updatedAt: new Date().toISOString() })
       .eq("membershipSlotId", typed.membershipSlotId)
       .eq("dueDate", typed.dueDate)
-      .eq("status", "UNPAID");
+      .eq("status", "UNPAID")
+      .select("id");
+
+    const claimedFineId = (paidFines as { id: string }[] | null)?.[0]?.id;
+    await creditLateBeneficiaryWithHalfFineEdge(supabase, {
+      tontineSessionId: sessionId,
+      dueDate: parseUtcDate(typed.dueDate),
+      fineAmount: Number(typed.finePaid),
+      finePayerName: owner.name,
+      sessionTitle: sessionLabel,
+      ...(claimedFineId ? { fineId: claimedFineId } : {}),
+    });
   }
 
   // Montant net cotisé uniquement (strictement sans les frais opérateur de 3,1%)
@@ -2296,13 +2307,18 @@ async function settleOrFlagContribution(
   if (!claimed || claimed.length === 0) {
     const { data: fresh } = await supabase
       .from("contributions")
-      .select("id, status, fapshiTxRef, membershipSlotId")
+      .select("id, status, fapshiTxRef, membershipSlotId, dueDate, amountPaid, feePaid, payerPhone, paidByUserId")
       .eq("id", attempt.contributionId!)
       .maybeSingle<{
         id: string;
         status: string;
         fapshiTxRef: string | null;
         membershipSlotId: string;
+        dueDate: string;
+        amountPaid: number | string;
+        feePaid: number | string;
+        payerPhone: string | null;
+        paidByUserId: string | null;
       }>();
 
     if (!fresh) return { status: "SUCCESSFUL" };
@@ -2315,16 +2331,97 @@ async function settleOrFlagContribution(
       return { status: "SUCCESSFUL", alreadyProcessed: true };
     }
 
-    const { data: slotRow } = await supabase
-      .from("membership_slots")
-      .select("beneficiaryName")
-      .eq("id", fresh.membershipSlotId)
-      .maybeSingle<{ beneficiaryName: string }>();
+    // Check if we can automatically roll forward this duplicate payment to the NEXT cycle
+    const slotWithSession = await loadSlotWithSession(supabase, fresh.membershipSlotId);
+    if (slotWithSession) {
+      try {
+        const session = slotWithSession.membership.tontineSession;
+        const currentDue = parseUtcDate(fresh.dueDate);
+        const nextDue = getNextDueDate(
+          session.type,
+          new Date(currentDue.getTime() + 24 * 3600 * 1000),
+        );
+        const nextDueIso = nextDue.toISOString();
+        const { data: nextPaid } = await supabase
+          .from("contributions")
+          .select("id, status")
+          .eq("membershipSlotId", slotWithSession.id)
+          .eq("dueDate", nextDueIso)
+          .maybeSingle<{ id: string; status: string }>();
+
+        if (!nextPaid || nextPaid.status !== "PAID") {
+          const rolledId = nextPaid?.id ?? createId();
+          if (nextPaid) {
+            await supabase
+              .from("contributions")
+              .update({
+                amountPaid: fresh.amountPaid,
+                feePaid: fresh.feePaid,
+                finePaid: 0,
+                status: "PAID",
+                paidAt: paidAt.toISOString(),
+                fapshiTxRef: transId,
+                updatedAt: nowIso,
+              })
+              .eq("id", rolledId);
+          } else {
+            await supabase.from("contributions").insert({
+              id: rolledId,
+              membershipSlotId: slotWithSession.id,
+              dueDate: nextDueIso,
+              amountPaid: fresh.amountPaid,
+              feePaid: fresh.feePaid,
+              finePaid: 0,
+              status: "PAID",
+              paidAt: paidAt.toISOString(),
+              fapshiTxRef: transId,
+              payerPhone: fresh.payerPhone,
+              paidByUserId: fresh.paidByUserId,
+              createdAt: nowIso,
+              updatedAt: nowIso,
+            });
+          }
+
+          await supabase
+            .from("payment_attempts")
+            .update({
+              status: "SUCCESSFUL",
+              contributionId: rolledId,
+              updatedAt: nowIso,
+            })
+            .eq("id", attempt.id);
+
+          await finalizeContributionSettlement(supabase, rolledId, paidAt);
+
+          const nextDateLabel = nextDue.toLocaleDateString("fr-FR", {
+            day: "numeric",
+            month: "long",
+            year: "numeric",
+            timeZone: "Africa/Douala",
+          });
+          await insertInAppNotifications(supabase, {
+            tontineSessionId: session.id,
+            type: "PAYMENT_SUCCESS",
+            recipients: [
+              {
+                userId: slotWithSession.membership.userId,
+                message: `🌿 Votre paiement en double pour ${slotWithSession.beneficiaryName} a été automatiquement crédité et coché pour la séance suivante du ${nextDateLabel} (« ${session.title || session.type} ») !`,
+                actionUrl: `/sessions/${session.id}`,
+              },
+            ],
+          });
+
+          return { status: "SUCCESSFUL" };
+        }
+      } catch (rollErr) {
+        console.error("[fapshi-pay] Error rolling duplicate contribution forward:", rollErr);
+      }
+    }
 
     await flagDuplicateAndRefund(
       supabase,
       attempt,
-      slotRow?.beneficiaryName ?? "—",
+      slotWithSession?.beneficiaryName ?? "—",
     );
     return { status: "SUCCESSFUL", duplicate: true };
   }
@@ -2336,6 +2433,357 @@ async function settleOrFlagContribution(
     .eq("id", attempt.id);
 
   return { status: "SUCCESSFUL" };
+}
+
+async function creditWalletEdge(
+  supabase: SupabaseClient,
+  params: {
+    userId: string;
+    amount: number;
+    description: string;
+    metadata?: Record<string, unknown>;
+  },
+): Promise<boolean> {
+  const cleanAmount = Math.round(params.amount);
+  if (cleanAmount <= 0) return false;
+
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const { data: userRow } = await supabase
+      .from("users")
+      .select("id, walletBalance")
+      .eq("id", params.userId)
+      .maybeSingle<{ id: string; walletBalance: number | string }>();
+
+    if (!userRow) return false;
+    const balanceBefore = Number(userRow.walletBalance ?? 0);
+    const balanceAfter = balanceBefore + cleanAmount;
+
+    const { data: updatedRows } = await supabase
+      .from("users")
+      .update({
+        walletBalance: balanceAfter,
+        updatedAt: new Date().toISOString(),
+      })
+      .eq("id", params.userId)
+      .eq("walletBalance", userRow.walletBalance)
+      .select("id");
+
+    if (updatedRows && updatedRows.length > 0) {
+      const ref = `IND-${createId().slice(-10).toUpperCase()}`;
+      await supabase.from("wallet_transactions").insert({
+        id: createId(),
+        userId: params.userId,
+        amount: cleanAmount,
+        fee: 0,
+        balanceBefore,
+        balanceAfter,
+        reference: ref,
+        status: "COMPLETED",
+        type: "PAYOUT",
+        description: params.description,
+        metadata: params.metadata ?? null,
+        createdAt: new Date().toISOString(),
+      });
+      return true;
+    }
+  }
+  return false;
+}
+
+async function creditLateBeneficiaryWithHalfFineEdge(
+  supabase: SupabaseClient,
+  params: {
+    tontineSessionId: string;
+    dueDate: Date;
+    fineAmount: number;
+    finePayerName: string;
+    sessionTitle: string;
+    fineId?: string;
+  },
+): Promise<number> {
+  if (params.fineAmount <= 0) return 0;
+
+  try {
+    if (params.fineId) {
+      const { data: claimedFine } = await supabase
+        .from("fines")
+        .update({
+          penaltyDistributedAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        })
+        .eq("id", params.fineId)
+        .eq("status", "PAID")
+        .is("penaltyDistributedAt", null)
+        .select("id");
+
+      if (!claimedFine || claimedFine.length === 0) {
+        return 0;
+      }
+    }
+
+    const { data: sessionRow } = await supabase
+      .from("tontine_sessions")
+      .select(
+        "id, type, startDate, isPrivate, creatorId, privatePenaltyBeneficiaryPct",
+      )
+      .eq("id", params.tontineSessionId)
+      .maybeSingle<{
+        id: string;
+        type: TontineType;
+        startDate: string | null;
+        isPrivate: boolean;
+        creatorId: string | null;
+        privatePenaltyBeneficiaryPct: number | null;
+      }>();
+
+    const beneficiaryPct = sessionRow?.isPrivate
+      ? (sessionRow.privatePenaltyBeneficiaryPct ?? 100)
+      : 50;
+    const cleanPenalty = Math.max(0, Math.round(params.fineAmount));
+    const clampedPct = Math.max(0, Math.min(100, Math.round(beneficiaryPct)));
+    const toDelayedBeneficiary = Math.round((cleanPenalty * clampedPct) / 100);
+    const toRemainingRecipient = cleanPenalty - toDelayedBeneficiary;
+
+    const normalizedDue = toDueDateKey(params.dueDate);
+    const minIso = new Date(normalizedDue.getTime() - 12 * 3600 * 1000).toISOString();
+    const maxIso = new Date(normalizedDue.getTime() + 36 * 3600 * 1000).toISOString();
+
+    interface TargetUser {
+      id: string;
+      name: string;
+      email: string;
+      preferredLang: string | null;
+    }
+
+    let targetUser: TargetUser | null = null;
+
+    // 1. Payout existant sur cette échéance
+    const { data: cyclePayout } = await supabase
+      .from("payouts")
+      .select(
+        `
+        id,
+        membershipSlot:membership_slots!inner (
+          membership:memberships!inner (
+            user:users!inner ( id, name, email, preferredLang )
+          )
+        )
+      `,
+      )
+      .eq("tontineSessionId", params.tontineSessionId)
+      .gte("dueDate", minIso)
+      .lte("dueDate", maxIso)
+      .limit(1)
+      .maybeSingle();
+
+    if (cyclePayout) {
+      targetUser = (cyclePayout as unknown as {
+        membershipSlot?: { membership?: { user?: TargetUser } };
+      }).membershipSlot?.membership?.user ?? null;
+    }
+
+    // 2. Sinon calculer le tour exact correspondant à dueDate
+    if (!targetUser && sessionRow?.startDate && sessionRow.type) {
+      const start = parseUtcDate(sessionRow.startDate);
+      for (let r = 1; r <= 100; r++) {
+        try {
+          const rDate = getCycleDateForRound(sessionRow.type, start, r);
+          if (toDueDateKey(rDate).getTime() === normalizedDue.getTime()) {
+            const { data: slotForRound } = await supabase
+              .from("membership_slots")
+              .select(
+                `
+                id,
+                memberships!inner (
+                  tontineSessionId,
+                  status,
+                  users!inner ( id, name, email, preferredLang )
+                )
+              `,
+              )
+              .eq("memberships.tontineSessionId", params.tontineSessionId)
+              .eq("memberships.status", "APPROVED")
+              .eq("officialPosition", r)
+              .limit(1)
+              .maybeSingle();
+
+            if (slotForRound) {
+              targetUser = (slotForRound as unknown as {
+                memberships?: { users?: TargetUser };
+              }).memberships?.users ?? null;
+            }
+            break;
+          }
+        } catch {
+          break;
+        }
+      }
+    }
+
+    // 3. Fallback : premier slot approuvé en attente de payout
+    if (!targetUser) {
+      const { data: pendingSlots } = await supabase
+        .from("membership_slots")
+        .select(
+          `
+          id,
+          officialPosition,
+          memberships!inner (
+            tontineSessionId,
+            status,
+            users!inner ( id, name, email, preferredLang )
+          ),
+          payouts(id)
+        `,
+        )
+        .eq("memberships.tontineSessionId", params.tontineSessionId)
+        .eq("memberships.status", "APPROVED")
+        .not("officialPosition", "is", null)
+        .order("officialPosition", { ascending: true });
+
+      const designated = (pendingSlots ?? []).find(
+        (s: { payouts?: { id: string }[] }) => !s.payouts || s.payouts.length === 0,
+      ) as { memberships?: { users?: TargetUser } } | undefined;
+      targetUser = designated?.memberships?.users ?? null;
+    }
+
+    const dueDateFormattedFr = new Intl.DateTimeFormat("fr-FR", {
+      weekday: "long",
+      day: "numeric",
+      month: "long",
+      year: "numeric",
+      timeZone: "Africa/Douala",
+    }).format(params.dueDate);
+    const dueDateFormattedEn = new Intl.DateTimeFormat("en-GB", {
+      weekday: "long",
+      day: "numeric",
+      month: "long",
+      year: "numeric",
+      timeZone: "Africa/Douala",
+    }).format(params.dueDate);
+
+    if (targetUser && toDelayedBeneficiary > 0) {
+      const credited = await creditWalletEdge(supabase, {
+        userId: targetUser.id,
+        amount: toDelayedBeneficiary,
+        description: `Indemnité de retard (+${formatXAF(toDelayedBeneficiary)}) : amende payée par ${params.finePayerName} pour votre tour du ${dueDateFormattedFr} · ${params.sessionTitle}`,
+        metadata: {
+          fineId: params.fineId ?? null,
+          tontineSessionId: params.tontineSessionId,
+          role: "delayed_beneficiary",
+          dueDate: params.dueDate.toISOString(),
+        },
+      });
+
+      if (credited) {
+        const benLang: "fr" | "en" = targetUser.preferredLang === "en" ? "en" : "fr";
+        const firstName = targetUser.name.trim().split(/\s+/)[0] || targetUser.name;
+        const dueDateLabel = benLang === "fr" ? dueDateFormattedFr : dueDateFormattedEn;
+        const notifMsg =
+          benLang === "fr"
+            ? `🌿 Bonne nouvelle ! Vous avez reçu une indemnité de retard de ${formatXAF(toDelayedBeneficiary)} payée par ${params.finePayerName} disponible sur votre Portefeuille DIVA Asso suite au retard sur votre tour de cotisation du ${dueDateLabel} (« ${params.sessionTitle} »).`
+            : `🌿 Great news! You received a late fine compensation of ${formatXAF(toDelayedBeneficiary)} paid by ${params.finePayerName} in your DIVA Asso Wallet for your cotisation turn on ${dueDateLabel} (« ${params.sessionTitle} »).`;
+
+        await insertInAppNotifications(supabase, {
+          tontineSessionId: params.tontineSessionId,
+          type: "PAYMENT_SUCCESS",
+          recipients: [
+            {
+              userId: targetUser.id,
+              message: notifMsg,
+              actionUrl: "/wallet",
+            },
+          ],
+        });
+
+        if (targetUser.email) {
+          const emailTitle =
+            benLang === "fr"
+              ? `🌿 Indemnité de retard de ${formatXAF(toDelayedBeneficiary)} reçue sur votre Portefeuille !`
+              : `🌿 Late fine compensation of ${formatXAF(toDelayedBeneficiary)} credited to your Wallet!`;
+          const greetingLine = benLang === "fr" ? `Salut, ${escapeHtml(firstName)} 👋` : `Hello, ${escapeHtml(firstName)} 👋`;
+          const emailHtml = renderReceiptBrandedEmailHtml({
+            title: emailTitle,
+            bodyHtml: `<p style="font-size: 16px; font-weight: 700; color: #003528; margin: 0 0 14px 0;">${greetingLine}</p><p style="margin: 0;">${escapeHtml(notifMsg)}</p>`,
+            actionUrl: "/wallet",
+            actionLabel: benLang === "fr" ? "Voir mon portefeuille" : "View my wallet",
+            lang: benLang,
+          });
+          await sendReceiptEmailSafeEdge({
+            to: targetUser.email,
+            subject: emailTitle,
+            html: emailHtml,
+          });
+        }
+      }
+    }
+
+    if (
+      sessionRow?.isPrivate &&
+      sessionRow.creatorId &&
+      toRemainingRecipient > 0
+    ) {
+      const creditedCreator = await creditWalletEdge(supabase, {
+        userId: sessionRow.creatorId,
+        amount: toRemainingRecipient,
+        description: `Part gestionnaire amende payée par ${params.finePayerName} pour l'échéance du ${dueDateFormattedFr} · ${params.sessionTitle}`,
+        metadata: {
+          fineId: params.fineId ?? null,
+          tontineSessionId: params.tontineSessionId,
+          role: "private_creator_penalty_share",
+          dueDate: params.dueDate.toISOString(),
+        },
+      });
+
+      if (creditedCreator) {
+        const creatorMsg = `Vous avez reçu une indemnité d'amende de ${formatXAF(toRemainingRecipient)} payée par ${params.finePayerName} dans votre Portefeuille DIVA Asso pour « ${params.sessionTitle} ».`;
+        await insertInAppNotifications(supabase, {
+          tontineSessionId: params.tontineSessionId,
+          type: "PAYMENT_SUCCESS",
+          recipients: [
+            {
+              userId: sessionRow.creatorId,
+              message: creatorMsg,
+              actionUrl: "/wallet",
+            },
+          ],
+        });
+
+        const { data: creator } = await supabase
+          .from("users")
+          .select("email, name, preferredLang")
+          .eq("id", sessionRow.creatorId)
+          .maybeSingle<{ email: string; name: string; preferredLang: string | null }>();
+
+        if (creator?.email) {
+          const cLang: "fr" | "en" = creator.preferredLang === "en" ? "en" : "fr";
+          const cFirst = creator.name.trim().split(/\s+/)[0] || creator.name;
+          const cTitle =
+            cLang === "fr"
+              ? "Part gestionnaire d'amende reçue ! 🌿💰"
+              : "Creator penalty share credited! 🌿💰";
+          const greetingLine = cLang === "fr" ? `Salut, ${escapeHtml(cFirst)} 👋` : `Hello, ${escapeHtml(cFirst)} 👋`;
+          const emailHtml = renderReceiptBrandedEmailHtml({
+            title: cTitle,
+            bodyHtml: `<p style="font-size: 16px; font-weight: 700; color: #003528; margin: 0 0 14px 0;">${greetingLine}</p><p style="margin: 0;">${escapeHtml(creatorMsg)}</p>`,
+            actionUrl: "/wallet",
+            actionLabel: cLang === "fr" ? "Consulter mon portefeuille" : "View my wallet",
+            lang: cLang,
+          });
+          await sendReceiptEmailSafeEdge({
+            to: creator.email,
+            subject: cTitle,
+            html: emailHtml,
+          });
+        }
+      }
+    }
+
+    return toDelayedBeneficiary;
+  } catch (err) {
+    console.error("[fapshi-pay] creditLateBeneficiaryWithHalfFineEdge error:", err);
+    return 0;
+  }
 }
 
 async function settleOrFlagFine(
@@ -2398,10 +2846,12 @@ async function settleOrFlagFine(
       `
       id,
       amount,
+      dueDate,
       membershipSlot:membership_slots!inner (
         membership:memberships!inner (
           userId,
           tontineSessionId,
+          user:users!inner ( id, name, email, preferredLang ),
           tontineSession:tontine_sessions!inner ( id, title, type )
         )
       )
@@ -2412,11 +2862,14 @@ async function settleOrFlagFine(
 
   if (fineRow) {
     const typed = fineRow as unknown as {
+      id: string;
       amount: number | string;
+      dueDate: string;
       membershipSlot: {
         membership: {
           userId: string;
           tontineSessionId: string;
+          user: { id: string; name: string; email: string; preferredLang: string | null };
           tontineSession: { id: string; title: string | null; type: TontineType };
         };
       };
@@ -2426,7 +2879,18 @@ async function settleOrFlagFine(
       m.tontineSession.title ||
       TONTINE_TYPE_LABELS[m.tontineSession.type] ||
       m.tontineSession.type;
-    const amountLabel = formatXAF(Number(typed.amount));
+    const fineAmountNum = Number(typed.amount);
+    const amountLabel = formatXAF(fineAmountNum);
+
+    // 50% de l'amende revient à la personne qui bouffe en retard (crédité sur son Portefeuille DIVA Asso)
+    await creditLateBeneficiaryWithHalfFineEdge(supabase, {
+      tontineSessionId: m.tontineSessionId,
+      dueDate: parseUtcDate(typed.dueDate),
+      fineAmount: fineAmountNum,
+      finePayerName: m.user.name,
+      sessionTitle: sessionLabel,
+      fineId: typed.id,
+    });
 
     await insertInAppNotifications(supabase, {
       tontineSessionId: m.tontineSessionId,
@@ -2480,14 +2944,87 @@ async function settleBulkPayment(
 
   const { data: contributions } = await supabase
     .from("contributions")
-    .select("id, status")
+    .select("id, status, membershipSlotId, dueDate, amountPaid, feePaid, payerPhone, paidByUserId")
     .eq("bulkPaymentId", attempt.bulkPaymentId!)
     .order("createdAt", { ascending: true });
 
   const settledItems: SettledContributionSummary[] = [];
 
-  for (const c of (contributions ?? []) as { id: string; status: string }[]) {
-    if (c.status === "PAID") continue;
+  for (const c of (contributions ?? []) as {
+    id: string;
+    status: string;
+    membershipSlotId: string;
+    dueDate: string;
+    amountPaid: number | string;
+    feePaid: number | string;
+    payerPhone: string | null;
+    paidByUserId: string | null;
+  }[]) {
+    if (c.status === "PAID") {
+      // Roll forward duplicate payment to the NEXT cycle!
+      try {
+        const slotWithSess = await loadSlotWithSession(supabase, c.membershipSlotId);
+        if (slotWithSess) {
+          const nextDue = getNextDueDate(
+            slotWithSess.membership.tontineSession.type,
+            new Date(parseUtcDate(c.dueDate).getTime() + 24 * 3600 * 1000),
+          );
+          const nextDueIso = nextDue.toISOString();
+          const { data: nextExisting } = await supabase
+            .from("contributions")
+            .select("id, status")
+            .eq("membershipSlotId", c.membershipSlotId)
+            .eq("dueDate", nextDueIso)
+            .maybeSingle<{ id: string; status: string }>();
+
+          if (!nextExisting || nextExisting.status !== "PAID") {
+            const rolledId = nextExisting?.id ?? createId();
+            if (nextExisting) {
+              await supabase
+                .from("contributions")
+                .update({
+                  amountPaid: c.amountPaid,
+                  feePaid: c.feePaid,
+                  finePaid: 0,
+                  status: "PAID",
+                  paidAt: paidAt.toISOString(),
+                  fapshiTxRef: `${transId}-${c.id}-next`,
+                  updatedAt: nowIso,
+                })
+                .eq("id", rolledId);
+            } else {
+              await supabase.from("contributions").insert({
+                id: rolledId,
+                membershipSlotId: c.membershipSlotId,
+                dueDate: nextDueIso,
+                amountPaid: c.amountPaid,
+                feePaid: c.feePaid,
+                finePaid: 0,
+                status: "PAID",
+                paidAt: paidAt.toISOString(),
+                fapshiTxRef: `${transId}-${c.id}-next`,
+                payerPhone: c.payerPhone,
+                paidByUserId: c.paidByUserId,
+                createdAt: nowIso,
+                updatedAt: nowIso,
+              });
+            }
+            const rolledSummary = await finalizeContributionSettlement(
+              supabase,
+              rolledId,
+              paidAt,
+              { skipNotificationsAndEmail: true },
+            );
+            if (rolledSummary) {
+              settledItems.push(rolledSummary);
+            }
+          }
+        }
+      } catch (rollBulkErr) {
+        console.error("[fapshi-pay] bulk duplicate roll-forward error:", rollBulkErr);
+      }
+      continue;
+    }
     const { data: won } = await supabase
       .from("contributions")
       .update({

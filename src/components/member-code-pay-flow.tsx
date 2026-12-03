@@ -20,6 +20,7 @@ interface FundableSlot {
   beneficiaryName: string;
   tontineSessionId: string;
   tontineSessionTitle: string;
+  isPrivate?: boolean;
   amount: number;
   alreadyPaid: boolean;
   receiptUrl?: string | null;
@@ -363,7 +364,14 @@ export function MemberCodePayFlow({
                       />
                     )}
                     <div className="min-w-0">
-                      <p className="font-label-md text-label-md text-on-surface truncate font-semibold">{s.beneficiaryName}</p>
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <p className="font-label-md text-label-md text-on-surface truncate font-semibold">{s.beneficiaryName}</p>
+                        {s.isPrivate && (
+                          <span className="flex-shrink-0 inline-flex items-center px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 text-[10px] font-bold">
+                            {lang === "fr" ? "Privée" : "Private"}
+                          </span>
+                        )}
+                      </div>
                       <p className="font-label-sm text-label-sm text-on-surface-variant truncate">
                         {s.tontineSessionTitle} — <span className="font-semibold text-emerald-800">{formatXAF(s.amount)}</span>
                       </p>
