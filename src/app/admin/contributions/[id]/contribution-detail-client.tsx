@@ -313,7 +313,7 @@ export function ContributionDetailClient({ tontineSessionId, lang }: { tontineSe
       setTransferSearchingUser(true);
       try {
         const res = await fetch(`/api/admin/users/search?q=${encodeURIComponent(transferTargetEmail.trim())}`);
-        const data = await res.json();
+        const data = await res.json().catch(() => ({}));
         setTransferUserResults(data.users || []);
       } catch (e) {
         console.error("Transfer user search failed:", e);
@@ -345,7 +345,7 @@ export function ContributionDetailClient({ tontineSessionId, lang }: { tontineSe
           newBeneficiaryNames: transferCustomNames,
         }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         setTransferError(data.error || (lang === "fr" ? "Échec du transfert." : "Transfer failed."));
       } else {

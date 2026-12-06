@@ -109,65 +109,86 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   }
 
   // 3. Execute transfer inside a single atomic transaction
-  await prisma.$transaction(async (tx) => {
-    // 3.1 Find or create target membership in this session
-    let targetMembership = await tx.membership.findUnique({
-      where: {
-        userId_tontineSessionId: {
-          userId: targetUser.id,
-          tontineSessionId,
+  try {
+    await prisma.$transaction(async (tx) => {
+      // 3.1 Find or create target membership in this session
+      let targetMembership = await tx.membership.findUnique({
+        where: {
+          userId_tontineSessionId: {
+            userId: targetUser.id,
+            tontineSessionId,
+          },
         },
-      },
-    });
+      });
 
-    if (!targetMembership) {
-      targetMembership = await tx.membership.create({
-        data: {
-          userId: targetUser.id,
-          tontineSessionId,
-          status: "APPROVED",
-          slotCount: slotsToTransfer.length,
-          joinedAt: new Date(),
-        },
-      });
-    } else {
-      targetMembership = await tx.membership.update({
-        where: { id: targetMembership.id },
-        data: {
-          status: "APPROVED",
-          slotCount: (targetMembership.slotCount || 0) + slotsToTransfer.length,
-        },
-      });
-    }
-
-    // 3.2 Decrement slotCount on source memberships
-    for (const [sourceMemId, count] of sourceCountMap) {
-      const sourceMem = await tx.membership.findUnique({
-        where: { id: sourceMemId },
-        select: { slotCount: true },
-      });
-      if (sourceMem) {
-        await tx.membership.update({
-          where: { id: sourceMemId },
+      if (!targetMembership) {
+        targetMembership = await tx.membership.create({
           data: {
-            slotCount: Math.max(0, (sourceMem.slotCount || 0) - count),
+            userId: targetUser.id,
+            tontineSessionId,
+            status: "APPROVED",
+            slotCount: slotsToTransfer.length,
+            joinedAt: new Date(),
+          },
+        });
+      } else {
+        targetMembership = await tx.membership.update({
+          where: { id: targetMembership.id },
+          data: {
+            status: "APPROVED",
           },
         });
       }
-    }
 
-    // 3.3 Reassign each slot to target membership (preserving position, draw, contributions, fines, payouts)
-    for (const slot of slotsToTransfer) {
-      const customName = newBeneficiaryNames?.[slot.id]?.trim();
-      await tx.membershipSlot.update({
-        where: { id: slot.id },
+      // 3.2 Reassign each slot to target membership FIRST (preserving position, draw, contributions, fines, payouts)
+      // Must run before removing empty source memberships so onDelete: Cascade never deletes moved slots.
+      for (const slot of slotsToTransfer) {
+        const customName = newBeneficiaryNames?.[slot.id]?.trim();
+        await tx.membershipSlot.update({
+          where: { id: slot.id },
+          data: {
+            membershipId: targetMembership.id,
+            ...(customName ? { beneficiaryName: customName } : {}),
+          },
+        });
+      }
+
+      // 3.3 Sync target membership slotCount using actual slot count
+      const actualTargetCount = await tx.membershipSlot.count({
+        where: { membershipId: targetMembership.id },
+      });
+      await tx.membership.update({
+        where: { id: targetMembership.id },
         data: {
-          membershipId: targetMembership.id,
-          ...(customName ? { beneficiaryName: customName } : {}),
+          status: "APPROVED",
+          slotCount: Math.max(1, actualTargetCount),
         },
       });
-    }
-  });
+
+      // 3.4 Sync or remove source memberships (CHECK constraint forbids slotCount = 0; delete empty membership cleanly)
+      for (const [sourceMemId] of sourceCountMap) {
+        const remainingCount = await tx.membershipSlot.count({
+          where: { membershipId: sourceMemId },
+        });
+        if (remainingCount > 0) {
+          await tx.membership.update({
+            where: { id: sourceMemId },
+            data: { slotCount: remainingCount },
+          });
+        } else {
+          await tx.membership.delete({
+            where: { id: sourceMemId },
+          });
+        }
+      }
+    });
+  } catch (err) {
+    console.error("[transfer-slots] transaction error:", err);
+    return NextResponse.json(
+      { error: "Impossible de finaliser le transfert de ces parts. Veuillez réessayer." },
+      { status: 500 },
+    );
+  }
 
   // 4. Log audit trail
   const sessionName = tontineSession.title || "Cotisation";

@@ -9,7 +9,9 @@ const slotFindMany = vi.fn();
 const txMembershipFindUnique = vi.fn();
 const txMembershipCreate = vi.fn();
 const txMembershipUpdate = vi.fn();
+const txMembershipDelete = vi.fn();
 const txSlotUpdate = vi.fn();
+const txSlotCount = vi.fn();
 const transaction = vi.fn();
 
 vi.mock("@/lib/prisma", () => ({
@@ -22,9 +24,11 @@ vi.mock("@/lib/prisma", () => ({
         findUnique: (...a: unknown[]) => txMembershipFindUnique(...a),
         create: (...a: unknown[]) => txMembershipCreate(...a),
         update: (...a: unknown[]) => txMembershipUpdate(...a),
+        delete: (...a: unknown[]) => txMembershipDelete(...a),
       },
       membershipSlot: {
         update: (...a: unknown[]) => txSlotUpdate(...a),
+        count: (...a: unknown[]) => txSlotCount(...a),
       },
     }),
   },
@@ -137,9 +141,7 @@ describe("POST /api/admin/sessions/[id]/transfer-slots", () => {
     ]);
 
     // Target does not have a membership yet
-    txMembershipFindUnique
-      .mockResolvedValueOnce(null) // targetMembership check
-      .mockResolvedValueOnce({ slotCount: 4 }); // source membership check (had 4 slots)
+    txMembershipFindUnique.mockResolvedValueOnce(null);
 
     txMembershipCreate.mockResolvedValue({
       id: "mem-cousin",
@@ -148,6 +150,11 @@ describe("POST /api/admin/sessions/[id]/transfer-slots", () => {
       status: "APPROVED",
       slotCount: 2,
     });
+
+    // Actual slot counts after move: target has 2, source still has 2 remaining (4 - 2)
+    txSlotCount
+      .mockResolvedValueOnce(2) // target membership count
+      .mockResolvedValueOnce(2); // source membership remaining count
 
     const res = await POST(
       makeReq({
@@ -176,11 +183,12 @@ describe("POST /api/admin/sessions/[id]/transfer-slots", () => {
       }),
     });
 
-    // Verified source membership was decremented from 4 to 2 (4 - 2)
+    // Verified source membership was updated to remaining count 2 (never 0)
     expect(txMembershipUpdate).toHaveBeenCalledWith({
       where: { id: "mem-creator" },
       data: { slotCount: 2 },
     });
+    expect(txMembershipDelete).not.toHaveBeenCalled();
 
     // Verified both slots updated to point to cousin's membership and renamed
     expect(txSlotUpdate).toHaveBeenCalledWith({
@@ -202,6 +210,78 @@ describe("POST /api/admin/sessions/[id]/transfer-slots", () => {
 
     // Verified notifications dispatched to both cousin and creator
     expect(scheduleInAppNotifications).toHaveBeenCalledTimes(2);
+  });
+
+  it("deletes empty source membership instead of setting slotCount=0 when transferring the last remaining slot", async () => {
+    userFindFirst.mockResolvedValue({
+      id: "erica-id",
+      name: "Koko Erica",
+      email: "ericanyango161@gmail.com",
+      role: "MEMBER",
+      isBanned: false,
+    });
+
+    slotFindMany.mockResolvedValue([
+      {
+        id: "slot-ariane-2",
+        membershipId: "mem-pharelle",
+        beneficiaryName: "Ariane2",
+        officialPosition: 27,
+        ballDrawn: 27,
+        membership: {
+          tontineSessionId: "session-1",
+          userId: "pharelle-id",
+          user: { id: "pharelle-id", name: "Pharelle", email: "pharelle@gmail.com" },
+        },
+      },
+    ]);
+
+    txMembershipFindUnique.mockResolvedValueOnce({
+      id: "mem-erica",
+      userId: "erica-id",
+      tontineSessionId: "session-1",
+      status: "APPROVED",
+      slotCount: 2,
+    });
+    txMembershipUpdate.mockResolvedValue({
+      id: "mem-erica",
+      userId: "erica-id",
+      tontineSessionId: "session-1",
+      status: "APPROVED",
+      slotCount: 3,
+    });
+
+    // After transferring Ariane2: Erica has 3 slots, Pharelle has 0 remaining slots
+    txSlotCount
+      .mockResolvedValueOnce(3)
+      .mockResolvedValueOnce(0);
+
+    const res = await POST(
+      makeReq({
+        slotIds: ["slot-ariane-2"],
+        targetEmail: "ericanyango161@gmail.com",
+      }),
+      { params: Promise.resolve({ id: "session-1" }) },
+    );
+
+    expect(res.status).toBe(200);
+    // Slot moved FIRST to mem-erica
+    expect(txSlotUpdate).toHaveBeenCalledWith({
+      where: { id: "slot-ariane-2" },
+      data: { membershipId: "mem-erica" },
+    });
+    // Target updated to 3 slots
+    expect(txMembershipUpdate).toHaveBeenCalledWith({
+      where: { id: "mem-erica" },
+      data: { status: "APPROVED", slotCount: 3 },
+    });
+    // Empty source membership deleted cleanly (never slotCount: 0)
+    expect(txMembershipDelete).toHaveBeenCalledWith({
+      where: { id: "mem-pharelle" },
+    });
+    expect(txMembershipUpdate).not.toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id: "mem-pharelle" } }),
+    );
   });
 });
 
