@@ -132,7 +132,7 @@ export function LoginContent({
 
         <div className="flex flex-col items-center mb-stack-gap-lg relative z-10">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/icons/icon-512.png" alt="DIVA Asso." className="w-24 h-24 rounded-2xl shadow-md" />
+          <img src="/new-logo.png?v=2" alt="Logo" className="w-24 h-24 object-contain" />
         </div>
 
         <div className="text-center mb-section-margin relative z-10">

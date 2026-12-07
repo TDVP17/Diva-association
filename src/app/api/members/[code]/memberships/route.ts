@@ -44,7 +44,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ cod
     },
     include: {
       tontineSession: true,
-      slots: { where: { officialPosition: { not: null }, ballDrawn: { not: null } } },
+      slots: { where: { officialPosition: { not: null } } },
     },
   });
 
@@ -57,6 +57,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ cod
     });
 
     for (const slot of m.slots) {
+      if (!m.tontineSession.isPrivate && slot.ballDrawn === null) continue;
       const dueDate = await resolveDueDateForSlot(slot.id, m.tontineSession);
       const contribution = await prisma.contribution.findUnique({
         where: { membershipSlotId_dueDate: { membershipSlotId: slot.id, dueDate } },

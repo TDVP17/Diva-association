@@ -47,7 +47,10 @@ export async function getFinePaymentQuote(fineId: string, userId: string): Promi
   }
 
   const provider: PaymentProvider = "FAPSHI";
-  const baseTotal = Number(fine.amount);
+  const baseTotal = Math.max(0, Number(fine.amount) - Number(fine.paidAmount ?? 0));
+  if (baseTotal <= 0) {
+    return { ok: false, status: 409, error: "This fine has already been settled" };
+  }
   const providerFee = computeProviderFee(provider, baseTotal);
 
   return {
@@ -78,7 +81,10 @@ export async function initiateFinePayment(
   }
 
   const provider: PaymentProvider = "FAPSHI";
-  const baseTotal = Number(fine.amount);
+  const baseTotal = Math.max(0, Number(fine.amount) - Number(fine.paidAmount ?? 0));
+  if (baseTotal <= 0) {
+    return { ok: false, status: 409, error: "This fine has already been settled" };
+  }
   const providerFee = computeProviderFee(provider, baseTotal);
 
   let claimed: { id: string };

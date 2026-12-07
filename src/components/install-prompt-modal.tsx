@@ -195,9 +195,9 @@ export function InstallPromptModal({ lang }: { lang: Lang }) {
             <div className="flex flex-col items-center mb-3">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
-                src="/icons/icon-192.png"
+                src="/new-logo.png?v=2"
                 alt="Logo"
-                className="w-16 h-16 object-contain rounded-2xl shadow-md border border-slate-100 mb-2.5"
+                className="w-16 h-16 object-contain mb-2.5"
               />
               <p className="font-label-sm text-xs text-on-surface-variant mt-0.5">
                 {lang === "fr"

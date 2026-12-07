@@ -77,7 +77,7 @@ function escapeHtml(text: string): string {
 
 function formatSessionSummaryEdge(labels: string[], lang: "fr" | "en"): string {
   const unique = [...new Set(labels.filter(Boolean))];
-  if (unique.length === 0) return "DIVA Asso";
+  if (unique.length === 0) return lang === "en" ? "Contribution" : "Cotisation";
   if (unique.length === 1) return unique[0];
   if (unique.length === 2) return `${unique[0]}, ${unique[1]}`;
   return lang === "en" ? `${unique.length} tontines` : `${unique.length} cotisations`;
@@ -226,8 +226,8 @@ function buildPaymentReceiptEmailHtml(
   const amountLabel = isEn ? "Amount" : "Montant";
   const txIdLabel = isEn ? "Transaction ID" : "ID de transaction";
   const closingLine = isEn
-    ? "Thank you for your contribution to DIVA asso."
-    : "Merci pour votre contribution chez DIVA asso.";
+    ? "Thank you for your contribution."
+    : "Merci pour votre contribution.";
   const downloadLabel = isEn
     ? "Download Payment Receipt (PDF)"
     : "Télécharger le reçu (PDF)";
@@ -621,6 +621,7 @@ interface TontineSessionRow {
   status: string;
   startDate: string;
   isPaused: boolean;
+  isPrivate: boolean;
 }
 
 interface SlotWithSession {
@@ -664,7 +665,8 @@ async function loadSlotWithSession(
           fee,
           status,
           startDate,
-          isPaused
+          isPaused,
+          isPrivate
         )
       )
     `,
@@ -937,7 +939,7 @@ async function handleSlotQuote(
       409,
     );
   }
-  if (slot.officialPosition === null || slot.ballDrawn === null) {
+  if (slot.officialPosition === null || (!slot.membership.tontineSession.isPrivate && slot.ballDrawn === null)) {
     return jsonResponse(
       {
         error:
@@ -1053,7 +1055,7 @@ async function initiateSlotPaymentCore(
       409,
     );
   }
-  if (slot.officialPosition === null || slot.ballDrawn === null) {
+  if (slot.officialPosition === null || (!slot.membership.tontineSession.isPrivate && slot.ballDrawn === null)) {
     return jsonResponse(
       {
         error:
@@ -1318,7 +1320,7 @@ async function validateBulkSlots(
         error: `${slot.beneficiaryName}'s cotisation is temporarily paused`,
       };
     }
-    if (slot.officialPosition === null || slot.ballDrawn === null) {
+    if (slot.officialPosition === null || (!slot.membership.tontineSession.isPrivate && slot.ballDrawn === null)) {
       return {
         ok: false,
         status: 409,
@@ -1621,6 +1623,7 @@ interface FineWithOwner {
   id: string;
   membershipSlotId: string;
   amount: number | string;
+  paid_amount: number | string | null;
   status: string;
   fapshiTxRef: string | null;
   updatedAt: string;
@@ -1648,6 +1651,7 @@ async function loadOwnedFine(
       id,
       membershipSlotId,
       amount,
+      paid_amount,
       status,
       fapshiTxRef,
       updatedAt,
@@ -1666,7 +1670,8 @@ async function loadOwnedFine(
             fee,
             status,
             startDate,
-            isPaused
+            isPaused,
+            isPrivate
           )
         )
       )
@@ -1693,7 +1698,10 @@ async function handleFineQuote(
     return jsonResponse({ error: "This fine has already been settled" }, 409);
   }
 
-  const baseTotal = Number(fine.amount);
+  const baseTotal = Math.max(0, Number(fine.amount) - Number(fine.paid_amount ?? 0));
+  if (baseTotal <= 0) {
+    return jsonResponse({ error: "This fine has already been settled" }, 409);
+  }
   const providerFee = computeProviderFee(baseTotal);
   return jsonResponse({
     baseTotal,
@@ -1739,7 +1747,10 @@ async function handleFineInitiate(
     );
   }
 
-  const baseTotal = Number(fine.amount);
+  const baseTotal = Math.max(0, Number(fine.amount) - Number(fine.paid_amount ?? 0));
+  if (baseTotal <= 0) {
+    return jsonResponse({ error: "This fine has already been settled" }, 409);
+  }
   const providerFee = computeProviderFee(baseTotal);
   const claimIso = new Date().toISOString();
 
@@ -2846,6 +2857,7 @@ async function settleOrFlagFine(
       `
       id,
       amount,
+      paid_amount,
       dueDate,
       membershipSlot:membership_slots!inner (
         membership:memberships!inner (
@@ -2864,6 +2876,7 @@ async function settleOrFlagFine(
     const typed = fineRow as unknown as {
       id: string;
       amount: number | string;
+      paid_amount: number | string | null;
       dueDate: string;
       membershipSlot: {
         membership: {
@@ -2879,18 +2892,27 @@ async function settleOrFlagFine(
       m.tontineSession.title ||
       TONTINE_TYPE_LABELS[m.tontineSession.type] ||
       m.tontineSession.type;
-    const fineAmountNum = Number(typed.amount);
-    const amountLabel = formatXAF(fineAmountNum);
+    const totalFineNum = Number(typed.amount);
+    const alreadyPaidNum = Number(typed.paid_amount ?? 0);
+    const remainingFineNum = Math.max(0, totalFineNum - alreadyPaidNum);
+    const amountLabel = formatXAF(remainingFineNum > 0 ? remainingFineNum : totalFineNum);
 
-    // 50% de l'amende revient à la personne qui bouffe en retard (crédité sur son Portefeuille DIVA Asso)
-    await creditLateBeneficiaryWithHalfFineEdge(supabase, {
-      tontineSessionId: m.tontineSessionId,
-      dueDate: parseUtcDate(typed.dueDate),
-      fineAmount: fineAmountNum,
-      finePayerName: m.user.name,
-      sessionTitle: sessionLabel,
-      fineId: typed.id,
-    });
+    await supabase
+      .from("fines")
+      .update({ paid_amount: totalFineNum, updatedAt: new Date().toISOString() })
+      .eq("id", typed.id);
+
+    // 50% de l'amende revient à la personne qui bouffe en retard (crédité sur son Portefeuille)
+    if (remainingFineNum > 0) {
+      await creditLateBeneficiaryWithHalfFineEdge(supabase, {
+        tontineSessionId: m.tontineSessionId,
+        dueDate: parseUtcDate(typed.dueDate),
+        fineAmount: remainingFineNum,
+        finePayerName: m.user.name,
+        sessionTitle: sessionLabel,
+        fineId: typed.id,
+      });
+    }
 
     await insertInAppNotifications(supabase, {
       tontineSessionId: m.tontineSessionId,

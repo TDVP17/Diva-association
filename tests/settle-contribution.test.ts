@@ -143,7 +143,7 @@ describe("settleContribution — recipient-language email/WhatsApp", () => {
     expect(html).not.toContain("Payé par");
   });
 
-  it("strictly excludes 3.1% operator fees from email receipts and uses the updated DIVA asso closing line", async () => {
+  it("strictly excludes 3.1% operator fees from email receipts and uses the updated closing line without DIVA asso spam", async () => {
     await settleContribution(
       baseContribution({
         providerFeeAmount: 81,
@@ -162,7 +162,8 @@ describe("settleContribution — recipient-language email/WhatsApp", () => {
     expect(html).not.toContain("3,1%");
     expect(html).not.toContain("3.1%");
     expect(html).toContain("Merci");
-    expect(html).toContain("pour votre contribution chez DIVA asso");
+    expect(html).toContain("pour votre contribution.");
+    expect(html).not.toContain("chez DIVA asso");
     expect(html).not.toContain("caisse commune");
     expect(generateReceiptPdf).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -240,7 +241,8 @@ describe("settleContributionsBatch — consolidated single email for multiple sl
     expect(html).not.toContain("8 042");
     expect(html).toContain("fapshi-tx-999");
     expect(html).toContain("Merci");
-    expect(html).toContain("pour votre contribution chez DIVA asso");
+    expect(html).toContain("pour votre contribution.");
+    expect(html).not.toContain("chez DIVA asso");
     expect(html).toContain("/api/files/receipts/user-1/bulk-blk-1-owner.pdf");
 
     // Only 1 consolidated in-app notification to the member
@@ -279,7 +281,8 @@ describe("settleContributionsBatch — consolidated single email for multiple sl
     expect(ownerCall[2]).toContain("Tantine Grace");
     expect(ownerCall[2]).toContain(formatXAF(7800));
     expect(ownerCall[2]).toContain("Merci");
-    expect(ownerCall[2]).toContain("pour votre contribution chez DIVA asso");
+    expect(ownerCall[2]).toContain("pour votre contribution.");
+    expect(ownerCall[2]).not.toContain("chez DIVA asso");
 
     // Relative payer gets EN email citing all 3 names + 7 800 FCFA + EN closing line
     expect(payerCall[1]).toBe("Payment sent — Chaque dimanche");
@@ -288,7 +291,8 @@ describe("settleContributionsBatch — consolidated single email for multiple sl
     expect(payerCall[2]).toContain("Joël2");
     expect(payerCall[2]).toContain("Joël3");
     expect(payerCall[2]).toContain(formatXAF(7800));
-    expect(payerCall[2]).toContain("Thank you for your contribution to DIVA asso.");
+    expect(payerCall[2]).toContain("Thank you for your contribution.");
+    expect(payerCall[2]).not.toContain("to DIVA asso");
   });
 
   it("generates and uploads a single consolidated batch PDF when called without bulkPaymentId (e.g. proof batch approval)", async () => {

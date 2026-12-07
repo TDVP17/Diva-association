@@ -104,7 +104,7 @@ export async function triggerAutomatedRefund(paymentAttemptId: string): Promise<
         actionLabel: target.payerLang === "en" ? "View in App" : "Consulter dans l'application",
         lang: target.payerLang,
       });
-      await sendEmailSafe(target.payerEmail, `DIVA Asso — ${emailTitle}`, emailHtml);
+      await sendEmailSafe(target.payerEmail, emailTitle, emailHtml);
     }
   } catch (error) {
     const attempts = attempt.refundAttempts + 1;

@@ -69,13 +69,13 @@ function SmartOpenContent() {
     <div className="min-h-screen bg-[#f8f9fa] flex flex-col items-center justify-center p-4">
       <div className="w-full max-w-sm bg-white rounded-3xl shadow-xl border border-emerald-900/10 p-6 text-center flex flex-col items-center">
         {/* Logo */}
-        <div className="w-20 h-20 rounded-2xl bg-primary/10 flex items-center justify-center mb-4 p-2 shadow-inner">
+        <div className="w-20 h-20 flex items-center justify-center mb-4">
           <Image
-            src="/icons/icon-192.png"
-            alt="DIVA Asso"
-            width={72}
-            height={72}
-            className="rounded-xl object-contain"
+            src="/new-logo.png?v=2"
+            alt="Logo"
+            width={80}
+            height={80}
+            className="object-contain"
             priority
           />
         </div>

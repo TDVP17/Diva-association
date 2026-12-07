@@ -6,7 +6,9 @@ export const alt = "DIVA Asso — Automated tontine management";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
-const logoData = await readFile(join(process.cwd(), "public/icons/icon-512.png"), "base64");
+const logoData = await readFile(join(process.cwd(), "public/new-logo.png"), "base64").catch(() =>
+  readFile(join(process.cwd(), "public/icons/icon-512.png"), "base64"),
+);
 const logoSrc = `data:image/png;base64,${logoData}`;
 
 export default async function Image() {

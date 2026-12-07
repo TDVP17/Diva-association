@@ -129,7 +129,7 @@ export async function POST(request: Request) {
         actionLabel: "Répondre dans l'application",
         baseUrl,
       });
-      void sendEmailSafe(receiver.email, `Nouveau message de ${senderName} — DIVA Asso`, emailHtml).catch((err) =>
+      void sendEmailSafe(receiver.email, `Nouveau message de ${senderName}`, emailHtml).catch((err) =>
         console.error("[chat] Email notification failed:", err),
       );
     }

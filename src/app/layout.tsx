@@ -29,11 +29,11 @@ export const metadata: Metadata = {
   },
   icons: {
     icon: [
-      { url: "/favicon.ico", sizes: "any" },
-      { url: "/icons/favicon-32.png", sizes: "32x32", type: "image/png" },
-      { url: "/icons/favicon-16.png", sizes: "16x16", type: "image/png" },
+      { url: "/favicon.ico?v=2", sizes: "any" },
+      { url: "/icons/favicon-32.png?v=2", sizes: "32x32", type: "image/png" },
+      { url: "/icons/favicon-16.png?v=2", sizes: "16x16", type: "image/png" },
     ],
-    apple: "/icons/apple-touch-icon.png",
+    apple: "/icons/apple-touch-icon.png?v=2",
   },
   openGraph: {
     title: SITE_TITLE,
@@ -71,7 +71,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
         <meta name="theme-color" content="#003528" />
         <meta name="mobile-web-app-capable" content="yes" />
         <meta name="application-name" content="DIVA Asso" />
-        <link rel="apple-touch-icon" href="/icons/icon-192.png" />
+        <link rel="apple-touch-icon" href="/icons/icon-192.png?v=2" />
         <script
           dangerouslySetInnerHTML={{
             __html: `

@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const fineUpdateMany = vi.fn();
+const fineUpdate = vi.fn();
 const tontineFindUnique = vi.fn();
 const payoutFindFirst = vi.fn();
 const slotFindFirst = vi.fn();
@@ -12,7 +13,10 @@ const scheduleInAppNotifications = vi.fn();
 
 vi.mock("@/lib/prisma", () => ({
   prisma: {
-    fine: { updateMany: (...a: unknown[]) => fineUpdateMany(...a), update: vi.fn() },
+    fine: {
+      updateMany: (...a: unknown[]) => fineUpdateMany(...a),
+      update: (...a: unknown[]) => fineUpdate(...a),
+    },
     tontineSession: { findUnique: (...a: unknown[]) => tontineFindUnique(...a) },
     payout: { findFirst: (...a: unknown[]) => payoutFindFirst(...a) },
     membershipSlot: { findFirst: (...a: unknown[]) => slotFindFirst(...a) },
@@ -33,7 +37,7 @@ vi.mock("@/lib/notifications/dispatch", () => ({
   scheduleInAppNotifications: (...a: unknown[]) => scheduleInAppNotifications(...a),
 }));
 
-import { creditLateBeneficiaryWithHalfFine } from "@/lib/settle-fine";
+import { creditLateBeneficiaryWithHalfFine, settleFine } from "@/lib/settle-fine";
 
 describe("creditLateBeneficiaryWithHalfFine", () => {
   beforeEach(() => {
@@ -201,4 +205,63 @@ describe("creditLateBeneficiaryWithHalfFine", () => {
     expect(scheduleInAppNotifications).toHaveBeenCalledTimes(2);
     expect(sendEmailSafe).toHaveBeenCalledTimes(2);
   });
+
+  it("settleFine credits 50% of remaining amount only after partial wallet payment", async () => {
+    fineUpdate.mockResolvedValue({ id: "fine-partial", status: "PAID" });
+
+    await settleFine({
+      id: "fine-partial",
+      amount: 1000 as unknown as import("@/generated/prisma/client").Fine["amount"],
+      paidAmount: 400 as unknown as import("@/generated/prisma/client").Fine["paidAmount"],
+      dueDate: new Date("2026-11-29T00:00:00Z"),
+      status: "UNPAID",
+      membershipSlotId: "slot-1",
+      fapshiTxRef: "tx-1",
+      payerPhone: "670000000",
+      failureReason: null,
+      penaltyDistributedAt: null,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      membershipSlot: {
+        id: "slot-1",
+        membershipId: "mem-1",
+        beneficiaryName: "Paul",
+        officialPosition: 2,
+        ballDrawn: 2,
+        createdAt: new Date(),
+        membership: {
+          id: "mem-1",
+          userId: "u-paul",
+          tontineSessionId: "sess-1",
+          status: "APPROVED",
+          slotCount: 1,
+          rejectionReason: null,
+          joinedAt: new Date(),
+          hiddenByMemberAt: null,
+          disclaimerAcceptedAt: null,
+          user: {
+            id: "u-paul",
+            name: "Paul Retard",
+            email: "paul@example.com",
+            preferredLang: "fr",
+          } as unknown as import("@/generated/prisma/client").User,
+          tontineSession: {
+            id: "sess-1",
+            title: "Chaque dimanche",
+            type: "HEBDO_SUNDAY",
+          } as unknown as import("@/generated/prisma/client").TontineSession,
+        },
+      },
+    });
+
+    // Only remaining 600 FCFA should be split -> 50% = 300 FCFA credited to delayed beneficiary
+    expect(creditWalletTx).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        userId: "user-eve",
+        amount: 300,
+      }),
+    );
+  });
 });
+

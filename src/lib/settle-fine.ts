@@ -283,22 +283,31 @@ export async function creditLateBeneficiaryWithHalfFine(params: {
  * via /fines rather than bundled into a slot's current-cycle contribution.
  */
 export async function settleFine(fine: FineWithSlot): Promise<void> {
-  await prisma.fine.update({ where: { id: fine.id }, data: { status: "PAID" } });
+  const totalFine = Number(fine.amount);
+  const alreadyPaid = Number(fine.paidAmount ?? 0);
+  const remainingAmount = Math.max(0, totalFine - alreadyPaid);
+
+  await prisma.fine.update({
+    where: { id: fine.id },
+    data: { status: "PAID", paidAmount: totalFine },
+  });
 
   const { user, tontineSession } = fine.membershipSlot.membership;
   const lang = user.preferredLang === "en" ? "en" : "fr";
   const sessionLabel = tontineSession.title || TONTINE_LABELS[tontineSession.type] || tontineSession.type;
-  const amount = Number(fine.amount);
+  const amount = remainingAmount > 0 ? remainingAmount : totalFine;
 
-  // 50% de l'amende revient à la personne qui bouffe en retard (crédité sur son portefeuille DIVA Asso)
-  await creditLateBeneficiaryWithHalfFine({
-    tontineSessionId: tontineSession.id,
-    dueDate: fine.dueDate,
-    fineAmount: amount,
-    finePayerName: user.name,
-    sessionTitle: sessionLabel,
-    fineId: fine.id,
-  });
+  // 50% de l'amende revient à la personne qui bouffe en retard (crédité sur son portefeuille)
+  if (remainingAmount > 0) {
+    await creditLateBeneficiaryWithHalfFine({
+      tontineSessionId: tontineSession.id,
+      dueDate: fine.dueDate,
+      fineAmount: remainingAmount,
+      finePayerName: user.name,
+      sessionTitle: sessionLabel,
+      fineId: fine.id,
+    });
+  }
 
   const message = translate(lang, "finePaidMessage", {
     amount: formatXAF(amount),

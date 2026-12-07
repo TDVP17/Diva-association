@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
-import { getNextDueDate, getContributionTotal } from "@/lib/tontine-engine";
+import { getContributionTotal } from "@/lib/tontine-engine";
+import { resolveDueDateForSlot } from "@/lib/initiate-slot-payment";
 import { debitWalletTx, InsufficientWalletBalanceError } from "@/lib/wallet-ledger";
 import { creditLateBeneficiaryWithHalfFine } from "@/lib/settle-fine";
 import { scheduleInAppNotifications } from "@/lib/notifications/dispatch";
@@ -190,7 +191,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const cycleDate = dueDateStr ? new Date(dueDateStr) : getNextDueDate(tontine.type, new Date());
+    const cycleDate = await resolveDueDateForSlot(slot.id, tontine, dueDateStr);
     if (Number.isNaN(cycleDate.getTime())) {
       return NextResponse.json({ error: "Date d'échéance invalide." }, { status: 400 });
     }
@@ -336,8 +337,8 @@ export async function POST(request: Request) {
         title: lang === "fr" ? "Paiement via Portefeuille confirmé ✅" : "Wallet Payment Confirmed ✅",
         bodyText:
           lang === "fr"
-            ? `Salut ${payerDisplay},\n\nVotre cotisation pour ${namesSummary} d'un montant de ${formatXAF(grandTotal)} a été réglée instantanément depuis votre Portefeuille DIVA Asso (0% de frais opérateur).\nRéférence : ${ledger.reference}\nNouveau solde portefeuille : ${formatXAF(ledger.balanceAfter)}.`
-            : `Hello ${payerDisplay},\n\nYour contribution for ${namesSummary} of ${formatXAF(grandTotal)} was paid instantly from your DIVA Asso Wallet (0% operator fee).\nReference: ${ledger.reference}\nNew wallet balance: ${formatXAF(ledger.balanceAfter)}.`,
+            ? `Salut ${payerDisplay},\n\nVotre cotisation pour ${namesSummary} d'un montant de ${formatXAF(grandTotal)} a été réglée instantanément depuis votre Portefeuille (0% de frais opérateur).\nRéférence : ${ledger.reference}\nNouveau solde portefeuille : ${formatXAF(ledger.balanceAfter)}.`
+            : `Hello ${payerDisplay},\n\nYour contribution for ${namesSummary} of ${formatXAF(grandTotal)} was paid instantly from your Wallet (0% operator fee).\nReference: ${ledger.reference}\nNew wallet balance: ${formatXAF(ledger.balanceAfter)}.`,
         actionUrl: `/wallet`,
         actionLabel: lang === "fr" ? "Voir mon portefeuille" : "View My Wallet",
         lang,
@@ -345,10 +346,47 @@ export async function POST(request: Request) {
       await sendEmailSafe(
         payer.email,
         lang === "fr"
-          ? `DIVA Asso — Cotisation Portefeuille confirmée (${formatXAF(grandTotal)})`
-          : `DIVA Asso — Wallet Payment Confirmed (${formatXAF(grandTotal)})`,
+          ? `Cotisation Portefeuille confirmée (${formatXAF(grandTotal)})`
+          : `Wallet Payment Confirmed (${formatXAF(grandTotal)})`,
         html,
       ).catch(() => {});
+    }
+
+    // Notify beneficiaries when paid by a relative via Wallet
+    const relativeOwnersMap = new Map<string, { email: string | null; name: string; slots: string[]; total: number; sessionId: string }>();
+    for (const item of itemsToPay) {
+      const owner = item.slot.membership.user;
+      if (owner.id === userId) continue;
+      const entry = relativeOwnersMap.get(owner.id) ?? {
+        email: owner.email,
+        name: owner.name,
+        slots: [],
+        total: 0,
+        sessionId: item.slot.membership.tontineSessionId,
+      };
+      entry.slots.push(item.slot.beneficiaryName);
+      entry.total += item.total;
+      relativeOwnersMap.set(owner.id, entry);
+    }
+    for (const [ownerId, info] of relativeOwnersMap.entries()) {
+      const ownerNames = info.slots.join(", ");
+      const ownerMsg = `${payer.name} a réglé votre cotisation (${ownerNames}) d'un montant de ${formatXAF(info.total)} via Portefeuille.`;
+      await scheduleInAppNotifications({
+        tontineSessionId: info.sessionId,
+        type: "PAYMENT_SUCCESS",
+        recipients: [{ userId: ownerId, message: ownerMsg, actionUrl: `/sessions/${info.sessionId}` }],
+      }).catch(() => {});
+      if (info.email) {
+        const ownerHtml = renderBrandedEmailHtml({
+          title: `Cotisation reçue (${formatXAF(info.total)})`,
+          bodyText: `Salut ${info.name},\n\n${ownerMsg}\nRéférence : ${ledger.reference}.`,
+          actionUrl: `/sessions/${info.sessionId}`,
+          actionLabel: "Voir la cotisation",
+          recipientName: info.name,
+          lang: "fr",
+        });
+        await sendEmailSafe(info.email, `Paiement reçu pour ${ownerNames}`, ownerHtml).catch(() => {});
+      }
     }
 
     await logAudit({

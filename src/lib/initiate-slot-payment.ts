@@ -137,7 +137,7 @@ export async function getSlotPaymentQuote(
   if (slot.membership.tontineSession.isPaused) {
     return { ok: false, status: 409, error: "This cotisation is temporarily paused — payments will resume shortly" };
   }
-  if (slot.officialPosition === null || slot.ballDrawn === null) {
+  if (slot.officialPosition === null || (!slot.membership.tontineSession.isPrivate && slot.ballDrawn === null)) {
     return { ok: false, status: 409, error: "Impossible de cotiser tant que l'ordre de bouffe (position) n'est pas établi" };
   }
 
@@ -221,7 +221,7 @@ export async function initiateSlotPayment(
   if (slot.membership.tontineSession.isPaused) {
     return { ok: false, status: 409, error: "This cotisation is temporarily paused — payments will resume shortly" };
   }
-  if (slot.officialPosition === null || slot.ballDrawn === null) {
+  if (slot.officialPosition === null || (!slot.membership.tontineSession.isPrivate && slot.ballDrawn === null)) {
     return { ok: false, status: 409, error: "Impossible de cotiser tant que l'ordre de bouffe (position) n'est pas établi" };
   }
 
