@@ -158,8 +158,13 @@ export async function POST(request: Request) {
     );
   }
 
+  let result: {
+    debit: Awaited<ReturnType<typeof debitWalletTx>>;
+    credit: Awaited<ReturnType<typeof creditWalletTx>>;
+  };
+
   try {
-    const result = await prisma.$transaction(async (tx) => {
+    result = await prisma.$transaction(async (tx) => {
       const cleanNote = note?.trim() ? note.trim() : null;
       const outDesc = `Transfert envoyé à ${recipient.name} (${recipient.memberCode})${cleanNote ? ` — ${cleanNote}` : ""}`;
       const debit = await debitWalletTx(tx, {
@@ -194,104 +199,104 @@ export async function POST(request: Request) {
 
       return { debit, credit };
     });
-
-    const senderLang = sender.preferredLang === "en" ? "en" : "fr";
-    const recipientLang = recipient.preferredLang === "en" ? "en" : "fr";
-
-    const senderNotifMsg =
-      senderLang === "en"
-        ? `Transfer of ${formatXAF(amount)} sent to ${recipient.name} (${recipient.memberCode}). New balance: ${formatXAF(result.debit.balanceAfter)}.`
-        : `Transfert de ${formatXAF(amount)} effectué vers ${recipient.name} (${recipient.memberCode}). Nouveau solde : ${formatXAF(result.debit.balanceAfter)}.`;
-
-    const recipientNotifMsg =
-      recipientLang === "en"
-        ? `You received a wallet transfer of ${formatXAF(amount)} from ${sender.name} (${sender.memberCode}). New balance: ${formatXAF(result.credit.balanceAfter)}.`
-        : `Vous avez reçu un transfert d'argent de ${formatXAF(amount)} de la part de ${sender.name} (${sender.memberCode}). Nouveau solde : ${formatXAF(result.credit.balanceAfter)}.`;
-
-    await scheduleInAppNotifications({
-      type: "PAYMENT_SUCCESS",
-      recipients: [
-        { userId: sender.id, message: senderNotifMsg, actionUrl: "/wallet" },
-        { userId: recipient.id, message: recipientNotifMsg, actionUrl: "/wallet" },
-      ],
-    }).catch(() => {});
-
-    if (sender.email) {
-      const title =
-        senderLang === "en"
-          ? `Wallet transfer sent (${formatXAF(amount)})`
-          : `Transfert effectué (${formatXAF(amount)})`;
-      const bodyText =
-        senderLang === "en"
-          ? `Salut mon Asso 👋,\n\nYou sent a transfer of ${formatXAF(amount)} to ${recipient.name} (${recipient.memberCode}).\nReference: ${result.debit.reference}\nYour new wallet balance is: ${formatXAF(result.debit.balanceAfter)}.`
-          : `Salut mon Asso 👋,\n\nVous avez effectué un transfert de ${formatXAF(amount)} à ${recipient.name} (${recipient.memberCode}).\nRéférence : ${result.debit.reference}\nVotre nouveau solde est de : ${formatXAF(result.debit.balanceAfter)}.`;
-      const html = renderBrandedEmailHtml({
-        title,
-        bodyText,
-        actionUrl: "/wallet",
-        actionLabel: senderLang === "en" ? "View my wallet" : "Voir mon portefeuille",
-        lang: senderLang,
-      });
-      await sendEmailSafe(sender.email, title, html).catch(() => {});
-    }
-
-    if (recipient.email) {
-      const title =
-        recipientLang === "en"
-          ? `Wallet transfer received (+${formatXAF(amount)})`
-          : `Transfert reçu (+${formatXAF(amount)})`;
-      const bodyText =
-        recipientLang === "en"
-          ? `Salut mon Asso 👋,\n\nYou received a transfer of ${formatXAF(amount)} from ${sender.name} (${sender.memberCode}).\nReference: ${result.credit.reference}\nYour new wallet balance is: ${formatXAF(result.credit.balanceAfter)}.`
-          : `Salut mon Asso 👋,\n\nVous avez reçu un transfert d'argent de ${formatXAF(amount)} de la part de ${sender.name} (${sender.memberCode}).\nRéférence : ${result.credit.reference}\nVotre nouveau solde est de : ${formatXAF(result.credit.balanceAfter)}.`;
-      const html = renderBrandedEmailHtml({
-        title,
-        bodyText,
-        actionUrl: "/wallet",
-        actionLabel: recipientLang === "en" ? "View my wallet" : "Voir mon portefeuille",
-        lang: recipientLang,
-      });
-      await sendEmailSafe(recipient.email, title, html).catch(() => {});
-    }
-
-    await logAudit({
-      actorId: sender.id,
-      actorRole: session.user.role,
-      action: "wallet_transfer",
-      targetType: "WalletTransaction",
-      targetId: result.debit.transactionId,
-      metadata: {
-        amount,
-        recipientId: recipient.id,
-        recipientCode: recipient.memberCode,
-        outReference: result.debit.reference,
-        inReference: result.credit.reference,
-        senderBalanceAfter: result.debit.balanceAfter,
-        recipientBalanceAfter: result.credit.balanceAfter,
-      },
-      request,
-    });
-
-    return NextResponse.json({
-      ok: true,
-      reference: result.debit.reference,
-      amount,
-      newBalance: result.debit.balanceAfter,
-      recipient: {
-        id: recipient.id,
-        name: recipient.name,
-        memberCode: recipient.memberCode,
-      },
-      message: `Transfert de ${formatXAF(amount)} envoyé à ${recipient.name} avec succès !`,
-    });
   } catch (err) {
     if (err instanceof InsufficientWalletBalanceError) {
       return NextResponse.json({ error: err.message }, { status: 400 });
     }
-    console.error("[api/wallet/transfer POST] error:", err);
+    console.error("[api/wallet/transfer POST] transaction error:", err);
     return NextResponse.json(
       { error: "Erreur lors de l'exécution du transfert." },
       { status: 500 },
     );
   }
+
+  const senderLang = sender.preferredLang === "en" ? "en" : "fr";
+  const recipientLang = recipient.preferredLang === "en" ? "en" : "fr";
+
+  const senderNotifMsg =
+    senderLang === "en"
+      ? `Transfer of ${formatXAF(amount)} sent to ${recipient.name} (${recipient.memberCode}). New balance: ${formatXAF(result.debit.balanceAfter)}.`
+      : `Transfert de ${formatXAF(amount)} effectué vers ${recipient.name} (${recipient.memberCode}). Nouveau solde : ${formatXAF(result.debit.balanceAfter)}.`;
+
+  const recipientNotifMsg =
+    recipientLang === "en"
+      ? `You received a wallet transfer of ${formatXAF(amount)} from ${sender.name} (${sender.memberCode}). New balance: ${formatXAF(result.credit.balanceAfter)}.`
+      : `Vous avez reçu un transfert d'argent de ${formatXAF(amount)} de la part de ${sender.name} (${sender.memberCode}). Nouveau solde : ${formatXAF(result.credit.balanceAfter)}.`;
+
+  await scheduleInAppNotifications({
+    type: "PAYMENT_SUCCESS",
+    recipients: [
+      { userId: sender.id, message: senderNotifMsg, actionUrl: "/wallet" },
+      { userId: recipient.id, message: recipientNotifMsg, actionUrl: "/wallet" },
+    ],
+  }).catch(() => {});
+
+  if (sender.email) {
+    const title =
+      senderLang === "en"
+        ? `Wallet transfer sent (${formatXAF(amount)})`
+        : `Transfert effectué (${formatXAF(amount)})`;
+    const bodyText =
+      senderLang === "en"
+        ? `Salut mon Asso 👋,\n\nYou sent a transfer of ${formatXAF(amount)} to ${recipient.name} (${recipient.memberCode}).\nReference: ${result.debit.reference}\nYour new wallet balance is: ${formatXAF(result.debit.balanceAfter)}.`
+        : `Salut mon Asso 👋,\n\nVous avez effectué un transfert de ${formatXAF(amount)} à ${recipient.name} (${recipient.memberCode}).\nRéférence : ${result.debit.reference}\nVotre nouveau solde est de : ${formatXAF(result.debit.balanceAfter)}.`;
+    const html = renderBrandedEmailHtml({
+      title,
+      bodyText,
+      actionUrl: "/wallet",
+      actionLabel: senderLang === "en" ? "View my wallet" : "Voir mon portefeuille",
+      lang: senderLang,
+    });
+    await sendEmailSafe(sender.email, title, html).catch(() => {});
+  }
+
+  if (recipient.email) {
+    const title =
+      recipientLang === "en"
+        ? `Wallet transfer received (+${formatXAF(amount)})`
+        : `Transfert reçu (+${formatXAF(amount)})`;
+    const bodyText =
+      recipientLang === "en"
+        ? `Salut mon Asso 👋,\n\nYou received a transfer of ${formatXAF(amount)} from ${sender.name} (${sender.memberCode}).\nReference: ${result.credit.reference}\nYour new wallet balance is: ${formatXAF(result.credit.balanceAfter)}.`
+        : `Salut mon Asso 👋,\n\nVous avez reçu un transfert d'argent de ${formatXAF(amount)} de la part de ${sender.name} (${sender.memberCode}).\nRéférence : ${result.credit.reference}\nVotre nouveau solde est de : ${formatXAF(result.credit.balanceAfter)}.`;
+    const html = renderBrandedEmailHtml({
+      title,
+      bodyText,
+      actionUrl: "/wallet",
+      actionLabel: recipientLang === "en" ? "View my wallet" : "Voir mon portefeuille",
+      lang: recipientLang,
+    });
+    await sendEmailSafe(recipient.email, title, html).catch(() => {});
+  }
+
+  await logAudit({
+    actorId: sender.id,
+    actorRole: session.user.role,
+    action: "wallet_transfer",
+    targetType: "WalletTransaction",
+    targetId: result.debit.transactionId,
+    metadata: {
+      amount,
+      recipientId: recipient.id,
+      recipientCode: recipient.memberCode,
+      outReference: result.debit.reference,
+      inReference: result.credit.reference,
+      senderBalanceAfter: result.debit.balanceAfter,
+      recipientBalanceAfter: result.credit.balanceAfter,
+    },
+    request,
+  }).catch(() => {});
+
+  return NextResponse.json({
+    ok: true,
+    reference: result.debit.reference,
+    amount,
+    newBalance: result.debit.balanceAfter,
+    recipient: {
+      id: recipient.id,
+      name: recipient.name,
+      memberCode: recipient.memberCode,
+    },
+    message: `Transfert de ${formatXAF(amount)} envoyé à ${recipient.name} avec succès !`,
+  });
 }

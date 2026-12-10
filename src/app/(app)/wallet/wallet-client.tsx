@@ -116,9 +116,13 @@ export function WalletClient({
   const [isBalanceHidden, setIsBalanceHidden] = useState(true);
   const [isExpanded, setIsExpanded] = useState(false);
   const [expandedTxId, setExpandedTxId] = useState<string | null>(null);
+  const searchParams = useSearchParams();
+  const initialAction = searchParams.get("action");
 
   // Top-up modal state (string input so deleting never leaves a sticky "0")
-  const [isTopUpOpen, setIsTopUpOpen] = useState(false);
+  const [isTopUpOpen, setIsTopUpOpen] = useState(
+    () => initialAction === "recharge" || initialAction === "topup",
+  );
   const [topUpAmountInput, setTopUpAmountInput] = useState<string>("10000");
   const topUpAmount = parseInt(topUpAmountInput, 10) || 0;
   const [phone, setPhone] = useState<string>(
@@ -140,7 +144,9 @@ export function WalletClient({
         ? Boolean(operatorSuspension.isMtnSuspended || operatorSuspension.mtnCashOutEnabled === false)
         : false;
   const initialAvailableMethod = approvedMethods.find((m) => !isMethodSuspendedFn(m)) || approvedMethods[0];
-  const [isWithdrawOpen, setIsWithdrawOpen] = useState(false);
+  const [isWithdrawOpen, setIsWithdrawOpen] = useState(
+    () => initialAction === "withdraw" || initialAction === "retrait",
+  );
   const [withdrawAmountInput, setWithdrawAmountInput] = useState<string>("5000");
   const withdrawAmount = parseInt(withdrawAmountInput, 10) || 0;
   const [selectedMethodId, setSelectedMethodId] = useState<string>(initialAvailableMethod?.id || "");
@@ -161,7 +167,9 @@ export function WalletClient({
   const [requestingReset, setRequestingReset] = useState(false);
 
   // Transfer modal state
-  const [isTransferOpen, setIsTransferOpen] = useState(false);
+  const [isTransferOpen, setIsTransferOpen] = useState(
+    () => initialAction === "transfer" || initialAction === "transferer",
+  );
   const [recipientCode, setRecipientCode] = useState("");
   const [lookingUpRecipient, setLookingUpRecipient] = useState(false);
   const [recipientPreview, setRecipientPreview] = useState<{
@@ -187,21 +195,9 @@ export function WalletClient({
           if (data.hasPin) setHasPin(true);
           if (data.resetStatus) setPinResetStatus(data.resetStatus);
         })
-        .catch(() => { });
+        .catch(() => {});
     }
   }, [isPinOpen]);
-
-  const searchParams = useSearchParams();
-  useEffect(() => {
-    const action = searchParams.get("action");
-    if (action === "recharge" || action === "topup") {
-      setIsTopUpOpen(true);
-    } else if (action === "withdraw" || action === "retrait") {
-      setIsWithdrawOpen(true);
-    } else if (action === "transfer" || action === "transferer") {
-      setIsTransferOpen(true);
-    }
-  }, [searchParams]);
 
   // Fee calculations & live operator detection for top-up + global operator suspension check
   const feeRate = initialFeePercentage / 100;
@@ -219,11 +215,11 @@ export function WalletClient({
   const topUpSuspendedReason =
     topUpProvider === "ORANGE"
       ? operatorSuspension.orangeCashInDisabledReason ||
-      operatorSuspension.orangeSuspendedReason ||
-      "Les dépôts et recharges Orange Money sont temporairement indisponibles."
+        operatorSuspension.orangeSuspendedReason ||
+        "Les dépôts et recharges Orange Money sont temporairement indisponibles."
       : operatorSuspension.mtnCashInDisabledReason ||
-      operatorSuspension.mtnSuspendedReason ||
-      "Les dépôts et recharges MTN Mobile Money sont temporairement indisponibles.";
+        operatorSuspension.mtnSuspendedReason ||
+        "Les dépôts et recharges MTN Mobile Money sont temporairement indisponibles.";
 
   // Selected withdrawal method suspension check (Cash-Out)
   const selectedWithdrawMethod = approvedMethods.find((m) => m.id === selectedMethodId) || null;
@@ -237,130 +233,17 @@ export function WalletClient({
   const withdrawSuspendedReason =
     selectedWithdrawMethod?.provider === "ORANGE"
       ? operatorSuspension.orangeCashOutDisabledReason ||
-      operatorSuspension.orangeSuspendedReason ||
-      "Les retraits Orange Money sont temporairement suspendus par DIVA Asso. Veuillez sélectionner un autre numéro validé."
+        operatorSuspension.orangeSuspendedReason ||
+        "Les retraits Orange Money sont temporairement suspendus par DIVA Asso. Veuillez sélectionner un autre numéro validé."
       : operatorSuspension.mtnCashOutDisabledReason ||
-      operatorSuspension.mtnSuspendedReason ||
-      "Les retraits MTN Mobile Money sont temporairement suspendus par DIVA Asso. Veuillez sélectionner un autre numéro validé.";
+        operatorSuspension.mtnSuspendedReason ||
+        "Les retraits MTN Mobile Money sont temporairement suspendus par DIVA Asso. Veuillez sélectionner un autre numéro validé.";
 
   // Live countdown ticker for active loan above Recent Operations
   const [nowTick, setNowTick] = useState(() => Date.now());
   useEffect(() => {
     if (!activeLoan) return;
     const id = setInterval(() => setNowTick(Date.now()), 1000);
-    async function handleLookupRecipient() {
-      const clean = recipientCode.trim().toUpperCase();
-      setLookupError(null);
-      setRecipientPreview(null);
-      setTransferError(null);
-      if (clean.length < 3) {
-        setLookupError(
-          lang === "fr"
-            ? "Veuillez saisir le code personnel (matricule) du bénéficiaire."
-            : "Please enter the recipient's personal member code.",
-        );
-        return;
-      }
-      setLookingUpRecipient(true);
-      try {
-        const res = await fetch(`/api/wallet/transfer/lookup?code=${encodeURIComponent(clean)}`);
-        const data = await res.json();
-        if (!res.ok) {
-          setLookupError(data.error || "Membre introuvable.");
-          return;
-        }
-        setRecipientPreview(data.recipient);
-      } catch {
-        setLookupError("Erreur réseau lors de la vérification du code.");
-      } finally {
-        setLookingUpRecipient(false);
-      }
-    }
-
-    async function handleTransferSubmit(e: React.FormEvent) {
-      e.preventDefault();
-      setTransferError(null);
-      setTransferSuccess(null);
-
-      if (!recipientPreview) {
-        setTransferError(
-          lang === "fr"
-            ? "Veuillez d'abord vérifier le code personnel pour confirmer le nom du bénéficiaire."
-            : "Please verify the recipient's personal code and name first.",
-        );
-        return;
-      }
-      if (!transferAmount || transferAmount < 100) {
-        setTransferError("Le montant minimum d'un transfert est de 100 FCFA.");
-        return;
-      }
-      if (transferAmount > balance) {
-        setTransferError(
-          lang === "fr"
-            ? `Solde insuffisant (${formatXAF(balance)}) pour transférer ${formatXAF(transferAmount)}.`
-            : `Insufficient balance (${formatXAF(balance)}) to transfer ${formatXAF(transferAmount)}.`,
-        );
-        return;
-      }
-      if (hasPin && !/^\d{4}$/.test(transferPin)) {
-        setTransferError("Veuillez saisir votre code PIN à 4 chiffres.");
-        return;
-      }
-
-      setTransferring(true);
-      try {
-        const res = await fetch("/api/wallet/transfer", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            recipientCode: recipientPreview.memberCode,
-            amount: transferAmount,
-            pin: hasPin ? transferPin : undefined,
-            note: transferNote.trim() || undefined,
-          }),
-        });
-        const data = await res.json();
-        if (!res.ok) {
-          setTransferError(data.error || "Erreur lors du transfert.");
-          return;
-        }
-        const nextBal = typeof data.newBalance === "number" ? data.newBalance : balance - transferAmount;
-        setBalance(nextBal);
-        setOperations((prev) => [
-          {
-            id: `transfer-${Date.now()}`,
-            type: "TRANSFER_OUT",
-            direction: "OUT",
-            title: lang === "fr" ? "Transfert envoyé" : "Transfer sent",
-            subtitle: `Transfert envoyé à ${recipientPreview.name} (${recipientPreview.memberCode})${transferNote.trim() ? ` — ${transferNote.trim()}` : ""}`,
-            amount: transferAmount,
-            formattedAmount: `- ${formatXAF(transferAmount)}`,
-            fee: 0,
-            date: formatNowDateTime(),
-            timestamp: Date.now(),
-            status: "Validé",
-            beneficiaryName: `${recipientPreview.name} (${recipientPreview.memberCode})`,
-            txRef: data.reference || undefined,
-            balanceAfter: nextBal,
-          },
-          ...prev,
-        ]);
-        setTransferSuccess(data.message || "Transfert effectué avec succès !");
-        setTransferPin("");
-        setTransferNote("");
-        setTimeout(() => {
-          setIsTransferOpen(false);
-          setTransferSuccess(null);
-          setRecipientPreview(null);
-          setRecipientCode("");
-        }, 2500);
-      } catch {
-        setTransferError("Erreur réseau lors de l'envoi du transfert.");
-      } finally {
-        setTransferring(false);
-      }
-    }
-
     return () => clearInterval(id);
   }, [activeLoan]);
 
@@ -428,9 +311,9 @@ export function WalletClient({
                 : "Orange Money ou MTN Mobile Money";
           setTopUpError(
             data.message ||
-            (lang === "fr"
-              ? `Le paiement ${opName} a été annulé, a expiré ou n'a pas pu aboutir.`
-              : "Payment cancelled or failed."),
+              (lang === "fr"
+                ? `Le paiement ${opName} a été annulé, a expiré ou n'a pas pu aboutir.`
+                : "Payment cancelled or failed."),
           );
         }
       } catch (err) {
@@ -454,119 +337,6 @@ export function WalletClient({
         return prev - 1;
       });
     }, 1000);
-
-    async function handleLookupRecipient() {
-      const clean = recipientCode.trim().toUpperCase();
-      setLookupError(null);
-      setRecipientPreview(null);
-      setTransferError(null);
-      if (clean.length < 3) {
-        setLookupError(
-          lang === "fr"
-            ? "Veuillez saisir le code personnel (matricule) du bénéficiaire."
-            : "Please enter the recipient's personal member code.",
-        );
-        return;
-      }
-      setLookingUpRecipient(true);
-      try {
-        const res = await fetch(`/api/wallet/transfer/lookup?code=${encodeURIComponent(clean)}`);
-        const data = await res.json();
-        if (!res.ok) {
-          setLookupError(data.error || "Membre introuvable.");
-          return;
-        }
-        setRecipientPreview(data.recipient);
-      } catch {
-        setLookupError("Erreur réseau lors de la vérification du code.");
-      } finally {
-        setLookingUpRecipient(false);
-      }
-    }
-
-    async function handleTransferSubmit(e: React.FormEvent) {
-      e.preventDefault();
-      setTransferError(null);
-      setTransferSuccess(null);
-
-      if (!recipientPreview) {
-        setTransferError(
-          lang === "fr"
-            ? "Veuillez d'abord vérifier le code personnel pour confirmer le nom du bénéficiaire."
-            : "Please verify the recipient's personal code and name first.",
-        );
-        return;
-      }
-      if (!transferAmount || transferAmount < 100) {
-        setTransferError("Le montant minimum d'un transfert est de 100 FCFA.");
-        return;
-      }
-      if (transferAmount > balance) {
-        setTransferError(
-          lang === "fr"
-            ? `Solde insuffisant (${formatXAF(balance)}) pour transférer ${formatXAF(transferAmount)}.`
-            : `Insufficient balance (${formatXAF(balance)}) to transfer ${formatXAF(transferAmount)}.`,
-        );
-        return;
-      }
-      if (hasPin && !/^\d{4}$/.test(transferPin)) {
-        setTransferError("Veuillez saisir votre code PIN à 4 chiffres.");
-        return;
-      }
-
-      setTransferring(true);
-      try {
-        const res = await fetch("/api/wallet/transfer", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            recipientCode: recipientPreview.memberCode,
-            amount: transferAmount,
-            pin: hasPin ? transferPin : undefined,
-            note: transferNote.trim() || undefined,
-          }),
-        });
-        const data = await res.json();
-        if (!res.ok) {
-          setTransferError(data.error || "Erreur lors du transfert.");
-          return;
-        }
-        const nextBal = typeof data.newBalance === "number" ? data.newBalance : balance - transferAmount;
-        setBalance(nextBal);
-        setOperations((prev) => [
-          {
-            id: `transfer-${Date.now()}`,
-            type: "TRANSFER_OUT",
-            direction: "OUT",
-            title: lang === "fr" ? "Transfert envoyé" : "Transfer sent",
-            subtitle: `Transfert envoyé à ${recipientPreview.name} (${recipientPreview.memberCode})${transferNote.trim() ? ` — ${transferNote.trim()}` : ""}`,
-            amount: transferAmount,
-            formattedAmount: `- ${formatXAF(transferAmount)}`,
-            fee: 0,
-            date: formatNowDateTime(),
-            timestamp: Date.now(),
-            status: "Validé",
-            beneficiaryName: `${recipientPreview.name} (${recipientPreview.memberCode})`,
-            txRef: data.reference || undefined,
-            balanceAfter: nextBal,
-          },
-          ...prev,
-        ]);
-        setTransferSuccess(data.message || "Transfert effectué avec succès !");
-        setTransferPin("");
-        setTransferNote("");
-        setTimeout(() => {
-          setIsTransferOpen(false);
-          setTransferSuccess(null);
-          setRecipientPreview(null);
-          setRecipientCode("");
-        }, 2500);
-      } catch {
-        setTransferError("Erreur réseau lors de l'envoi du transfert.");
-      } finally {
-        setTransferring(false);
-      }
-    }
 
     return () => {
       stopped = true;
@@ -636,7 +406,7 @@ export function WalletClient({
         setPollingState("POLLING");
         setTopUpMessage(
           data.message ||
-          `Veuillez valider le débit de ${formatXAF(totalDebit)} sur votre téléphone (${phone}).`,
+            `Veuillez valider le débit de ${formatXAF(totalDebit)} sur votre téléphone (${phone}).`,
         );
       } else if (typeof data.newBalance === "number") {
         // Dev/Local immediate credit
@@ -860,9 +630,9 @@ export function WalletClient({
     setLookingUpRecipient(true);
     try {
       const res = await fetch(`/api/wallet/transfer/lookup?code=${encodeURIComponent(clean)}`);
-      const data = await res.json();
+      const data = await res.json().catch(() => null);
       if (!res.ok) {
-        setLookupError(data.error || "Membre introuvable.");
+        setLookupError(data?.error || "Membre introuvable.");
         return;
       }
       setRecipientPreview(data.recipient);
@@ -915,9 +685,9 @@ export function WalletClient({
           note: transferNote.trim() || undefined,
         }),
       });
-      const data = await res.json();
-      if (!res.ok) {
-        setTransferError(data.error || "Erreur lors du transfert.");
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.ok) {
+        setTransferError(data?.error || "Erreur lors du transfert.");
         return;
       }
       const nextBal = typeof data.newBalance === "number" ? data.newBalance : balance - transferAmount;
@@ -1081,131 +851,20 @@ export function WalletClient({
           timeZone: "Africa/Douala",
         });
 
-        async function handleLookupRecipient() {
-          const clean = recipientCode.trim().toUpperCase();
-          setLookupError(null);
-          setRecipientPreview(null);
-          setTransferError(null);
-          if (clean.length < 3) {
-            setLookupError(
-              lang === "fr"
-                ? "Veuillez saisir le code personnel (matricule) du bénéficiaire."
-                : "Please enter the recipient's personal member code.",
-            );
-            return;
-          }
-          setLookingUpRecipient(true);
-          try {
-            const res = await fetch(`/api/wallet/transfer/lookup?code=${encodeURIComponent(clean)}`);
-            const data = await res.json();
-            if (!res.ok) {
-              setLookupError(data.error || "Membre introuvable.");
-              return;
-            }
-            setRecipientPreview(data.recipient);
-          } catch {
-            setLookupError("Erreur réseau lors de la vérification du code.");
-          } finally {
-            setLookingUpRecipient(false);
-          }
-        }
-
-        async function handleTransferSubmit(e: React.FormEvent) {
-          e.preventDefault();
-          setTransferError(null);
-          setTransferSuccess(null);
-
-          if (!recipientPreview) {
-            setTransferError(
-              lang === "fr"
-                ? "Veuillez d'abord vérifier le code personnel pour confirmer le nom du bénéficiaire."
-                : "Please verify the recipient's personal code and name first.",
-            );
-            return;
-          }
-          if (!transferAmount || transferAmount < 100) {
-            setTransferError("Le montant minimum d'un transfert est de 100 FCFA.");
-            return;
-          }
-          if (transferAmount > balance) {
-            setTransferError(
-              lang === "fr"
-                ? `Solde insuffisant (${formatXAF(balance)}) pour transférer ${formatXAF(transferAmount)}.`
-                : `Insufficient balance (${formatXAF(balance)}) to transfer ${formatXAF(transferAmount)}.`,
-            );
-            return;
-          }
-          if (hasPin && !/^\d{4}$/.test(transferPin)) {
-            setTransferError("Veuillez saisir votre code PIN à 4 chiffres.");
-            return;
-          }
-
-          setTransferring(true);
-          try {
-            const res = await fetch("/api/wallet/transfer", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                recipientCode: recipientPreview.memberCode,
-                amount: transferAmount,
-                pin: hasPin ? transferPin : undefined,
-                note: transferNote.trim() || undefined,
-              }),
-            });
-            const data = await res.json();
-            if (!res.ok) {
-              setTransferError(data.error || "Erreur lors du transfert.");
-              return;
-            }
-            const nextBal = typeof data.newBalance === "number" ? data.newBalance : balance - transferAmount;
-            setBalance(nextBal);
-            setOperations((prev) => [
-              {
-                id: `transfer-${Date.now()}`,
-                type: "TRANSFER_OUT",
-                direction: "OUT",
-                title: lang === "fr" ? "Transfert envoyé" : "Transfer sent",
-                subtitle: `Transfert envoyé à ${recipientPreview.name} (${recipientPreview.memberCode})${transferNote.trim() ? ` — ${transferNote.trim()}` : ""}`,
-                amount: transferAmount,
-                formattedAmount: `- ${formatXAF(transferAmount)}`,
-                fee: 0,
-                date: formatNowDateTime(),
-                timestamp: Date.now(),
-                status: "Validé",
-                beneficiaryName: `${recipientPreview.name} (${recipientPreview.memberCode})`,
-                txRef: data.reference || undefined,
-                balanceAfter: nextBal,
-              },
-              ...prev,
-            ]);
-            setTransferSuccess(data.message || "Transfert effectué avec succès !");
-            setTransferPin("");
-            setTransferNote("");
-            setTimeout(() => {
-              setIsTransferOpen(false);
-              setTransferSuccess(null);
-              setRecipientPreview(null);
-              setRecipientCode("");
-            }, 2500);
-          } catch {
-            setTransferError("Erreur réseau lors de l'envoi du transfert.");
-          } finally {
-            setTransferring(false);
-          }
-        }
-
         return (
           <div
-            className={`rounded-2xl p-4 border-2 shadow-xs flex flex-col gap-2.5 ${isOverdue
+            className={`rounded-2xl p-4 border-2 shadow-xs flex flex-col gap-2.5 ${
+              isOverdue
                 ? "bg-red-50 border-red-300"
                 : "bg-amber-50/70 border-amber-300"
-              }`}
+            }`}
           >
             <div className="flex items-center justify-between gap-2">
               <div>
                 <span
-                  className={`text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full ${isOverdue ? "bg-red-600 text-white" : "bg-amber-200 text-amber-950"
-                    }`}
+                  className={`text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full ${
+                    isOverdue ? "bg-red-600 text-white" : "bg-amber-200 text-amber-950"
+                  }`}
                 >
                   {isOverdue ? "Prêt en retard" : "Prêt en cours · Compte à rebours"}
                 </span>
@@ -1286,124 +945,11 @@ export function WalletClient({
                       text: shareText,
                       ...(receiptFullUrl ? { url: receiptFullUrl } : {}),
                     })
-                    .catch(() => { });
+                    .catch(() => {});
                 } else {
                   window.open(`https://api.whatsapp.com/send?text=${encodeURIComponent(shareText)}`, "_blank");
                 }
               };
-
-              async function handleLookupRecipient() {
-                const clean = recipientCode.trim().toUpperCase();
-                setLookupError(null);
-                setRecipientPreview(null);
-                setTransferError(null);
-                if (clean.length < 3) {
-                  setLookupError(
-                    lang === "fr"
-                      ? "Veuillez saisir le code personnel (matricule) du bénéficiaire."
-                      : "Please enter the recipient's personal member code.",
-                  );
-                  return;
-                }
-                setLookingUpRecipient(true);
-                try {
-                  const res = await fetch(`/api/wallet/transfer/lookup?code=${encodeURIComponent(clean)}`);
-                  const data = await res.json();
-                  if (!res.ok) {
-                    setLookupError(data.error || "Membre introuvable.");
-                    return;
-                  }
-                  setRecipientPreview(data.recipient);
-                } catch {
-                  setLookupError("Erreur réseau lors de la vérification du code.");
-                } finally {
-                  setLookingUpRecipient(false);
-                }
-              }
-
-              async function handleTransferSubmit(e: React.FormEvent) {
-                e.preventDefault();
-                setTransferError(null);
-                setTransferSuccess(null);
-
-                if (!recipientPreview) {
-                  setTransferError(
-                    lang === "fr"
-                      ? "Veuillez d'abord vérifier le code personnel pour confirmer le nom du bénéficiaire."
-                      : "Please verify the recipient's personal code and name first.",
-                  );
-                  return;
-                }
-                if (!transferAmount || transferAmount < 100) {
-                  setTransferError("Le montant minimum d'un transfert est de 100 FCFA.");
-                  return;
-                }
-                if (transferAmount > balance) {
-                  setTransferError(
-                    lang === "fr"
-                      ? `Solde insuffisant (${formatXAF(balance)}) pour transférer ${formatXAF(transferAmount)}.`
-                      : `Insufficient balance (${formatXAF(balance)}) to transfer ${formatXAF(transferAmount)}.`,
-                  );
-                  return;
-                }
-                if (hasPin && !/^\d{4}$/.test(transferPin)) {
-                  setTransferError("Veuillez saisir votre code PIN à 4 chiffres.");
-                  return;
-                }
-
-                setTransferring(true);
-                try {
-                  const res = await fetch("/api/wallet/transfer", {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({
-                      recipientCode: recipientPreview.memberCode,
-                      amount: transferAmount,
-                      pin: hasPin ? transferPin : undefined,
-                      note: transferNote.trim() || undefined,
-                    }),
-                  });
-                  const data = await res.json();
-                  if (!res.ok) {
-                    setTransferError(data.error || "Erreur lors du transfert.");
-                    return;
-                  }
-                  const nextBal = typeof data.newBalance === "number" ? data.newBalance : balance - transferAmount;
-                  setBalance(nextBal);
-                  setOperations((prev) => [
-                    {
-                      id: `transfer-${Date.now()}`,
-                      type: "TRANSFER_OUT",
-                      direction: "OUT",
-                      title: lang === "fr" ? "Transfert envoyé" : "Transfer sent",
-                      subtitle: `Transfert envoyé à ${recipientPreview.name} (${recipientPreview.memberCode})${transferNote.trim() ? ` — ${transferNote.trim()}` : ""}`,
-                      amount: transferAmount,
-                      formattedAmount: `- ${formatXAF(transferAmount)}`,
-                      fee: 0,
-                      date: formatNowDateTime(),
-                      timestamp: Date.now(),
-                      status: "Validé",
-                      beneficiaryName: `${recipientPreview.name} (${recipientPreview.memberCode})`,
-                      txRef: data.reference || undefined,
-                      balanceAfter: nextBal,
-                    },
-                    ...prev,
-                  ]);
-                  setTransferSuccess(data.message || "Transfert effectué avec succès !");
-                  setTransferPin("");
-                  setTransferNote("");
-                  setTimeout(() => {
-                    setIsTransferOpen(false);
-                    setTransferSuccess(null);
-                    setRecipientPreview(null);
-                    setRecipientCode("");
-                  }, 2500);
-                } catch {
-                  setTransferError("Erreur réseau lors de l'envoi du transfert.");
-                } finally {
-                  setTransferring(false);
-                }
-              }
 
               return (
                 <div
@@ -1417,8 +963,9 @@ export function WalletClient({
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
                       <div
-                        className={`w-8 h-8 rounded-xl flex items-center justify-center flex-shrink-0 ${isCredit ? "bg-emerald-100 text-emerald-800" : "bg-red-50 text-red-600"
-                          }`}
+                        className={`w-8 h-8 rounded-xl flex items-center justify-center flex-shrink-0 ${
+                          isCredit ? "bg-emerald-100 text-emerald-800" : "bg-red-50 text-red-600"
+                        }`}
                       >
                         <span className="material-symbols-outlined text-[17px]">
                           {isCredit ? "south_west" : "north_east"}
@@ -1437,8 +984,9 @@ export function WalletClient({
                     <div className="flex items-center gap-2 flex-shrink-0">
                       <div className="text-right">
                         <span
-                          className={`text-xs sm:text-sm font-extrabold font-mono ${isCredit ? "text-emerald-700" : "text-red-600"
-                            }`}
+                          className={`text-xs sm:text-sm font-extrabold font-mono ${
+                            isCredit ? "text-emerald-700" : "text-red-600"
+                          }`}
                         >
                           {op.formattedAmount}
                         </span>
@@ -1447,8 +995,9 @@ export function WalletClient({
                         </span>
                       </div>
                       <span
-                        className={`material-symbols-outlined text-slate-400 text-lg transition-transform duration-200 ${isTxOpen ? "rotate-180 text-emerald-700" : ""
-                          }`}
+                        className={`material-symbols-outlined text-slate-400 text-lg transition-transform duration-200 ${
+                          isTxOpen ? "rotate-180 text-emerald-700" : ""
+                        }`}
                       >
                         expand_more
                       </span>
@@ -1546,8 +1095,9 @@ export function WalletClient({
               title={isExpanded ? "Réduire" : "Voir plus"}
             >
               <span
-                className={`material-symbols-outlined text-[22px] transition-transform duration-200 ${isExpanded ? "rotate-180" : ""
-                  }`}
+                className={`material-symbols-outlined text-[22px] transition-transform duration-200 ${
+                  isExpanded ? "rotate-180" : ""
+                }`}
               >
                 keyboard_arrow_down
               </span>
@@ -1709,10 +1259,11 @@ export function WalletClient({
                         key={amt}
                         type="button"
                         onClick={() => setTopUpAmountInput(String(amt))}
-                        className={`py-1.5 px-2 rounded-xl text-xs font-bold transition-all cursor-pointer border ${topUpAmount === amt
+                        className={`py-1.5 px-2 rounded-xl text-xs font-bold transition-all cursor-pointer border ${
+                          topUpAmount === amt
                             ? "bg-emerald-700 text-white border-emerald-700"
                             : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
-                          }`}
+                        }`}
                       >
                         {amt.toLocaleString("fr-FR")} F
                       </button>
@@ -1919,128 +1470,16 @@ export function WalletClient({
                       const isMethodSuspended =
                         (m.provider === "ORANGE" && (operatorSuspension.isOrangeSuspended || operatorSuspension.orangeCashOutEnabled === false)) ||
                         (m.provider === "MTN" && (operatorSuspension.isMtnSuspended || operatorSuspension.mtnCashOutEnabled === false));
-                      async function handleLookupRecipient() {
-                        const clean = recipientCode.trim().toUpperCase();
-                        setLookupError(null);
-                        setRecipientPreview(null);
-                        setTransferError(null);
-                        if (clean.length < 3) {
-                          setLookupError(
-                            lang === "fr"
-                              ? "Veuillez saisir le code personnel (matricule) du bénéficiaire."
-                              : "Please enter the recipient's personal member code.",
-                          );
-                          return;
-                        }
-                        setLookingUpRecipient(true);
-                        try {
-                          const res = await fetch(`/api/wallet/transfer/lookup?code=${encodeURIComponent(clean)}`);
-                          const data = await res.json();
-                          if (!res.ok) {
-                            setLookupError(data.error || "Membre introuvable.");
-                            return;
-                          }
-                          setRecipientPreview(data.recipient);
-                        } catch {
-                          setLookupError("Erreur réseau lors de la vérification du code.");
-                        } finally {
-                          setLookingUpRecipient(false);
-                        }
-                      }
-
-                      async function handleTransferSubmit(e: React.FormEvent) {
-                        e.preventDefault();
-                        setTransferError(null);
-                        setTransferSuccess(null);
-
-                        if (!recipientPreview) {
-                          setTransferError(
-                            lang === "fr"
-                              ? "Veuillez d'abord vérifier le code personnel pour confirmer le nom du bénéficiaire."
-                              : "Please verify the recipient's personal code and name first.",
-                          );
-                          return;
-                        }
-                        if (!transferAmount || transferAmount < 100) {
-                          setTransferError("Le montant minimum d'un transfert est de 100 FCFA.");
-                          return;
-                        }
-                        if (transferAmount > balance) {
-                          setTransferError(
-                            lang === "fr"
-                              ? `Solde insuffisant (${formatXAF(balance)}) pour transférer ${formatXAF(transferAmount)}.`
-                              : `Insufficient balance (${formatXAF(balance)}) to transfer ${formatXAF(transferAmount)}.`,
-                          );
-                          return;
-                        }
-                        if (hasPin && !/^\d{4}$/.test(transferPin)) {
-                          setTransferError("Veuillez saisir votre code PIN à 4 chiffres.");
-                          return;
-                        }
-
-                        setTransferring(true);
-                        try {
-                          const res = await fetch("/api/wallet/transfer", {
-                            method: "POST",
-                            headers: { "Content-Type": "application/json" },
-                            body: JSON.stringify({
-                              recipientCode: recipientPreview.memberCode,
-                              amount: transferAmount,
-                              pin: hasPin ? transferPin : undefined,
-                              note: transferNote.trim() || undefined,
-                            }),
-                          });
-                          const data = await res.json();
-                          if (!res.ok) {
-                            setTransferError(data.error || "Erreur lors du transfert.");
-                            return;
-                          }
-                          const nextBal = typeof data.newBalance === "number" ? data.newBalance : balance - transferAmount;
-                          setBalance(nextBal);
-                          setOperations((prev) => [
-                            {
-                              id: `transfer-${Date.now()}`,
-                              type: "TRANSFER_OUT",
-                              direction: "OUT",
-                              title: lang === "fr" ? "Transfert envoyé" : "Transfer sent",
-                              subtitle: `Transfert envoyé à ${recipientPreview.name} (${recipientPreview.memberCode})${transferNote.trim() ? ` — ${transferNote.trim()}` : ""}`,
-                              amount: transferAmount,
-                              formattedAmount: `- ${formatXAF(transferAmount)}`,
-                              fee: 0,
-                              date: formatNowDateTime(),
-                              timestamp: Date.now(),
-                              status: "Validé",
-                              beneficiaryName: `${recipientPreview.name} (${recipientPreview.memberCode})`,
-                              txRef: data.reference || undefined,
-                              balanceAfter: nextBal,
-                            },
-                            ...prev,
-                          ]);
-                          setTransferSuccess(data.message || "Transfert effectué avec succès !");
-                          setTransferPin("");
-                          setTransferNote("");
-                          setTimeout(() => {
-                            setIsTransferOpen(false);
-                            setTransferSuccess(null);
-                            setRecipientPreview(null);
-                            setRecipientCode("");
-                          }, 2500);
-                        } catch {
-                          setTransferError("Erreur réseau lors de l'envoi du transfert.");
-                        } finally {
-                          setTransferring(false);
-                        }
-                      }
-
                       return (
                         <label
                           key={m.id}
-                          className={`flex items-center justify-between p-3 rounded-xl border transition-all ${isMethodSuspended
+                          className={`flex items-center justify-between p-3 rounded-xl border transition-all ${
+                            isMethodSuspended
                               ? "border-red-300 bg-red-50/70 opacity-80 cursor-not-allowed"
                               : selectedMethodId === m.id
                                 ? "border-emerald-600 bg-emerald-50/70 cursor-pointer shadow-xs"
                                 : "border-slate-200 cursor-pointer hover:border-slate-300"
-                            }`}
+                          }`}
                         >
                           <div className="flex items-center gap-2.5">
                             <input
@@ -2208,8 +1647,8 @@ export function WalletClient({
                       {pinResetStatus === "REQUESTED"
                         ? "En attente admin..."
                         : requestingReset
-                          ? "Envoi..."
-                          : "Code PIN oublié ?"}
+                        ? "Envoi..."
+                        : "Code PIN oublié ?"}
                     </button>
                   </div>
                   <input
