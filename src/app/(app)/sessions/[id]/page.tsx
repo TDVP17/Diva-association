@@ -30,9 +30,8 @@ import { PaymentSuccessBanner } from "./payment-success-banner";
 import { CotisationHeroCard } from "./cotisation-hero-card";
 import { TonTourBanner } from "./ton-tour-banner";
 import { CotisationMembersList } from "./cotisation-members-list";
-import { WaitingContributionsBanner } from "./waiting-contributions-banner";
-import { scheduleInAppNotifications } from "@/lib/notifications/dispatch";
 import { getDesignatedSlot, assertPriorCyclePaidOut } from "@/lib/round-robin-lock";
+import { maybeAutoCreditPayoutForCycle } from "@/lib/execute-wallet-payout";
 import { sessionStatusKey } from "@/lib/session-status-label";
 import { assertJoinable, sumRegisteredSlots } from "@/lib/session-joinability";
 import { checkUserFinesForJoining } from "@/lib/unsettled-fines-gate";
@@ -558,8 +557,26 @@ export default async function SessionDetailPage({
     tontineSession.startDate,
   );
   const currentBeneficiaryName = roundLock.ok ? null : designatedSlot?.beneficiaryName;
+  if (
+    tontineSession.status !== "DRAFT" &&
+    tontineSession.status !== "CLOSED" &&
+    (!tontineSession.isPrivate || tontineSession.privateApprovalStatus === "APPROVED") &&
+    totalSlotsCount > 0 &&
+    paidCount >= totalSlotsCount &&
+    designatedSlot &&
+    designatedSlot.ballDrawn !== null
+  ) {
+    await maybeAutoCreditPayoutForCycle(id, sessionDueDate).catch(() => {});
+  }
+
   const myActivePayoutClaim = await prisma.payout.findFirst({
-    where: { membershipSlotId: { in: mySlots.map((s) => s.id) }, status: { not: "CONFIRMED" } },
+    where: {
+      membershipSlotId: { in: mySlots.map((s) => s.id) },
+      OR: [
+        { status: { not: "CONFIRMED" } },
+        { dueDate: sessionDueDate, status: "CONFIRMED" },
+      ],
+    },
     orderBy: { detailsSubmittedAt: "desc" },
   });
 
@@ -752,27 +769,18 @@ export default async function SessionDetailPage({
                 </Link>
               )}
 
-            {/* If beneficiary has drawn their ball, but not all members have contributed yet */}
-            {isBeneficiaryTurn && !myActivePayoutClaim && !canFillPayoutDetails && (
-              <WaitingContributionsBanner
-                sessionId={id}
-                dueDateStr={dueDate.toISOString()}
-                paidCount={paidCount}
-                totalSlotsCount={totalSlotsCount}
-                lang={lang}
-              />
-            )}
-
-            {/* PayoutTurnPanel is only rendered if an active claim exists, OR if the beneficiary can fill details (ball drawn, >= 50% paid, and time >= 18:30) */}
-            {(myActivePayoutClaim || canFillPayoutDetails) && (
+            {/* PayoutTurnPanel renders only once the wallet payout has been credited */}
+            {myActivePayoutClaim &&
+              (myActivePayoutClaim.status === "CONFIRMED" ||
+                myActivePayoutClaim.status === "RELEASED") && (
               <PayoutTurnPanel
-                membershipSlotId={myActivePayoutClaim?.membershipSlotId ?? myDesignatedSlot!.id}
+                membershipSlotId={myActivePayoutClaim.membershipSlotId}
                 beneficiaryName={
-                  mySlots.find((s) => s.id === (myActivePayoutClaim?.membershipSlotId ?? myDesignatedSlot!.id))
+                  mySlots.find((s) => s.id === myActivePayoutClaim.membershipSlotId)
                     ?.beneficiaryName
                 }
-                payoutId={myActivePayoutClaim?.id ?? null}
-                status={myActivePayoutClaim?.status ?? null}
+                payoutId={myActivePayoutClaim.id}
+                status={myActivePayoutClaim.status}
                 lang={lang}
               />
             )}

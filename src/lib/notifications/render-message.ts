@@ -20,7 +20,7 @@ export function renderNotificationMessage(
   if (typeof n.messageVars === "string") {
     try {
       vars = JSON.parse(n.messageVars);
-    } catch {}
+    } catch { }
   } else if (typeof n.messageVars === "object" && n.messageVars !== null) {
     vars = { ...(n.messageVars as Record<string, string>) };
   }
@@ -57,3 +57,5 @@ export function renderNotificationMessage(
 
   return text;
 }
+
+

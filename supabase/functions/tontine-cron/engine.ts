@@ -336,94 +336,106 @@ export function computeFine(
 
 export function renderReminderEveMessage(
   lang: string,
-  name: string,
+  _name: string,
   amount: number,
   cotisationTitle: string,
 ): string {
   if (lang === "en") {
-    return `Hello, ${name} 👋\n\nFriendly reminder 🌿: your contribution of ${formatXAF(amount)} for ${cotisationTitle} is due tomorrow! You can prepare your payment or pay ahead now in peace.\n\nThank you for staying on track with the community!`;
+    return `Salut mon Asso 👋\n\nFriendly reminder 🌿: your contribution of ${formatXAF(amount)} for ${cotisationTitle} is due tomorrow! You can prepare your payment or pay ahead now in peace.\n\nThank you for staying on track with the community!`;
   }
-  return `Salut, ${name} 👋\n\nRappel amical 🌿 : votre cotisation de ${formatXAF(amount)} pour « ${cotisationTitle} » aura lieu demain ! Vous pouvez vous préparer ou cotiser dès maintenant en toute sérénité.\n\nMerci de rester à jour avec la communauté !`;
+  return `Salut mon Asso 👋\n\nRappel amical 🌿 : votre cotisation de ${formatXAF(amount)} pour « ${cotisationTitle} » aura lieu demain ! Vous pouvez vous préparer ou cotiser dès maintenant en toute sérénité.\n\nMerci de rester à jour avec la communauté !`;
 }
 
 export function renderReminderNoonMessage(
   lang: string,
-  name: string,
+  _name: string,
   amount: number,
   cotisationTitle: string,
 ): string {
   if (lang === "en") {
-    return `Hello, ${name} 👋\n\nThis is a friendly reminder 🌿. Your contribution of ${formatXAF(amount)} for ${cotisationTitle} is due today. You have until 18:30 to pay before a late fine applies.\n\nThank you for staying on track with the community!`;
+    return `Salut mon Asso 👋\n\nThis is a friendly reminder 🌿. Your contribution of ${formatXAF(amount)} for ${cotisationTitle} is due today. You have until 18:30 to pay before a late fine applies.\n\nThank you for staying on track with the community!`;
   }
-  return `Salut, ${name} 👋\n\nCeci est un rappel amical 🌿. Votre contribution de ${formatXAF(amount)} pour « ${cotisationTitle} » est due aujourd'hui. Vous avez jusqu'à 18h30 pour payer avant qu'une amende de retard ne s'applique.\n\nMerci de rester à jour avec la communauté !`;
+  return `Salut mon Asso 👋\n\nCeci est un rappel amical 🌿. Votre contribution de ${formatXAF(amount)} pour « ${cotisationTitle} » est due aujourd'hui. Vous avez jusqu'à 18h30 pour payer avant qu'une amende de retard ne s'applique.\n\nMerci de rester à jour avec la communauté !`;
 }
 
 export function renderReminderUrgentMessage(
   lang: string,
-  name: string,
+  _name: string,
   amount: number,
   cotisationTitle: string,
 ): string {
   if (lang === "en") {
-    return `Hello, ${name} 👋 ⚠️ URGENT\n\nYour contribution of ${formatXAF(amount)} for ${cotisationTitle} is still unpaid. The 18:30 deadline is approaching — after 18:31 a late fine will automatically apply.\n\nPlease complete your payment now to avoid the fine.`;
+    return `Salut mon Asso 👋 ⚠️ URGENT\n\nYour contribution of ${formatXAF(amount)} for ${cotisationTitle} is still unpaid. The 18:30 deadline is approaching — after 18:31 a late fine will automatically apply.\n\nPlease complete your payment now to avoid the fine.`;
   }
-  return `Salut, ${name} 👋 ⚠️ URGENT\n\nVotre contribution de ${formatXAF(amount)} pour « ${cotisationTitle} » est toujours impayée. L'échéance de 18h30 approche — après 18h31, une amende de retard s'appliquera automatiquement.\n\nVeuillez effectuer votre paiement maintenant pour éviter l'amende.`;
+  return `Salut mon Asso 👋 ⚠️ URGENT\n\nVotre contribution de ${formatXAF(amount)} pour « ${cotisationTitle} » est toujours impayée. L'échéance de 18h30 approche — après 18h31, une amende de retard s'appliquera automatiquement.\n\nVeuillez effectuer votre paiement maintenant pour éviter l'amende.`;
 }
 
 export function renderFineNoticeMessage(
   lang: string,
-  name: string,
+  _name: string,
   amount: number,
   cotisationTitle: string,
 ): string {
   if (lang === "en") {
-    return `Hello, ${name} 👋 🔴 Late payment notice\n\nYour contribution for ${cotisationTitle} was not received before the 18:30 deadline. A late fine of ${formatXAF(amount)} has been applied to your account ⚠️.\n\nPlease settle your contribution and fine as soon as possible.`;
+    return `Salut mon Asso 👋 🔴 Late payment notice\n\nYour contribution for ${cotisationTitle} was not received before the 18:30 deadline. A late fine of ${formatXAF(amount)} has been applied to your account ⚠️.\n\nPlease settle your contribution and fine as soon as possible.`;
   }
-  return `Salut, ${name} 👋 🔴 Avis de retard de paiement\n\nVotre contribution pour « ${cotisationTitle} » n'a pas été reçue avant l'échéance de 18h30. Une amende de retard de ${formatXAF(amount)} a été appliquée à votre compte ⚠️.\n\nVeuillez régler votre contribution et votre amende dès que possible.`;
+  return `Salut mon Asso 👋 🔴 Avis de retard de paiement\n\nVotre contribution pour « ${cotisationTitle} » n'a pas été reçue avant l'échéance de 18h30. Une amende de retard de ${formatXAF(amount)} a été appliquée à votre compte ⚠️.\n\nVeuillez régler votre contribution et votre amende dès que possible.`;
 }
 
-export function renderFoodTurnMessage(lang: string, name: string): string {
+export function renderFoodTurnMessage(lang: string, _name: string): string {
   if (lang === "en") {
-    return `Hello, ${name} 👋! It's your turn to receive the payout! 🍲🎉 All members have contributed: your pot is credited directly to your Wallet. You can withdraw anytime!`;
+    return `Salut mon Asso 👋 ! It's your turn to receive the payout! 🍲🎉 All members have contributed: your pot has been automatically credited to your Wallet. You can withdraw anytime!`;
   }
-  return `Salut, ${name} 👋 ! C'est votre tour de bouffer la cagnotte ! 🍲🎉 Tous les membres ont cotisé : votre cagnotte est rechargée directement sur votre Portefeuille. Vous pouvez faire un retrait à tout moment !`;
+  return `Salut mon Asso 👋 ! C'est votre tour de bouffer la cagnotte ! 🍲🎉 Tous les membres ont cotisé : votre cagnotte a été rechargée automatiquement sur votre Portefeuille. Vous pouvez faire un retrait à tout moment !`;
+}
+
+export function renderWeeklyTurnPendingMessage(
+  lang: string,
+  sessionTitle: string,
+  slotName: string,
+  position: number,
+): string {
+  if (lang === "en") {
+    return `Salut mon Asso 👋 🎉 It is your week to receive the pot for "${sessionTitle}" (${slotName}, position #${position})!\n\nYour Wallet will be automatically credited as soon as every member's slot has been paid.\n\nNB: Everyone, including yourself for your own slot(s), must contribute before the automatic wallet credit can be triggered.`;
+  }
+  return `Salut mon Asso 👋 🎉 C'est votre semaine de bouffe pour « ${sessionTitle} » (part ${slotName}, position n°${position}) !\n\nVotre portefeuille sera rechargé automatiquement dès que tous les différents noms auront cotisé.\n\nNB : Tout le monde, y compris vous-même pour vos différents noms, doit cotiser pour que le rechargement automatique de votre portefeuille s'effectue.`;
 }
 
 export function renderTurnReminderTomorrowMessage(
   lang: string,
-  name: string,
+  _name: string,
   sessionTitle: string,
   estimatedAmount: number,
   position: number,
 ): string {
   if (lang === "en") {
-    return `Hello, ${name} 👋 🎉 Tomorrow is your turn to receive the ${sessionTitle} pot (position #${position})! Estimated amount: ${formatXAF(estimatedAmount)}. The payout will be credited directly to your Wallet!`;
+    return `Salut mon Asso 👋 🎉 Tomorrow begins your week to receive the ${sessionTitle} pot (position #${position}, estimated: ${formatXAF(estimatedAmount)})!\n\nYour Wallet will be automatically credited as soon as every name has been paid.\n\nNB: Everyone, including yourself for your own names, must contribute!`;
   }
-  return `Salut, ${name} 👋 🎉 Demain, c'est votre tour de bouffer la cagnotte pour « ${sessionTitle} » (position n°${position}) ! Montant estimé : ${formatXAF(estimatedAmount)}. La cagnotte sera rechargée directement sur votre Portefeuille !`;
+  return `Salut mon Asso 👋 🎉 Demain, c'est votre semaine de bouffe pour « ${sessionTitle} » (position n°${position}, montant estimé : ${formatXAF(estimatedAmount)}) !\n\nVotre portefeuille sera rechargé automatiquement dès que tous les différents noms auront cotisé.\n\nNB : Tout le monde, y compris vous-même pour vos différents noms, doit cotiser !`;
 }
 
 export function renderAdvanceReminderMessage(
   lang: string,
-  name: string,
+  _name: string,
   sessionTitle: string,
   amount: number,
   daysBefore: number,
 ): string {
   if (lang === "en") {
-    return `Hello, ${name} 👋 Reminder: your contribution of ${formatXAF(amount)} for ${sessionTitle} is due in ${daysBefore} day(s). You can pay ahead now directly in the app!`;
+    return `Salut mon Asso 👋 Reminder: your contribution of ${formatXAF(amount)} for ${sessionTitle} is due in ${daysBefore} day(s). You can pay ahead now directly in the app!`;
   }
-  return `Salut, ${name} 👋 Rappel : votre cotisation de ${formatXAF(amount)} pour « ${sessionTitle} » arrive dans ${daysBefore} jour(s). Vous pouvez cotiser dès maintenant en toute sérénité dans l'application !`;
+  return `Salut mon Asso 👋 Rappel : votre cotisation de ${formatXAF(amount)} pour « ${sessionTitle} » arrive dans ${daysBefore} jour(s). Vous pouvez cotiser dès maintenant en toute sérénité dans l'application !`;
 }
 
 export function renderOverdueBlockingMessage(
   lang: string,
-  name: string,
+  _name: string,
   cotisationTitle: string,
   amount: number,
 ): string {
   if (lang === "en") {
-    return `Hello, ${name} 👋 ⚠️ OVERDUE CONTRIBUTION\n\nYour contribution of ${formatXAF(amount)} for "${cotisationTitle}" is still unpaid.\n\nThe entire tontine is waiting for your contribution to release the payout to this week's beneficiary and move to the next week.\n\nPlease log into the app and settle your contribution now!`;
+    return `Salut mon Asso 👋 ⚠️ OVERDUE CONTRIBUTION\n\nYour contribution of ${formatXAF(amount)} for "${cotisationTitle}" is still unpaid.\n\nThe entire tontine is waiting for your contribution to release the payout to this week's beneficiary and move to the next week.\n\nPlease log into the app and settle your contribution now!`;
   }
-  return `Salut, ${name} 👋 ⚠️ COTISATION EN RETARD\n\nVotre contribution de ${formatXAF(amount)} pour « ${cotisationTitle} » est toujours impayée.\n\nToute la tontine attend votre cotisation pour pouvoir débloquer la cagnotte du bénéficiaire et passer à la semaine suivante.\n\nMerci de vous connecter à l'application pour régler votre part dès maintenant !`;
+  return `Salut mon Asso 👋 ⚠️ COTISATION EN RETARD\n\nVotre contribution de ${formatXAF(amount)} pour « ${cotisationTitle} » est toujours impayée.\n\nToute la tontine attend votre cotisation pour pouvoir débloquer la cagnotte du bénéficiaire et passer à la semaine suivante.\n\nMerci de vous connecter à l'application pour régler votre part dès maintenant !`;
 }
 

@@ -289,6 +289,26 @@ export async function POST(request: Request) {
       ],
     }).catch(() => {});
 
+    if (user.email) {
+      const pendingTitle =
+        userLang === "en"
+          ? `Withdrawal request submitted (${formatXAF(amount)})`
+          : `Demande de retrait enregistrée (${formatXAF(amount)})`;
+      const pendingEmailBody =
+        userLang === "en"
+          ? `Salut mon Asso 👋,\n\nYour withdrawal request of ${formatXAF(amount)} to your ${method.provider} account ${method.phone} has been submitted and is awaiting administrator validation.\nNew wallet balance: ${formatXAF(balanceAfter)}.`
+          : `Salut mon Asso 👋,\n\nVotre demande de retrait de ${formatXAF(amount)} vers votre compte ${method.provider} ${method.phone} a bien été enregistrée et est en attente de validation.\nNouveau solde : ${formatXAF(balanceAfter)}.`;
+      const pendingHtml = renderBrandedEmailHtml({
+        title: pendingTitle,
+        bodyText: pendingEmailBody,
+        actionUrl: "/wallet",
+        actionLabel: userLang === "en" ? "View my wallet" : "Voir mon portefeuille",
+        recipientName: user.name,
+        lang: userLang === "en" ? "en" : "fr",
+      });
+      await sendEmailSafe(user.email, pendingTitle, pendingHtml).catch(() => {});
+    }
+
     await logAudit({
       actorId: userId,
       actorRole: session.user.role,
@@ -391,8 +411,8 @@ export async function POST(request: Request) {
   if (user.email) {
     const emailTitle =
       userLang === "en"
-        ? `Withdrawal completed (${formatXAF(amount)}) — DIVA Asso`
-        : `Retrait effectué avec succès (${formatXAF(amount)}) — DIVA Asso`;
+        ? `Withdrawal completed (${formatXAF(amount)})`
+        : `Retrait effectué avec succès (${formatXAF(amount)})`;
     const html = renderBrandedEmailHtml({
       title: emailTitle,
       bodyText: userCompletedMsg,

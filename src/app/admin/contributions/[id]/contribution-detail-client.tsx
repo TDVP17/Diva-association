@@ -123,6 +123,11 @@ interface FineRow {
   amount: number;
   status: string;
   dueDate: string;
+  indemnityPaid?: boolean;
+  indemnityPct?: number | null;
+  indemnityAmount?: number | null;
+  indemnityRecipientName?: string | null;
+  indemnityDistributedAt?: string | null;
 }
 
 const TABS = ["overview", "members", "payments", "foodTurn", "fines", "notifications", "activity"] as const;
@@ -3946,6 +3951,16 @@ export function ContributionDetailClient({ tontineSessionId, lang }: { tontineSe
                     <p className="font-label-sm text-label-sm text-on-surface-variant">
                       {new Date(f.dueDate).toLocaleDateString("en-GB", { timeZone: "Africa/Douala" })}
                     </p>
+                    {f.status === "PAID" && f.indemnityPaid && (
+                      <div className="mt-1 inline-flex flex-wrap items-center gap-1.5 rounded-lg bg-emerald-50 px-2 py-1 text-[11px] font-semibold text-emerald-800 border border-emerald-200">
+                        <span className="material-symbols-outlined text-[13px]">verified</span>
+                        <span>
+                          {lang === "fr"
+                            ? `Indemnité ${f.indemnityPct ?? 50}% versée${f.indemnityAmount ? ` (${formatXAF(f.indemnityAmount)})` : ""}${f.indemnityRecipientName ? ` à ${f.indemnityRecipientName}` : ""}${f.indemnityDistributedAt ? ` le ${new Date(f.indemnityDistributedAt).toLocaleDateString("fr-FR", { timeZone: "Africa/Douala" })}` : ""}`
+                            : `${f.indemnityPct ?? 50}% indemnity paid${f.indemnityAmount ? ` (${formatXAF(f.indemnityAmount)})` : ""}${f.indemnityRecipientName ? ` to ${f.indemnityRecipientName}` : ""}${f.indemnityDistributedAt ? ` on ${new Date(f.indemnityDistributedAt).toLocaleDateString("en-GB", { timeZone: "Africa/Douala" })}` : ""}`}
+                        </span>
+                      </div>
+                    )}
                   </div>
                   <div className="text-right flex-shrink-0 ml-2 flex items-center gap-2">
                     <div>

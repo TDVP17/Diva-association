@@ -7,7 +7,14 @@ import { TONTINE_TYPE_LABELS } from "@/lib/tontine-labels";
 import { normalizeCameroonPhone } from "@/lib/fapshi";
 
 interface Row {
-  kind: "contribution" | "fine" | "relative_contribution" | "duplicate_refund" | "payout";
+  kind:
+    | "contribution"
+    | "fine"
+    | "relative_contribution"
+    | "duplicate_refund"
+    | "payout"
+    | "wallet_in"
+    | "wallet_out";
   id: string;
   date: Date;
   sessionLabel: string;
@@ -25,6 +32,7 @@ interface Row {
   txRef?: string | null;
   receiptPdfUrl?: string | null;
   refundReason?: string | null;
+  balanceAfter?: number | null;
 }
 
 export default async function HistoryPage() {
@@ -39,7 +47,7 @@ export default async function HistoryPage() {
   });
   const userPhone = user?.phone ? normalizeCameroonPhone(user.phone) : null;
 
-  const [slots, archives, contributionsForOthers, duplicateAttempts, payouts] = await Promise.all([
+  const [slots, archives, contributionsForOthers, duplicateAttempts, payouts, walletTxs] = await Promise.all([
     prisma.membershipSlot.findMany({
       where: { membership: { userId: session.user.id } },
       include: {
@@ -97,6 +105,14 @@ export default async function HistoryPage() {
         },
       },
       orderBy: { releasedAt: "desc" },
+    }),
+    prisma.walletTransaction.findMany({
+      where: {
+        userId: session.user.id,
+        status: { in: ["COMPLETED", "SUCCESSFUL", "PAID"] },
+      },
+      orderBy: { createdAt: "desc" },
+      take: 200,
     }),
   ]);
 
@@ -403,6 +419,95 @@ export default async function HistoryPage() {
     });
   }
 
+  // 5. Wallet Ledger Entrées / Sorties (recharges, transferts, retraits, indemnités, prêts)
+  const existingPayoutIds = new Set(payouts.map((p) => p.id));
+  for (const tx of walletTxs) {
+    if (isArchived(tx.createdAt)) continue;
+    // Contributions via wallet already appear as rich contribution rows above
+    if (tx.type === "CONTRIBUTION") continue;
+    const meta = (tx.metadata ?? {}) as Record<string, unknown>;
+    if (tx.type === "PAYOUT" && typeof meta.payoutId === "string" && existingPayoutIds.has(meta.payoutId)) {
+      continue;
+    }
+
+    const balBefore = tx.balanceBefore != null ? Number(tx.balanceBefore) : null;
+    const balAfter = tx.balanceAfter != null ? Number(tx.balanceAfter) : null;
+    const isAdminCredit =
+      tx.type === "ADMIN_ADJUST" &&
+      balBefore != null &&
+      balAfter != null &&
+      balAfter >= balBefore;
+    const isCredit =
+      tx.type === "DEPOSIT" ||
+      tx.type === "PAYOUT" ||
+      tx.type === "REFUND" ||
+      tx.type === "LOAN_DISBURSEMENT" ||
+      tx.type === "TRANSFER_IN" ||
+      isAdminCredit;
+
+    const labelByType =
+      tx.type === "TRANSFER_IN"
+        ? lang === "fr"
+          ? "Transfert reçu (Portefeuille)"
+          : "Wallet transfer received"
+        : tx.type === "TRANSFER_OUT"
+          ? lang === "fr"
+            ? "Transfert envoyé (Portefeuille)"
+            : "Wallet transfer sent"
+          : tx.type === "DEPOSIT"
+            ? lang === "fr"
+              ? "Recharge Portefeuille"
+              : "Wallet Top-up"
+            : tx.type === "WITHDRAWAL"
+              ? lang === "fr"
+                ? "Retrait Portefeuille"
+                : "Wallet Withdrawal"
+              : tx.type === "PAYOUT"
+                ? lang === "fr"
+                  ? "Indemnité / Crédit Portefeuille"
+                  : "Indemnity / Wallet Credit"
+                : tx.type === "REFUND"
+                  ? lang === "fr"
+                    ? "Remboursement Portefeuille"
+                    : "Wallet Refund"
+                  : tx.type === "LOAN_DISBURSEMENT"
+                    ? lang === "fr"
+                      ? "Prêt d'urgence versé"
+                      : "Emergency Loan Disbursed"
+                    : tx.type === "LOAN_REPAYMENT"
+                      ? lang === "fr"
+                        ? "Remboursement prêt"
+                        : "Loan Repayment"
+                      : lang === "fr"
+                        ? "Ajustement Portefeuille"
+                        : "Wallet Adjustment";
+
+    const targetPerson =
+      tx.type === "TRANSFER_OUT" && typeof meta.recipientName === "string"
+        ? `${meta.recipientName}${typeof meta.recipientCode === "string" ? ` (${meta.recipientCode})` : ""}`
+        : tx.type === "TRANSFER_IN" && typeof meta.senderName === "string"
+          ? `${meta.senderName}${typeof meta.senderCode === "string" ? ` (${meta.senderCode})` : ""}`
+          : typeof meta.accountName === "string"
+            ? meta.accountName
+            : user?.name ?? "—";
+
+    rows.push({
+      kind: isCredit ? "wallet_in" : "wallet_out",
+      id: tx.id,
+      date: tx.createdAt,
+      sessionLabel: labelByType,
+      beneficiaryName: targetPerson,
+      namesCount: 1,
+      reason: tx.description || labelByType,
+      totalAmount: Number(tx.amount),
+      status: "PAID",
+      payerPhone: typeof meta.phone === "string" ? meta.phone : null,
+      txRef: tx.reference || tx.fapshiTxRef || tx.id,
+      receiptPdfUrl: null,
+      balanceAfter: balAfter,
+    });
+  }
+
   // Sort by date descending
   rows.sort((a, b) => b.date.getTime() - a.date.getTime());
 
@@ -433,7 +538,8 @@ export default async function HistoryPage() {
             const isRefunded = r.status === "REFUNDED";
             const isRefundPending = r.status === "DUPLICATE_PAID" || r.status === "REFUND_INITIATED";
             const isFailed = r.status === "FAILED" || r.status === "REFUND_FAILED_MANUAL_REVIEW";
-            const isPayout = r.kind === "payout";
+            const isPayout = r.kind === "payout" || r.kind === "wallet_in";
+            const isWalletOut = r.kind === "wallet_out";
 
             return (
               <div
@@ -441,15 +547,17 @@ export default async function HistoryPage() {
                 className={`bg-white rounded-xl p-4 sm:p-5 shadow-[0px_4px_20px_rgba(30,41,59,0.05)] border transition-all ${
                   isPayout
                     ? "border-emerald-300 bg-gradient-to-br from-emerald-50/40 via-white to-white"
-                    : isRefunded || isRefundPending
-                      ? "border-cyan-200 bg-cyan-50/20"
-                      : isPaid
-                        ? "border-surface-variant hover:border-primary/30"
-                        : isPending
-                          ? "border-amber-200 bg-amber-50/15"
-                          : isLate
-                            ? "border-orange-200 bg-orange-50/15"
-                            : "border-red-200 bg-red-50/10"
+                    : isWalletOut
+                      ? "border-red-200 bg-red-50/15"
+                      : isRefunded || isRefundPending
+                        ? "border-cyan-200 bg-cyan-50/20"
+                        : isPaid
+                          ? "border-surface-variant hover:border-primary/30"
+                          : isPending
+                            ? "border-amber-200 bg-amber-50/15"
+                            : isLate
+                              ? "border-orange-200 bg-orange-50/15"
+                              : "border-red-200 bg-red-50/10"
                 }`}
               >
                 {/* Header: badge, status, total */}
@@ -459,6 +567,16 @@ export default async function HistoryPage() {
                       <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-bold uppercase tracking-wider bg-emerald-700 text-white shadow-xs">
                         <span className="material-symbols-outlined text-[15px]">emoji_events</span>
                         {lang === "fr" ? "Gain de tontine (Bouffe)" : "Payout received"}
+                      </span>
+                    ) : r.kind === "wallet_in" ? (
+                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-bold uppercase tracking-wider bg-emerald-100 text-emerald-900 border border-emerald-300">
+                        <span className="material-symbols-outlined text-[15px]">south_west</span>
+                        {r.sessionLabel}
+                      </span>
+                    ) : r.kind === "wallet_out" ? (
+                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-bold uppercase tracking-wider bg-red-100 text-red-900 border border-red-200">
+                        <span className="material-symbols-outlined text-[15px]">north_east</span>
+                        {r.sessionLabel}
                       </span>
                     ) : r.kind === "duplicate_refund" ? (
                       <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-bold uppercase tracking-wider bg-cyan-100 text-cyan-900 border border-cyan-300">
@@ -535,12 +653,18 @@ export default async function HistoryPage() {
                       className={`font-numeric-data text-lg sm:text-xl font-extrabold ${
                         isPayout
                           ? "text-emerald-700 font-black"
-                          : isRefunded
-                            ? "text-cyan-700"
-                            : "text-on-surface"
+                          : isWalletOut
+                            ? "text-red-600 font-black"
+                            : isRefunded
+                              ? "text-cyan-700"
+                              : "text-on-surface"
                       }`}
                     >
-                      {isPayout || isRefunded ? `+${formatXAF(r.totalAmount)}` : formatXAF(r.totalAmount)}
+                      {isPayout || isRefunded
+                        ? `+${formatXAF(r.totalAmount)}`
+                        : isWalletOut
+                          ? `-${formatXAF(r.totalAmount)}`
+                          : formatXAF(r.totalAmount)}
                     </div>
                   </div>
                 </div>
@@ -617,6 +741,18 @@ export default async function HistoryPage() {
                       <span className="material-symbols-outlined text-[16px] text-primary">tag</span>
                       <span>
                         <strong className="text-on-surface">{t("transactionRefLabel")} :</strong> {r.txRef}
+                      </span>
+                    </div>
+                  )}
+
+                  {r.balanceAfter != null && (
+                    <div className="flex items-center gap-1.5 text-xs">
+                      <span className="material-symbols-outlined text-[16px] text-emerald-700">account_balance_wallet</span>
+                      <span>
+                        <strong className="text-on-surface">
+                          {lang === "fr" ? "Nouveau solde :" : "New balance:"}
+                        </strong>{" "}
+                        {formatXAF(r.balanceAfter)}
                       </span>
                     </div>
                   )}

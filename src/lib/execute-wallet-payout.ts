@@ -71,10 +71,29 @@ export async function executeWalletPayoutForSlot(params: {
   let finalDeducted = preview.deducted;
 
   // 4. Atomic transaction: create/update Payout, deduct loans, credit wallet
+  let alreadyPaidInTx = false;
   const payout = await prisma.$transaction(async (tx) => {
-    const p = existingPayout
+    const insideExisting = await tx.payout.findFirst({
+      where: {
+        tontineSessionId,
+        membershipSlotId,
+        dueDate,
+      },
+    });
+
+    if (
+      insideExisting &&
+      (insideExisting.status === "CONFIRMED" ||
+        insideExisting.status === "RELEASED" ||
+        Boolean(insideExisting.releasedAt))
+    ) {
+      alreadyPaidInTx = true;
+      return insideExisting;
+    }
+
+    const p = insideExisting
       ? await tx.payout.update({
-          where: { id: existingPayout.id },
+          where: { id: insideExisting.id },
           data: {
             payoutPhone: "DIVA_WALLET",
             payoutAccountName: user.name,
@@ -174,8 +193,17 @@ export async function executeWalletPayoutForSlot(params: {
     return p;
   });
 
+  if (alreadyPaidInTx) {
+    return {
+      ok: true,
+      alreadyPaid: true,
+      payoutId: payout.id,
+      netPayout: Number(payout.netPayout),
+    };
+  }
+
   // 5. Send notifications
-  const notifMsg = `Félicitations ${user.name} ! 🎉 Votre Portefeuille DIVA Asso a été rechargé de ${formatXAF(finalNetPayout)} pour votre bouffe de ${slot.beneficiaryName} (« ${session.title || session.type} »). Vous pouvez retirer votre argent à tout moment, ou laisser une partie pour cotiser automatiquement sans payer de frais Orange ou MTN.`;
+  const notifMsg = `Salut mon Asso 👋 ! 🎉 Votre Portefeuille a été rechargé automatiquement de ${formatXAF(finalNetPayout)} pour votre bouffe de ${slot.beneficiaryName} (« ${session.title || session.type} »). Vous pouvez retirer votre argent à tout moment, ou laisser une partie pour cotiser automatiquement sans payer de frais Orange ou MTN.`;
 
   await scheduleInAppNotifications({
     tontineSessionId,
@@ -190,7 +218,7 @@ export async function executeWalletPayoutForSlot(params: {
   }).catch(console.error);
 
   if (user.email) {
-    const emailTitle = `🎉 Votre cagnotte de ${formatXAF(finalNetPayout)} est disponible sur votre Portefeuille DIVA Asso !`;
+    const emailTitle = `🎉 Votre cagnotte de ${formatXAF(finalNetPayout)} est disponible sur votre Portefeuille !`;
     const html = renderBrandedEmailHtml({
       title: emailTitle,
       bodyText: notifMsg,
@@ -203,5 +231,66 @@ export async function executeWalletPayoutForSlot(params: {
   }
 
   return { ok: true, payoutId: payout.id, netPayout: finalNetPayout };
+}
+
+/**
+ * Checks whether 100% of approved slots in a session have paid for `dueDate`,
+ * and automatically credits the designated open beneficiary's wallet if so.
+ */
+export async function maybeAutoCreditPayoutForCycle(
+  tontineSessionId: string,
+  dueDate: Date,
+): Promise<{ triggered: boolean; payoutId?: string; netPayout?: number }> {
+  const approvedSlots = await prisma.membershipSlot.findMany({
+    where: {
+      membership: { tontineSessionId, status: "APPROVED" },
+    },
+    select: {
+      id: true,
+      officialPosition: true,
+      ballDrawn: true,
+      payouts: {
+        select: { id: true, status: true },
+      },
+    },
+    orderBy: [{ officialPosition: "asc" }],
+  });
+
+  if (approvedSlots.length === 0) return { triggered: false };
+
+  const paidCount = await prisma.contribution.count({
+    where: {
+      membershipSlotId: { in: approvedSlots.map((s) => s.id) },
+      dueDate,
+      status: "PAID",
+    },
+  });
+
+  if (paidCount < approvedSlots.length) {
+    return { triggered: false };
+  }
+
+  const designated = approvedSlots.find(
+    (s) =>
+      s.officialPosition !== null &&
+      s.ballDrawn !== null &&
+      !s.payouts.some((p) => p.status === "CONFIRMED" || p.status === "RELEASED"),
+  );
+
+  if (!designated) {
+    return { triggered: false };
+  }
+
+  const res = await executeWalletPayoutForSlot({
+    tontineSessionId,
+    membershipSlotId: designated.id,
+    dueDate,
+  });
+
+  return {
+    triggered: res.ok && !res.alreadyPaid,
+    payoutId: res.payoutId,
+    netPayout: res.netPayout,
+  };
 }
 

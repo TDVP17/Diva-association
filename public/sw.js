@@ -102,7 +102,7 @@ self.addEventListener("fetch", (event) => {
               return res;
             })
             .catch((err) => {
-              console.error("[sw] static asset fetch failed for", url.pathname, err);
+              console.warn("[sw] static asset fetch failed for", url.pathname, err);
               return new Response(null, { status: 504, statusText: "Offline" });
             }),
       ),

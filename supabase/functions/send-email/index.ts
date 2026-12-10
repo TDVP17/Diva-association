@@ -45,7 +45,7 @@ function htmlToPlainText(html: string): string {
     .trim();
 }
 
-const ASSO_TITLE_BADGE = "Coucou mon Asso 🌿";
+const ASSO_TITLE_BADGE = "Salut mon Asso 🌿";
 
 function enrichWithEmailEmojis(text: string): string {
   if (!text) return "";
@@ -95,7 +95,7 @@ function formatBroadcastTitle(rawTitle: string): string {
   const cleaned = stripLeadingGreetingPrefix(rawTitle);
   if (!cleaned) return ASSO_TITLE_BADGE;
   if (/^(?:[\p{Extended_Pictographic}\uFE0F\u200D\s]*(?:DIVA\s+)?Asso\.?\b)/iu.test(cleaned)) {
-    return cleaned.replace(/^(?:[\p{Extended_Pictographic}\uFE0F\u200D\s]*(?:DIVA\s+)?Asso\.?\s*)/iu, "Coucou mon Asso 🌿 ");
+    return cleaned.replace(/^(?:[\p{Extended_Pictographic}\uFE0F\u200D\s]*(?:DIVA\s+)?Asso\.?\s*)/iu, `${ASSO_TITLE_BADGE} `);
   }
   return `${ASSO_TITLE_BADGE} — ${cleaned}`;
 }
@@ -138,26 +138,22 @@ function renderBrandedEmailHtml(params: BrandedEmailParams): string {
     </div>
   `;
 
-  const rawRecipient = params.recipientName?.trim();
-  const firstName = rawRecipient ? rawRecipient.split(/\s+/)[0] : "";
-  const greetingHtml = firstName
-    ? `<p style="font-size: 16px; font-weight: 700; color: #003528; margin: 0 0 14px 0;">${
-        params.lang === "en" ? `Hello, ${firstName} 👋` : `Salut, ${firstName} 👋`
-      }</p>`
-    : "";
+  const greetingHtml = `<p style="font-size: 16px; font-weight: 700; color: #003528; margin: 0 0 14px 0;">Salut mon Asso 👋</p>`;
 
   const sanitizeEmailBody = (str: string) => {
     return str
-      .replace(/\b(?:Bonjour|Bonsoir)\b/gi, "Salut")
-      .replace(/Salut,\s*\{name\}\s*👋/g, firstName ? `Salut, ${firstName} 👋` : "Salut 👋")
-      .replace(/Hello,\s*\{name\}\s*👋/g, firstName ? `Hello, ${firstName} 👋` : "Hello 👋")
-      .replace(/Bonjour,\s*\{name\}\s*👋/g, firstName ? `Salut, ${firstName} 👋` : "Salut 👋")
-      .replace(/Bonsoir,\s*\{name\}\s*👋/g, firstName ? `Salut, ${firstName} 👋` : "Salut 👋")
-      .replace(/,\s*\{name\}/g, firstName ? `, ${firstName}` : "")
-      .replace(/\{name\}/g, firstName || "");
+      .replace(/(?:Coucou\s+mon\s+Asso(?:\s*🌿)?)/giu, "Salut mon Asso 👋")
+      .replace(/(<p[^>]*>\s*)(?:[\p{Extended_Pictographic}\uFE0F\u200D\s]*)(?:bonjour|bonsoir|coucou|hello|hi|salut)\b(?:\s+mon\s+asso)?(?:\s*,?\s*(?:\{name\}|<strong>[^<]{1,40}<\/strong>|[^<\r\n!?,.:—]{1,35}))?(?:\s*👋)?(\s*[,!:]?)/iu, "$1Salut mon Asso 👋$2")
+      .replace(/^\s*(?:[\p{Extended_Pictographic}\uFE0F\u200D\s]*)(?:bonjour|bonsoir|coucou|hello|hi|salut)\b(?:\s+mon\s+asso)?(?:[ \t]*,?[ \t]*(?:\{name\}|<strong>[^<]{1,40}<\/strong>|[^<\r\n!?,.:—]{1,35}))?(?:[ \t]*👋)?[ \t]*[,!:]?/iu, "Salut mon Asso 👋")
+      .replace(/\b(?:Bonjour|Bonsoir)\b(?:\s+mon\s+Asso)?/gi, "Salut mon Asso")
+      .replace(/Salut\s+mon\s+Asso(?:\s*👋)+/giu, "Salut mon Asso 👋")
+      .replace(/Portefeuille(?:\s*💼)?\s+DIVA\s+Asso/giu, "Portefeuille")
+      .replace(/DIVA\s+Asso\s+Wallet/giu, "Wallet")
+      .replace(/,\s*\{name\}/g, "")
+      .replace(/\{name\}/g, "");
   };
 
-  const rawTitle = (params.title || "").trim();
+  const rawTitle = (params.title || "").trim().replace(/^DIVA\s+Asso\.?\s*[—:-]\s*/iu, "").trim();
   let cleanTitle = LEADING_GREETING_PREFIX_RE.test(rawTitle)
     ? formatBroadcastTitle(rawTitle)
     : rawTitle || ASSO_TITLE_BADGE;
@@ -169,6 +165,8 @@ function renderBrandedEmailHtml(params: BrandedEmailParams): string {
     "mon asso 🌿",
     "coucou mon asso",
     "coucou mon asso 🌿",
+    "salut mon asso",
+    "salut mon asso 🌿",
     "annonce",
     "announcement",
     "notification",
@@ -223,15 +221,12 @@ function renderBrandedEmailHtml(params: BrandedEmailParams): string {
         <tr>
           <td style="height: 5px; background: linear-gradient(90deg, #efc25b 0%, #fed65b 50%, #efc25b 100%);"></td>
         </tr>
-        <!-- En-tête avec Logo Officiel DIVA Asso et Badge Coucou mon Asso -->
+        <!-- En-tête : uniquement le Logo centré sans bordure ni texte -->
         <tr>
-          <td style="padding: 26px 24px 22px; text-align: center; background: linear-gradient(180deg, #003528 0%, #025b34 100%);">
+          <td style="padding: 24px 24px 18px; text-align: center; background-color: #ffffff; border-bottom: 1px solid #e2e8f0;">
             <a href="${baseUrl}" target="_blank" style="text-decoration: none; display: inline-block;">
-              <img src="${logoUrl}" alt="DIVA Asso" width="68" height="68" style="display: block; margin: 0 auto; border: 0; outline: none; background: transparent; object-fit: contain;" />
+              <img src="${logoUrl}" alt="Logo" width="76" height="76" style="display: block; margin: 0 auto; border: 0; outline: none; background: transparent; object-fit: contain;" />
             </a>
-            <div style="display: inline-block; margin-top: 12px; background-color: rgba(239, 194, 91, 0.2); border: 1px solid #efc25b; color: #efc25b; padding: 4px 16px; border-radius: 20px; font-size: 13px; font-weight: 800; letter-spacing: 0.3px;">
-              Coucou mon Asso 🌿
-            </div>
           </td>
         </tr>
         <!-- Contenu -->

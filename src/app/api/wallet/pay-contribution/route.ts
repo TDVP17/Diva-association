@@ -8,6 +8,7 @@ import { debitWalletTx, InsufficientWalletBalanceError } from "@/lib/wallet-ledg
 import { creditLateBeneficiaryWithHalfFine } from "@/lib/settle-fine";
 import { scheduleInAppNotifications } from "@/lib/notifications/dispatch";
 import { sendEmailSafe } from "@/lib/email/resend";
+import { maybeAutoCreditPayoutForCycle } from "@/lib/execute-wallet-payout";
 import { renderBrandedEmailHtml } from "@/lib/email/template";
 import { formatXAF } from "@/lib/format-currency";
 import { logAudit } from "@/lib/audit";
@@ -387,6 +388,21 @@ export async function POST(request: Request) {
         });
         await sendEmailSafe(info.email, `Paiement reçu pour ${ownerNames}`, ownerHtml).catch(() => {});
       }
+    }
+
+    // Check 100% completion per (session, dueDate) and auto-credit beneficiary wallet
+    const checkedCycles = new Map<string, { sessionId: string; dueDate: Date }>();
+    for (const item of itemsToPay) {
+      const k = `${item.slot.membership.tontineSessionId}::${item.dueDate.toISOString()}`;
+      if (!checkedCycles.has(k)) {
+        checkedCycles.set(k, {
+          sessionId: item.slot.membership.tontineSessionId,
+          dueDate: item.dueDate,
+        });
+      }
+    }
+    for (const { sessionId: sId, dueDate: dDate } of checkedCycles.values()) {
+      await maybeAutoCreditPayoutForCycle(sId, dDate).catch(() => {});
     }
 
     await logAudit({

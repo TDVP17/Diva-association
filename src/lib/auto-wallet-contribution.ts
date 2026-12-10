@@ -169,17 +169,17 @@ export async function runAutoWalletContributionsSweep(options?: {
               actionUrl: "/wallet",
             },
           ],
-        }).catch(() => {});
+        }).catch(() => { });
 
         if (user.email) {
           const subject =
             lang === "fr"
-              ? `DIVA Asso — Solde insuffisant pour votre cotisation (${sessionTitle})`
-              : `DIVA Asso — Insufficient Wallet Balance (${sessionTitle})`;
+              ? `Solde insuffisant pour votre cotisation (${sessionTitle})`
+              : `Insufficient Wallet Balance (${sessionTitle})`;
           const bodyText =
             lang === "fr"
-              ? `Salut ${user.name},\n\nVotre cotisation dans « ${sessionTitle} » a lieu demain. Votre solde actuel dans le Portefeuille DIVA Asso (${formatXAF(available)}) est insuffisant pour régler l'ensemble de vos noms (${allNamesList}).\n\n• Montant total requis : ${formatXAF(totalNeeded)}\n• Solde disponible : ${formatXAF(available)}\n\nAucun nom n'a été cotisé automatiquement. Veuillez recharger votre Portefeuille DIVA Asso ou régler directement par Mobile Money afin d'éviter toute amende.`
-              : `Hello ${user.name},\n\nYour contribution in "${sessionTitle}" is due tomorrow. Your current DIVA Asso Wallet balance (${formatXAF(available)}) is insufficient to cover all your slots (${allNamesList}, total required: ${formatXAF(totalNeeded)}). No slot was debited. Please top up your wallet or pay directly.`;
+              ? `Salut mon Asso 👋,\n\nVotre cotisation dans « ${sessionTitle} » a lieu demain. Votre solde actuel dans le Portefeuille (${formatXAF(available)}) est insuffisant pour régler l'ensemble de vos noms (${allNamesList}).\n\n• Montant total requis : ${formatXAF(totalNeeded)}\n• Solde disponible : ${formatXAF(available)}\n\nAucun nom n'a été cotisé automatiquement. Veuillez recharger votre Portefeuille ou régler directement par Mobile Money afin d'éviter toute amende.`
+              : `Salut mon Asso 👋,\n\nYour contribution in "${sessionTitle}" is due tomorrow. Your current Wallet balance (${formatXAF(available)}) is insufficient to cover all your slots (${allNamesList}, total required: ${formatXAF(totalNeeded)}). No slot was debited. Please top up your wallet or pay directly.`;
           const html = renderBrandedEmailHtml({
             title: subject,
             bodyText,
@@ -187,7 +187,7 @@ export async function runAutoWalletContributionsSweep(options?: {
             actionLabel: lang === "fr" ? "Recharger mon portefeuille" : "Top Up Wallet",
             lang,
           });
-          await sendEmailSafe(user.email, subject, html).catch(() => {});
+          await sendEmailSafe(user.email, subject, html).catch(() => { });
         }
         continue;
       }
@@ -274,17 +274,17 @@ export async function runAutoWalletContributionsSweep(options?: {
               actionUrl: `/sessions/${sess.id}`,
             },
           ],
-        }).catch(() => {});
+        }).catch(() => { });
 
         if (user.email) {
           const subject =
             lang === "fr"
-              ? `DIVA Asso — Cotisation automatique effectuée (${formatXAF(totalNeeded)})`
-              : `DIVA Asso — Automatic Contribution Paid (${formatXAF(totalNeeded)})`;
+              ? `Cotisation automatique effectuée (${formatXAF(totalNeeded)})`
+              : `Automatic Contribution Paid (${formatXAF(totalNeeded)})`;
           const bodyText =
             lang === "fr"
-              ? `Salut ${user.name},\n\nVotre cotisation pour ${allNamesList} dans « ${sessionTitle} » a été prélevée automatiquement depuis votre Portefeuille DIVA Asso (la veille de l'échéance) sans aucun frais Orange ou MTN.\n\n• Montant prélevé : ${formatXAF(totalNeeded)} (0 % frais opérateur)\n• Nouveau solde portefeuille : ${formatXAF(ledger.balanceAfter)}\n\nTous vos noms sont désormais cochés.`
-              : `Hello ${user.name},\n\nYour contribution for ${allNamesList} in "${sessionTitle}" was automatically paid from your DIVA Asso Wallet with 0% operator fees.\n\n• Amount debited: ${formatXAF(totalNeeded)}\n• New wallet balance: ${formatXAF(ledger.balanceAfter)}`;
+              ? `Salut mon Asso 👋,\n\nVotre cotisation pour ${allNamesList} dans « ${sessionTitle} » a été prélevée automatiquement depuis votre Portefeuille (la veille de l'échéance) sans aucun frais Orange ou MTN.\n\n• Montant prélevé : ${formatXAF(totalNeeded)} (0 % frais opérateur)\n• Nouveau solde portefeuille : ${formatXAF(ledger.balanceAfter)}\n\nTous vos noms sont désormais cochés.`
+              : `Salut mon Asso 👋,\n\nYour contribution for ${allNamesList} in "${sessionTitle}" was automatically paid from your Wallet with 0% operator fees.\n\n• Amount debited: ${formatXAF(totalNeeded)}\n• New wallet balance: ${formatXAF(ledger.balanceAfter)}`;
           const html = renderBrandedEmailHtml({
             title: subject,
             bodyText,
@@ -292,7 +292,7 @@ export async function runAutoWalletContributionsSweep(options?: {
             actionLabel: lang === "fr" ? "Voir ma cotisation" : "View My Cotisation",
             lang,
           });
-          await sendEmailSafe(user.email, subject, html).catch(() => {});
+          await sendEmailSafe(user.email, subject, html).catch(() => { });
         }
       } catch (err) {
         if (err instanceof InsufficientWalletBalanceError) {

@@ -13,6 +13,8 @@ export interface WalletOperation {
     | "ADMIN_ADJUST"
     | "LOAN_DISBURSEMENT"
     | "LOAN_REPAYMENT"
+    | "TRANSFER_IN"
+    | "TRANSFER_OUT"
     | "RELATIVE_CONTRIBUTION";
   direction: "IN" | "OUT";
   title: string;
@@ -28,6 +30,8 @@ export interface WalletOperation {
   payerPhone?: string | null;
   txRef?: string | null;
   receiptPdfUrl?: string | null;
+  balanceBefore?: number | null;
+  balanceAfter?: number | null;
 }
 
 /**
@@ -224,11 +228,20 @@ export async function getUserWalletData(userId: string, options?: { includeAllFo
 
   // A. Wallet ledger transactions
   for (const tx of walletTx) {
+    const balBefore = tx.balanceBefore != null ? Number(tx.balanceBefore) : null;
+    const balAfter = tx.balanceAfter != null ? Number(tx.balanceAfter) : null;
+    const isAdminCredit =
+      tx.type === "ADMIN_ADJUST" &&
+      balBefore != null &&
+      balAfter != null &&
+      balAfter >= balBefore;
     const isCredit =
       tx.type === "DEPOSIT" ||
       tx.type === "PAYOUT" ||
       tx.type === "REFUND" ||
-      tx.type === "LOAN_DISBURSEMENT";
+      tx.type === "LOAN_DISBURSEMENT" ||
+      tx.type === "TRANSFER_IN" ||
+      isAdminCredit;
     if (tx.fapshiTxRef) handledFapshiRefs.add(tx.fapshiTxRef);
 
     const meta = (tx.metadata as Record<string, unknown> | null) ?? {};
@@ -236,7 +249,14 @@ export async function getUserWalletData(userId: string, options?: { includeAllFo
       handledPayoutIds.add(meta.payoutId);
     }
     const metaPhone = typeof meta.phone === "string" ? meta.phone : user.phone;
-    const metaBeneficiary = typeof meta.accountName === "string" ? meta.accountName : null;
+    const metaBeneficiary =
+      tx.type === "TRANSFER_OUT" && typeof meta.recipientName === "string"
+        ? `${meta.recipientName}${typeof meta.recipientCode === "string" ? ` (${meta.recipientCode})` : ""}`
+        : tx.type === "TRANSFER_IN" && typeof meta.senderName === "string"
+          ? `${meta.senderName}${typeof meta.senderCode === "string" ? ` (${meta.senderCode})` : ""}`
+          : typeof meta.accountName === "string"
+            ? meta.accountName
+            : null;
 
     operations.push({
       id: `wtx-${tx.id}`,
@@ -246,19 +266,23 @@ export async function getUserWalletData(userId: string, options?: { includeAllFo
         tx.type === "DEPOSIT"
           ? "Recharge portefeuille"
           : tx.type === "PAYOUT"
-            ? "Cagnotte reçue"
+            ? "Cagnotte / Indemnité reçue"
             : tx.type === "WITHDRAWAL"
               ? "Retrait effectué"
-              : tx.type === "REFUND"
-                ? "Remboursement reçu"
-                : tx.type === "LOAN_DISBURSEMENT"
-                  ? "Prêt d'urgence reçu"
-                  : tx.type === "LOAN_REPAYMENT"
-                    ? "Remboursement prêt"
-                    : tx.type === "CONTRIBUTION"
-                      ? "Cotisation versée via portefeuille"
-                      : "Opération portefeuille",
-      subtitle: tx.description || "Opération Portefeuille DIVA",
+              : tx.type === "TRANSFER_IN"
+                ? "Transfert reçu"
+                : tx.type === "TRANSFER_OUT"
+                  ? "Transfert envoyé"
+                  : tx.type === "REFUND"
+                    ? "Remboursement reçu"
+                    : tx.type === "LOAN_DISBURSEMENT"
+                      ? "Prêt d'urgence reçu"
+                      : tx.type === "LOAN_REPAYMENT"
+                        ? "Remboursement prêt"
+                        : tx.type === "CONTRIBUTION"
+                          ? "Cotisation versée via portefeuille"
+                          : "Opération portefeuille",
+      subtitle: tx.description || "Opération Portefeuille",
       amount: Number(tx.amount),
       formattedAmount: `${isCredit ? "+" : "-"} ${formatXAF(Number(tx.amount))}`,
       fee: Number(tx.fee || 0),
@@ -268,8 +292,10 @@ export async function getUserWalletData(userId: string, options?: { includeAllFo
       status: tx.status === "COMPLETED" || tx.status === "SUCCESSFUL" || tx.status === "PAID" ? "Validé" : tx.status,
       beneficiaryName: metaBeneficiary || user.name,
       payerPhone: metaPhone,
-      txRef: tx.fapshiTxRef || tx.id,
+      txRef: tx.reference || tx.fapshiTxRef || tx.id,
       receiptPdfUrl: null,
+      balanceBefore: balBefore,
+      balanceAfter: balAfter,
     });
   }
 

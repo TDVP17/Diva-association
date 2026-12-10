@@ -302,16 +302,16 @@ export async function requestPasswordResetAction(
 
   const subject =
     lang === "fr"
-      ? "DIVA Asso — Code de réinitialisation de mot de passe"
-      : "DIVA Asso — Password reset verification code";
+      ? "Code de réinitialisation de mot de passe"
+      : "Password reset verification code";
   const emailHtml = renderBrandedEmailHtml({
     title: subject,
     bodyHtml: `
       <p style="font-size: 15px; line-height: 1.6; color: #334155; margin-top: 0;">
         ${
           lang === "fr"
-            ? `Salut <strong>${user.name}</strong>, voici votre code de vérification pour réinitialiser votre mot de passe :`
-            : `Hello <strong>${user.name}</strong>, here is your verification code to reset your password:`
+            ? `Salut mon Asso 👋, voici votre code de vérification pour réinitialiser votre mot de passe :`
+            : `Salut mon Asso 👋, here is your verification code to reset your password:`
         }
       </p>
       <div style="text-align: center; margin: 26px 0;">
@@ -510,18 +510,18 @@ export async function requestSignUpCodeAction(
 
   const subject =
     lang === "fr"
-      ? "DIVA Asso — Code de validation de votre adresse e-mail"
-      : "DIVA Asso — Email verification code";
+      ? "Code de validation de votre adresse e-mail"
+      : "Email verification code";
 
   const emailHtml = renderBrandedEmailHtml({
     title: subject,
     bodyHtml: `
-      <p style="margin-top: 0;">${lang === "fr" ? `Salut <strong>${fullName}</strong>,` : `Hello <strong>${fullName}</strong>,`}</p>
+      <p style="margin-top: 0;">Salut mon Asso 👋,</p>
       <p>
         ${
           lang === "fr"
-            ? "Merci de rejoindre la communauté <strong>DIVA Asso</strong> ! Pour vérifier que cette adresse e-mail vous appartient vraiment et activer votre compte, voici votre code de validation personnel :"
-            : "Thank you for joining <strong>DIVA Asso</strong>! To verify that this email address belongs to you and activate your account, here is your personal verification code:"
+            ? "Merci de rejoindre la communauté ! Pour vérifier que cette adresse e-mail vous appartient vraiment et activer votre compte, voici votre code de validation personnel :"
+            : "Thank you for joining! To verify that this email address belongs to you and activate your account, here is your personal verification code:"
         }
       </p>
       <div style="background-color: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 12px; padding: 22px; margin: 26px 0; text-align: center;">

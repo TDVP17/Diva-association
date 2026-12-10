@@ -25,6 +25,8 @@ interface WalletOperation {
   payerPhone?: string | null;
   txRef?: string | null;
   receiptPdfUrl?: string | null;
+  balanceBefore?: number | null;
+  balanceAfter?: number | null;
 }
 
 interface DisbursementMethodItem {
@@ -158,6 +160,25 @@ export function WalletClient({
   const [pinResetStatus, setPinResetStatus] = useState<string>("NONE");
   const [requestingReset, setRequestingReset] = useState(false);
 
+  // Transfer modal state
+  const [isTransferOpen, setIsTransferOpen] = useState(false);
+  const [recipientCode, setRecipientCode] = useState("");
+  const [lookingUpRecipient, setLookingUpRecipient] = useState(false);
+  const [recipientPreview, setRecipientPreview] = useState<{
+    id: string;
+    name: string;
+    memberCode: string;
+    avatar?: string | null;
+  } | null>(null);
+  const [lookupError, setLookupError] = useState<string | null>(null);
+  const [transferAmountInput, setTransferAmountInput] = useState("2500");
+  const transferAmount = parseInt(transferAmountInput, 10) || 0;
+  const [transferNote, setTransferNote] = useState("");
+  const [transferPin, setTransferPin] = useState("");
+  const [transferring, setTransferring] = useState(false);
+  const [transferError, setTransferError] = useState<string | null>(null);
+  const [transferSuccess, setTransferSuccess] = useState<string | null>(null);
+
   useEffect(() => {
     if (isPinOpen) {
       fetch("/api/wallet/pin")
@@ -166,7 +187,7 @@ export function WalletClient({
           if (data.hasPin) setHasPin(true);
           if (data.resetStatus) setPinResetStatus(data.resetStatus);
         })
-        .catch(() => {});
+        .catch(() => { });
     }
   }, [isPinOpen]);
 
@@ -177,6 +198,8 @@ export function WalletClient({
       setIsTopUpOpen(true);
     } else if (action === "withdraw" || action === "retrait") {
       setIsWithdrawOpen(true);
+    } else if (action === "transfer" || action === "transferer") {
+      setIsTransferOpen(true);
     }
   }, [searchParams]);
 
@@ -196,11 +219,11 @@ export function WalletClient({
   const topUpSuspendedReason =
     topUpProvider === "ORANGE"
       ? operatorSuspension.orangeCashInDisabledReason ||
-        operatorSuspension.orangeSuspendedReason ||
-        "Les dépôts et recharges Orange Money sont temporairement indisponibles."
+      operatorSuspension.orangeSuspendedReason ||
+      "Les dépôts et recharges Orange Money sont temporairement indisponibles."
       : operatorSuspension.mtnCashInDisabledReason ||
-        operatorSuspension.mtnSuspendedReason ||
-        "Les dépôts et recharges MTN Mobile Money sont temporairement indisponibles.";
+      operatorSuspension.mtnSuspendedReason ||
+      "Les dépôts et recharges MTN Mobile Money sont temporairement indisponibles.";
 
   // Selected withdrawal method suspension check (Cash-Out)
   const selectedWithdrawMethod = approvedMethods.find((m) => m.id === selectedMethodId) || null;
@@ -214,17 +237,130 @@ export function WalletClient({
   const withdrawSuspendedReason =
     selectedWithdrawMethod?.provider === "ORANGE"
       ? operatorSuspension.orangeCashOutDisabledReason ||
-        operatorSuspension.orangeSuspendedReason ||
-        "Les retraits Orange Money sont temporairement suspendus par DIVA Asso. Veuillez sélectionner un autre numéro validé."
+      operatorSuspension.orangeSuspendedReason ||
+      "Les retraits Orange Money sont temporairement suspendus par DIVA Asso. Veuillez sélectionner un autre numéro validé."
       : operatorSuspension.mtnCashOutDisabledReason ||
-        operatorSuspension.mtnSuspendedReason ||
-        "Les retraits MTN Mobile Money sont temporairement suspendus par DIVA Asso. Veuillez sélectionner un autre numéro validé.";
+      operatorSuspension.mtnSuspendedReason ||
+      "Les retraits MTN Mobile Money sont temporairement suspendus par DIVA Asso. Veuillez sélectionner un autre numéro validé.";
 
   // Live countdown ticker for active loan above Recent Operations
   const [nowTick, setNowTick] = useState(() => Date.now());
   useEffect(() => {
     if (!activeLoan) return;
     const id = setInterval(() => setNowTick(Date.now()), 1000);
+    async function handleLookupRecipient() {
+      const clean = recipientCode.trim().toUpperCase();
+      setLookupError(null);
+      setRecipientPreview(null);
+      setTransferError(null);
+      if (clean.length < 3) {
+        setLookupError(
+          lang === "fr"
+            ? "Veuillez saisir le code personnel (matricule) du bénéficiaire."
+            : "Please enter the recipient's personal member code.",
+        );
+        return;
+      }
+      setLookingUpRecipient(true);
+      try {
+        const res = await fetch(`/api/wallet/transfer/lookup?code=${encodeURIComponent(clean)}`);
+        const data = await res.json();
+        if (!res.ok) {
+          setLookupError(data.error || "Membre introuvable.");
+          return;
+        }
+        setRecipientPreview(data.recipient);
+      } catch {
+        setLookupError("Erreur réseau lors de la vérification du code.");
+      } finally {
+        setLookingUpRecipient(false);
+      }
+    }
+
+    async function handleTransferSubmit(e: React.FormEvent) {
+      e.preventDefault();
+      setTransferError(null);
+      setTransferSuccess(null);
+
+      if (!recipientPreview) {
+        setTransferError(
+          lang === "fr"
+            ? "Veuillez d'abord vérifier le code personnel pour confirmer le nom du bénéficiaire."
+            : "Please verify the recipient's personal code and name first.",
+        );
+        return;
+      }
+      if (!transferAmount || transferAmount < 100) {
+        setTransferError("Le montant minimum d'un transfert est de 100 FCFA.");
+        return;
+      }
+      if (transferAmount > balance) {
+        setTransferError(
+          lang === "fr"
+            ? `Solde insuffisant (${formatXAF(balance)}) pour transférer ${formatXAF(transferAmount)}.`
+            : `Insufficient balance (${formatXAF(balance)}) to transfer ${formatXAF(transferAmount)}.`,
+        );
+        return;
+      }
+      if (hasPin && !/^\d{4}$/.test(transferPin)) {
+        setTransferError("Veuillez saisir votre code PIN à 4 chiffres.");
+        return;
+      }
+
+      setTransferring(true);
+      try {
+        const res = await fetch("/api/wallet/transfer", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            recipientCode: recipientPreview.memberCode,
+            amount: transferAmount,
+            pin: hasPin ? transferPin : undefined,
+            note: transferNote.trim() || undefined,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          setTransferError(data.error || "Erreur lors du transfert.");
+          return;
+        }
+        const nextBal = typeof data.newBalance === "number" ? data.newBalance : balance - transferAmount;
+        setBalance(nextBal);
+        setOperations((prev) => [
+          {
+            id: `transfer-${Date.now()}`,
+            type: "TRANSFER_OUT",
+            direction: "OUT",
+            title: lang === "fr" ? "Transfert envoyé" : "Transfer sent",
+            subtitle: `Transfert envoyé à ${recipientPreview.name} (${recipientPreview.memberCode})${transferNote.trim() ? ` — ${transferNote.trim()}` : ""}`,
+            amount: transferAmount,
+            formattedAmount: `- ${formatXAF(transferAmount)}`,
+            fee: 0,
+            date: formatNowDateTime(),
+            timestamp: Date.now(),
+            status: "Validé",
+            beneficiaryName: `${recipientPreview.name} (${recipientPreview.memberCode})`,
+            txRef: data.reference || undefined,
+            balanceAfter: nextBal,
+          },
+          ...prev,
+        ]);
+        setTransferSuccess(data.message || "Transfert effectué avec succès !");
+        setTransferPin("");
+        setTransferNote("");
+        setTimeout(() => {
+          setIsTransferOpen(false);
+          setTransferSuccess(null);
+          setRecipientPreview(null);
+          setRecipientCode("");
+        }, 2500);
+      } catch {
+        setTransferError("Erreur réseau lors de l'envoi du transfert.");
+      } finally {
+        setTransferring(false);
+      }
+    }
+
     return () => clearInterval(id);
   }, [activeLoan]);
 
@@ -292,9 +428,9 @@ export function WalletClient({
                 : "Orange Money ou MTN Mobile Money";
           setTopUpError(
             data.message ||
-              (lang === "fr"
-                ? `Le paiement ${opName} a été annulé, a expiré ou n'a pas pu aboutir.`
-                : "Payment cancelled or failed."),
+            (lang === "fr"
+              ? `Le paiement ${opName} a été annulé, a expiré ou n'a pas pu aboutir.`
+              : "Payment cancelled or failed."),
           );
         }
       } catch (err) {
@@ -318,6 +454,119 @@ export function WalletClient({
         return prev - 1;
       });
     }, 1000);
+
+    async function handleLookupRecipient() {
+      const clean = recipientCode.trim().toUpperCase();
+      setLookupError(null);
+      setRecipientPreview(null);
+      setTransferError(null);
+      if (clean.length < 3) {
+        setLookupError(
+          lang === "fr"
+            ? "Veuillez saisir le code personnel (matricule) du bénéficiaire."
+            : "Please enter the recipient's personal member code.",
+        );
+        return;
+      }
+      setLookingUpRecipient(true);
+      try {
+        const res = await fetch(`/api/wallet/transfer/lookup?code=${encodeURIComponent(clean)}`);
+        const data = await res.json();
+        if (!res.ok) {
+          setLookupError(data.error || "Membre introuvable.");
+          return;
+        }
+        setRecipientPreview(data.recipient);
+      } catch {
+        setLookupError("Erreur réseau lors de la vérification du code.");
+      } finally {
+        setLookingUpRecipient(false);
+      }
+    }
+
+    async function handleTransferSubmit(e: React.FormEvent) {
+      e.preventDefault();
+      setTransferError(null);
+      setTransferSuccess(null);
+
+      if (!recipientPreview) {
+        setTransferError(
+          lang === "fr"
+            ? "Veuillez d'abord vérifier le code personnel pour confirmer le nom du bénéficiaire."
+            : "Please verify the recipient's personal code and name first.",
+        );
+        return;
+      }
+      if (!transferAmount || transferAmount < 100) {
+        setTransferError("Le montant minimum d'un transfert est de 100 FCFA.");
+        return;
+      }
+      if (transferAmount > balance) {
+        setTransferError(
+          lang === "fr"
+            ? `Solde insuffisant (${formatXAF(balance)}) pour transférer ${formatXAF(transferAmount)}.`
+            : `Insufficient balance (${formatXAF(balance)}) to transfer ${formatXAF(transferAmount)}.`,
+        );
+        return;
+      }
+      if (hasPin && !/^\d{4}$/.test(transferPin)) {
+        setTransferError("Veuillez saisir votre code PIN à 4 chiffres.");
+        return;
+      }
+
+      setTransferring(true);
+      try {
+        const res = await fetch("/api/wallet/transfer", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            recipientCode: recipientPreview.memberCode,
+            amount: transferAmount,
+            pin: hasPin ? transferPin : undefined,
+            note: transferNote.trim() || undefined,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          setTransferError(data.error || "Erreur lors du transfert.");
+          return;
+        }
+        const nextBal = typeof data.newBalance === "number" ? data.newBalance : balance - transferAmount;
+        setBalance(nextBal);
+        setOperations((prev) => [
+          {
+            id: `transfer-${Date.now()}`,
+            type: "TRANSFER_OUT",
+            direction: "OUT",
+            title: lang === "fr" ? "Transfert envoyé" : "Transfer sent",
+            subtitle: `Transfert envoyé à ${recipientPreview.name} (${recipientPreview.memberCode})${transferNote.trim() ? ` — ${transferNote.trim()}` : ""}`,
+            amount: transferAmount,
+            formattedAmount: `- ${formatXAF(transferAmount)}`,
+            fee: 0,
+            date: formatNowDateTime(),
+            timestamp: Date.now(),
+            status: "Validé",
+            beneficiaryName: `${recipientPreview.name} (${recipientPreview.memberCode})`,
+            txRef: data.reference || undefined,
+            balanceAfter: nextBal,
+          },
+          ...prev,
+        ]);
+        setTransferSuccess(data.message || "Transfert effectué avec succès !");
+        setTransferPin("");
+        setTransferNote("");
+        setTimeout(() => {
+          setIsTransferOpen(false);
+          setTransferSuccess(null);
+          setRecipientPreview(null);
+          setRecipientCode("");
+        }, 2500);
+      } catch {
+        setTransferError("Erreur réseau lors de l'envoi du transfert.");
+      } finally {
+        setTransferring(false);
+      }
+    }
 
     return () => {
       stopped = true;
@@ -387,7 +636,7 @@ export function WalletClient({
         setPollingState("POLLING");
         setTopUpMessage(
           data.message ||
-            `Veuillez valider le débit de ${formatXAF(totalDebit)} sur votre téléphone (${phone}).`,
+          `Veuillez valider le débit de ${formatXAF(totalDebit)} sur votre téléphone (${phone}).`,
         );
       } else if (typeof data.newBalance === "number") {
         // Dev/Local immediate credit
@@ -595,6 +844,119 @@ export function WalletClient({
     }
   }
 
+  async function handleLookupRecipient() {
+    const clean = recipientCode.trim().toUpperCase();
+    setLookupError(null);
+    setRecipientPreview(null);
+    setTransferError(null);
+    if (clean.length < 3) {
+      setLookupError(
+        lang === "fr"
+          ? "Veuillez saisir le code personnel (matricule) du bénéficiaire."
+          : "Please enter the recipient's personal member code.",
+      );
+      return;
+    }
+    setLookingUpRecipient(true);
+    try {
+      const res = await fetch(`/api/wallet/transfer/lookup?code=${encodeURIComponent(clean)}`);
+      const data = await res.json();
+      if (!res.ok) {
+        setLookupError(data.error || "Membre introuvable.");
+        return;
+      }
+      setRecipientPreview(data.recipient);
+    } catch {
+      setLookupError("Erreur réseau lors de la vérification du code.");
+    } finally {
+      setLookingUpRecipient(false);
+    }
+  }
+
+  async function handleTransferSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setTransferError(null);
+    setTransferSuccess(null);
+
+    if (!recipientPreview) {
+      setTransferError(
+        lang === "fr"
+          ? "Veuillez d'abord vérifier le code personnel pour confirmer le nom du bénéficiaire."
+          : "Please verify the recipient's personal code and name first.",
+      );
+      return;
+    }
+    if (!transferAmount || transferAmount < 100) {
+      setTransferError("Le montant minimum d'un transfert est de 100 FCFA.");
+      return;
+    }
+    if (transferAmount > balance) {
+      setTransferError(
+        lang === "fr"
+          ? `Solde insuffisant (${formatXAF(balance)}) pour transférer ${formatXAF(transferAmount)}.`
+          : `Insufficient balance (${formatXAF(balance)}) to transfer ${formatXAF(transferAmount)}.`,
+      );
+      return;
+    }
+    if (hasPin && !/^\d{4}$/.test(transferPin)) {
+      setTransferError("Veuillez saisir votre code PIN à 4 chiffres.");
+      return;
+    }
+
+    setTransferring(true);
+    try {
+      const res = await fetch("/api/wallet/transfer", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          recipientCode: recipientPreview.memberCode,
+          amount: transferAmount,
+          pin: hasPin ? transferPin : undefined,
+          note: transferNote.trim() || undefined,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setTransferError(data.error || "Erreur lors du transfert.");
+        return;
+      }
+      const nextBal = typeof data.newBalance === "number" ? data.newBalance : balance - transferAmount;
+      setBalance(nextBal);
+      setOperations((prev) => [
+        {
+          id: `transfer-${Date.now()}`,
+          type: "TRANSFER_OUT",
+          direction: "OUT",
+          title: lang === "fr" ? "Transfert envoyé" : "Transfer sent",
+          subtitle: `Transfert envoyé à ${recipientPreview.name} (${recipientPreview.memberCode})${transferNote.trim() ? ` — ${transferNote.trim()}` : ""}`,
+          amount: transferAmount,
+          formattedAmount: `- ${formatXAF(transferAmount)}`,
+          fee: 0,
+          date: formatNowDateTime(),
+          timestamp: Date.now(),
+          status: "Validé",
+          beneficiaryName: `${recipientPreview.name} (${recipientPreview.memberCode})`,
+          txRef: data.reference || undefined,
+          balanceAfter: nextBal,
+        },
+        ...prev,
+      ]);
+      setTransferSuccess(data.message || "Transfert effectué avec succès !");
+      setTransferPin("");
+      setTransferNote("");
+      setTimeout(() => {
+        setIsTransferOpen(false);
+        setTransferSuccess(null);
+        setRecipientPreview(null);
+        setRecipientCode("");
+      }, 2500);
+    } catch {
+      setTransferError("Erreur réseau lors de l'envoi du transfert.");
+    } finally {
+      setTransferring(false);
+    }
+  }
+
   return (
     <div className="flex flex-col gap-5 max-w-xl mx-auto w-full pb-24 px-4 sm:px-0">
       {/* ── En-tête fixe en dur (« Mon Portefeuille » en vert ne bouge pas au scroll) ── */}
@@ -645,22 +1007,35 @@ export function WalletClient({
             </button>
           </div>
 
-          {/* Actions: Recharger + Retirer côte à côte sur 1 seule ligne */}
-          <div className="relative z-10 grid grid-cols-2 gap-2">
+          {/* Actions: Recharger + Transférer + Retirer */}
+          <div className="relative z-10 grid grid-cols-3 gap-2">
             <button
               type="button"
               onClick={() => setIsTopUpOpen(true)}
-              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-white text-emerald-950 font-bold text-xs hover:bg-emerald-50 active:scale-95 transition-all shadow-sm cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center justify-center gap-1 px-2 py-2 rounded-xl bg-white text-emerald-950 font-bold text-[11px] sm:text-xs hover:bg-emerald-50 active:scale-95 transition-all shadow-sm cursor-pointer whitespace-nowrap"
             >
-              <span className="material-symbols-outlined text-[16px] text-emerald-800">add_circle</span>
+              <span className="material-symbols-outlined text-[15px] text-emerald-800">add_circle</span>
               <span>{lang === "fr" ? "Recharger" : "Top up"}</span>
             </button>
             <button
               type="button"
-              onClick={() => setIsWithdrawOpen(true)}
-              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-600/40 hover:bg-emerald-600/60 text-white border border-emerald-300/30 font-bold text-xs active:scale-95 transition-all cursor-pointer whitespace-nowrap"
+              onClick={() => {
+                setTransferError(null);
+                setTransferSuccess(null);
+                setLookupError(null);
+                setIsTransferOpen(true);
+              }}
+              className="inline-flex items-center justify-center gap-1 px-2 py-2 rounded-xl bg-amber-300/95 hover:bg-amber-300 text-emerald-950 font-bold text-[11px] sm:text-xs active:scale-95 transition-all shadow-sm cursor-pointer whitespace-nowrap"
             >
-              <span className="material-symbols-outlined text-[16px]">payments</span>
+              <span className="material-symbols-outlined text-[15px]">swap_horiz</span>
+              <span>{lang === "fr" ? "Transférer" : "Transfer"}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setIsWithdrawOpen(true)}
+              className="inline-flex items-center justify-center gap-1 px-2 py-2 rounded-xl bg-emerald-600/40 hover:bg-emerald-600/60 text-white border border-emerald-300/30 font-bold text-[11px] sm:text-xs active:scale-95 transition-all cursor-pointer whitespace-nowrap"
+            >
+              <span className="material-symbols-outlined text-[15px]">payments</span>
               <span>{lang === "fr" ? "Retirer" : "Withdraw"}</span>
             </button>
           </div>
@@ -706,20 +1081,131 @@ export function WalletClient({
           timeZone: "Africa/Douala",
         });
 
+        async function handleLookupRecipient() {
+          const clean = recipientCode.trim().toUpperCase();
+          setLookupError(null);
+          setRecipientPreview(null);
+          setTransferError(null);
+          if (clean.length < 3) {
+            setLookupError(
+              lang === "fr"
+                ? "Veuillez saisir le code personnel (matricule) du bénéficiaire."
+                : "Please enter the recipient's personal member code.",
+            );
+            return;
+          }
+          setLookingUpRecipient(true);
+          try {
+            const res = await fetch(`/api/wallet/transfer/lookup?code=${encodeURIComponent(clean)}`);
+            const data = await res.json();
+            if (!res.ok) {
+              setLookupError(data.error || "Membre introuvable.");
+              return;
+            }
+            setRecipientPreview(data.recipient);
+          } catch {
+            setLookupError("Erreur réseau lors de la vérification du code.");
+          } finally {
+            setLookingUpRecipient(false);
+          }
+        }
+
+        async function handleTransferSubmit(e: React.FormEvent) {
+          e.preventDefault();
+          setTransferError(null);
+          setTransferSuccess(null);
+
+          if (!recipientPreview) {
+            setTransferError(
+              lang === "fr"
+                ? "Veuillez d'abord vérifier le code personnel pour confirmer le nom du bénéficiaire."
+                : "Please verify the recipient's personal code and name first.",
+            );
+            return;
+          }
+          if (!transferAmount || transferAmount < 100) {
+            setTransferError("Le montant minimum d'un transfert est de 100 FCFA.");
+            return;
+          }
+          if (transferAmount > balance) {
+            setTransferError(
+              lang === "fr"
+                ? `Solde insuffisant (${formatXAF(balance)}) pour transférer ${formatXAF(transferAmount)}.`
+                : `Insufficient balance (${formatXAF(balance)}) to transfer ${formatXAF(transferAmount)}.`,
+            );
+            return;
+          }
+          if (hasPin && !/^\d{4}$/.test(transferPin)) {
+            setTransferError("Veuillez saisir votre code PIN à 4 chiffres.");
+            return;
+          }
+
+          setTransferring(true);
+          try {
+            const res = await fetch("/api/wallet/transfer", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                recipientCode: recipientPreview.memberCode,
+                amount: transferAmount,
+                pin: hasPin ? transferPin : undefined,
+                note: transferNote.trim() || undefined,
+              }),
+            });
+            const data = await res.json();
+            if (!res.ok) {
+              setTransferError(data.error || "Erreur lors du transfert.");
+              return;
+            }
+            const nextBal = typeof data.newBalance === "number" ? data.newBalance : balance - transferAmount;
+            setBalance(nextBal);
+            setOperations((prev) => [
+              {
+                id: `transfer-${Date.now()}`,
+                type: "TRANSFER_OUT",
+                direction: "OUT",
+                title: lang === "fr" ? "Transfert envoyé" : "Transfer sent",
+                subtitle: `Transfert envoyé à ${recipientPreview.name} (${recipientPreview.memberCode})${transferNote.trim() ? ` — ${transferNote.trim()}` : ""}`,
+                amount: transferAmount,
+                formattedAmount: `- ${formatXAF(transferAmount)}`,
+                fee: 0,
+                date: formatNowDateTime(),
+                timestamp: Date.now(),
+                status: "Validé",
+                beneficiaryName: `${recipientPreview.name} (${recipientPreview.memberCode})`,
+                txRef: data.reference || undefined,
+                balanceAfter: nextBal,
+              },
+              ...prev,
+            ]);
+            setTransferSuccess(data.message || "Transfert effectué avec succès !");
+            setTransferPin("");
+            setTransferNote("");
+            setTimeout(() => {
+              setIsTransferOpen(false);
+              setTransferSuccess(null);
+              setRecipientPreview(null);
+              setRecipientCode("");
+            }, 2500);
+          } catch {
+            setTransferError("Erreur réseau lors de l'envoi du transfert.");
+          } finally {
+            setTransferring(false);
+          }
+        }
+
         return (
           <div
-            className={`rounded-2xl p-4 border-2 shadow-xs flex flex-col gap-2.5 ${
-              isOverdue
+            className={`rounded-2xl p-4 border-2 shadow-xs flex flex-col gap-2.5 ${isOverdue
                 ? "bg-red-50 border-red-300"
                 : "bg-amber-50/70 border-amber-300"
-            }`}
+              }`}
           >
             <div className="flex items-center justify-between gap-2">
               <div>
                 <span
-                  className={`text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full ${
-                    isOverdue ? "bg-red-600 text-white" : "bg-amber-200 text-amber-950"
-                  }`}
+                  className={`text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full ${isOverdue ? "bg-red-600 text-white" : "bg-amber-200 text-amber-950"
+                    }`}
                 >
                   {isOverdue ? "Prêt en retard" : "Prêt en cours · Compte à rebours"}
                 </span>
@@ -800,11 +1286,124 @@ export function WalletClient({
                       text: shareText,
                       ...(receiptFullUrl ? { url: receiptFullUrl } : {}),
                     })
-                    .catch(() => {});
+                    .catch(() => { });
                 } else {
                   window.open(`https://api.whatsapp.com/send?text=${encodeURIComponent(shareText)}`, "_blank");
                 }
               };
+
+              async function handleLookupRecipient() {
+                const clean = recipientCode.trim().toUpperCase();
+                setLookupError(null);
+                setRecipientPreview(null);
+                setTransferError(null);
+                if (clean.length < 3) {
+                  setLookupError(
+                    lang === "fr"
+                      ? "Veuillez saisir le code personnel (matricule) du bénéficiaire."
+                      : "Please enter the recipient's personal member code.",
+                  );
+                  return;
+                }
+                setLookingUpRecipient(true);
+                try {
+                  const res = await fetch(`/api/wallet/transfer/lookup?code=${encodeURIComponent(clean)}`);
+                  const data = await res.json();
+                  if (!res.ok) {
+                    setLookupError(data.error || "Membre introuvable.");
+                    return;
+                  }
+                  setRecipientPreview(data.recipient);
+                } catch {
+                  setLookupError("Erreur réseau lors de la vérification du code.");
+                } finally {
+                  setLookingUpRecipient(false);
+                }
+              }
+
+              async function handleTransferSubmit(e: React.FormEvent) {
+                e.preventDefault();
+                setTransferError(null);
+                setTransferSuccess(null);
+
+                if (!recipientPreview) {
+                  setTransferError(
+                    lang === "fr"
+                      ? "Veuillez d'abord vérifier le code personnel pour confirmer le nom du bénéficiaire."
+                      : "Please verify the recipient's personal code and name first.",
+                  );
+                  return;
+                }
+                if (!transferAmount || transferAmount < 100) {
+                  setTransferError("Le montant minimum d'un transfert est de 100 FCFA.");
+                  return;
+                }
+                if (transferAmount > balance) {
+                  setTransferError(
+                    lang === "fr"
+                      ? `Solde insuffisant (${formatXAF(balance)}) pour transférer ${formatXAF(transferAmount)}.`
+                      : `Insufficient balance (${formatXAF(balance)}) to transfer ${formatXAF(transferAmount)}.`,
+                  );
+                  return;
+                }
+                if (hasPin && !/^\d{4}$/.test(transferPin)) {
+                  setTransferError("Veuillez saisir votre code PIN à 4 chiffres.");
+                  return;
+                }
+
+                setTransferring(true);
+                try {
+                  const res = await fetch("/api/wallet/transfer", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                      recipientCode: recipientPreview.memberCode,
+                      amount: transferAmount,
+                      pin: hasPin ? transferPin : undefined,
+                      note: transferNote.trim() || undefined,
+                    }),
+                  });
+                  const data = await res.json();
+                  if (!res.ok) {
+                    setTransferError(data.error || "Erreur lors du transfert.");
+                    return;
+                  }
+                  const nextBal = typeof data.newBalance === "number" ? data.newBalance : balance - transferAmount;
+                  setBalance(nextBal);
+                  setOperations((prev) => [
+                    {
+                      id: `transfer-${Date.now()}`,
+                      type: "TRANSFER_OUT",
+                      direction: "OUT",
+                      title: lang === "fr" ? "Transfert envoyé" : "Transfer sent",
+                      subtitle: `Transfert envoyé à ${recipientPreview.name} (${recipientPreview.memberCode})${transferNote.trim() ? ` — ${transferNote.trim()}` : ""}`,
+                      amount: transferAmount,
+                      formattedAmount: `- ${formatXAF(transferAmount)}`,
+                      fee: 0,
+                      date: formatNowDateTime(),
+                      timestamp: Date.now(),
+                      status: "Validé",
+                      beneficiaryName: `${recipientPreview.name} (${recipientPreview.memberCode})`,
+                      txRef: data.reference || undefined,
+                      balanceAfter: nextBal,
+                    },
+                    ...prev,
+                  ]);
+                  setTransferSuccess(data.message || "Transfert effectué avec succès !");
+                  setTransferPin("");
+                  setTransferNote("");
+                  setTimeout(() => {
+                    setIsTransferOpen(false);
+                    setTransferSuccess(null);
+                    setRecipientPreview(null);
+                    setRecipientCode("");
+                  }, 2500);
+                } catch {
+                  setTransferError("Erreur réseau lors de l'envoi du transfert.");
+                } finally {
+                  setTransferring(false);
+                }
+              }
 
               return (
                 <div
@@ -818,9 +1417,8 @@ export function WalletClient({
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
                       <div
-                        className={`w-8 h-8 rounded-xl flex items-center justify-center flex-shrink-0 ${
-                          isCredit ? "bg-emerald-100 text-emerald-800" : "bg-red-50 text-red-600"
-                        }`}
+                        className={`w-8 h-8 rounded-xl flex items-center justify-center flex-shrink-0 ${isCredit ? "bg-emerald-100 text-emerald-800" : "bg-red-50 text-red-600"
+                          }`}
                       >
                         <span className="material-symbols-outlined text-[17px]">
                           {isCredit ? "south_west" : "north_east"}
@@ -839,9 +1437,8 @@ export function WalletClient({
                     <div className="flex items-center gap-2 flex-shrink-0">
                       <div className="text-right">
                         <span
-                          className={`text-xs sm:text-sm font-extrabold font-mono ${
-                            isCredit ? "text-emerald-700" : "text-red-600"
-                          }`}
+                          className={`text-xs sm:text-sm font-extrabold font-mono ${isCredit ? "text-emerald-700" : "text-red-600"
+                            }`}
                         >
                           {op.formattedAmount}
                         </span>
@@ -850,9 +1447,8 @@ export function WalletClient({
                         </span>
                       </div>
                       <span
-                        className={`material-symbols-outlined text-slate-400 text-lg transition-transform duration-200 ${
-                          isTxOpen ? "rotate-180 text-emerald-700" : ""
-                        }`}
+                        className={`material-symbols-outlined text-slate-400 text-lg transition-transform duration-200 ${isTxOpen ? "rotate-180 text-emerald-700" : ""
+                          }`}
                       >
                         expand_more
                       </span>
@@ -888,6 +1484,17 @@ export function WalletClient({
                           <span className="text-[11px] font-bold text-slate-500">Date & heure :</span>
                           <span className="text-slate-900 text-right">{op.date}</span>
                         </div>
+
+                        {op.balanceAfter != null && (
+                          <div className="flex items-start justify-between gap-2">
+                            <span className="text-[11px] font-bold text-slate-500">
+                              {lang === "fr" ? "Nouveau solde :" : "New balance:"}
+                            </span>
+                            <span className="font-bold text-emerald-900 text-right">
+                              {formatXAF(op.balanceAfter)}
+                            </span>
+                          </div>
+                        )}
 
                         <div className="flex items-start justify-between gap-2 pt-1 border-t border-slate-200/60">
                           <span className="text-[11px] font-bold text-slate-500">Réf. transaction :</span>
@@ -939,9 +1546,8 @@ export function WalletClient({
               title={isExpanded ? "Réduire" : "Voir plus"}
             >
               <span
-                className={`material-symbols-outlined text-[22px] transition-transform duration-200 ${
-                  isExpanded ? "rotate-180" : ""
-                }`}
+                className={`material-symbols-outlined text-[22px] transition-transform duration-200 ${isExpanded ? "rotate-180" : ""
+                  }`}
               >
                 keyboard_arrow_down
               </span>
@@ -1103,11 +1709,10 @@ export function WalletClient({
                         key={amt}
                         type="button"
                         onClick={() => setTopUpAmountInput(String(amt))}
-                        className={`py-1.5 px-2 rounded-xl text-xs font-bold transition-all cursor-pointer border ${
-                          topUpAmount === amt
+                        className={`py-1.5 px-2 rounded-xl text-xs font-bold transition-all cursor-pointer border ${topUpAmount === amt
                             ? "bg-emerald-700 text-white border-emerald-700"
                             : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
-                        }`}
+                          }`}
                       >
                         {amt.toLocaleString("fr-FR")} F
                       </button>
@@ -1314,16 +1919,128 @@ export function WalletClient({
                       const isMethodSuspended =
                         (m.provider === "ORANGE" && (operatorSuspension.isOrangeSuspended || operatorSuspension.orangeCashOutEnabled === false)) ||
                         (m.provider === "MTN" && (operatorSuspension.isMtnSuspended || operatorSuspension.mtnCashOutEnabled === false));
+                      async function handleLookupRecipient() {
+                        const clean = recipientCode.trim().toUpperCase();
+                        setLookupError(null);
+                        setRecipientPreview(null);
+                        setTransferError(null);
+                        if (clean.length < 3) {
+                          setLookupError(
+                            lang === "fr"
+                              ? "Veuillez saisir le code personnel (matricule) du bénéficiaire."
+                              : "Please enter the recipient's personal member code.",
+                          );
+                          return;
+                        }
+                        setLookingUpRecipient(true);
+                        try {
+                          const res = await fetch(`/api/wallet/transfer/lookup?code=${encodeURIComponent(clean)}`);
+                          const data = await res.json();
+                          if (!res.ok) {
+                            setLookupError(data.error || "Membre introuvable.");
+                            return;
+                          }
+                          setRecipientPreview(data.recipient);
+                        } catch {
+                          setLookupError("Erreur réseau lors de la vérification du code.");
+                        } finally {
+                          setLookingUpRecipient(false);
+                        }
+                      }
+
+                      async function handleTransferSubmit(e: React.FormEvent) {
+                        e.preventDefault();
+                        setTransferError(null);
+                        setTransferSuccess(null);
+
+                        if (!recipientPreview) {
+                          setTransferError(
+                            lang === "fr"
+                              ? "Veuillez d'abord vérifier le code personnel pour confirmer le nom du bénéficiaire."
+                              : "Please verify the recipient's personal code and name first.",
+                          );
+                          return;
+                        }
+                        if (!transferAmount || transferAmount < 100) {
+                          setTransferError("Le montant minimum d'un transfert est de 100 FCFA.");
+                          return;
+                        }
+                        if (transferAmount > balance) {
+                          setTransferError(
+                            lang === "fr"
+                              ? `Solde insuffisant (${formatXAF(balance)}) pour transférer ${formatXAF(transferAmount)}.`
+                              : `Insufficient balance (${formatXAF(balance)}) to transfer ${formatXAF(transferAmount)}.`,
+                          );
+                          return;
+                        }
+                        if (hasPin && !/^\d{4}$/.test(transferPin)) {
+                          setTransferError("Veuillez saisir votre code PIN à 4 chiffres.");
+                          return;
+                        }
+
+                        setTransferring(true);
+                        try {
+                          const res = await fetch("/api/wallet/transfer", {
+                            method: "POST",
+                            headers: { "Content-Type": "application/json" },
+                            body: JSON.stringify({
+                              recipientCode: recipientPreview.memberCode,
+                              amount: transferAmount,
+                              pin: hasPin ? transferPin : undefined,
+                              note: transferNote.trim() || undefined,
+                            }),
+                          });
+                          const data = await res.json();
+                          if (!res.ok) {
+                            setTransferError(data.error || "Erreur lors du transfert.");
+                            return;
+                          }
+                          const nextBal = typeof data.newBalance === "number" ? data.newBalance : balance - transferAmount;
+                          setBalance(nextBal);
+                          setOperations((prev) => [
+                            {
+                              id: `transfer-${Date.now()}`,
+                              type: "TRANSFER_OUT",
+                              direction: "OUT",
+                              title: lang === "fr" ? "Transfert envoyé" : "Transfer sent",
+                              subtitle: `Transfert envoyé à ${recipientPreview.name} (${recipientPreview.memberCode})${transferNote.trim() ? ` — ${transferNote.trim()}` : ""}`,
+                              amount: transferAmount,
+                              formattedAmount: `- ${formatXAF(transferAmount)}`,
+                              fee: 0,
+                              date: formatNowDateTime(),
+                              timestamp: Date.now(),
+                              status: "Validé",
+                              beneficiaryName: `${recipientPreview.name} (${recipientPreview.memberCode})`,
+                              txRef: data.reference || undefined,
+                              balanceAfter: nextBal,
+                            },
+                            ...prev,
+                          ]);
+                          setTransferSuccess(data.message || "Transfert effectué avec succès !");
+                          setTransferPin("");
+                          setTransferNote("");
+                          setTimeout(() => {
+                            setIsTransferOpen(false);
+                            setTransferSuccess(null);
+                            setRecipientPreview(null);
+                            setRecipientCode("");
+                          }, 2500);
+                        } catch {
+                          setTransferError("Erreur réseau lors de l'envoi du transfert.");
+                        } finally {
+                          setTransferring(false);
+                        }
+                      }
+
                       return (
                         <label
                           key={m.id}
-                          className={`flex items-center justify-between p-3 rounded-xl border transition-all ${
-                            isMethodSuspended
+                          className={`flex items-center justify-between p-3 rounded-xl border transition-all ${isMethodSuspended
                               ? "border-red-300 bg-red-50/70 opacity-80 cursor-not-allowed"
                               : selectedMethodId === m.id
                                 ? "border-emerald-600 bg-emerald-50/70 cursor-pointer shadow-xs"
                                 : "border-slate-200 cursor-pointer hover:border-slate-300"
-                          }`}
+                            }`}
                         >
                           <div className="flex items-center gap-2.5">
                             <input
@@ -1491,8 +2208,8 @@ export function WalletClient({
                       {pinResetStatus === "REQUESTED"
                         ? "En attente admin..."
                         : requestingReset
-                        ? "Envoi..."
-                        : "Code PIN oublié ?"}
+                          ? "Envoi..."
+                          : "Code PIN oublié ?"}
                     </button>
                   </div>
                   <input
@@ -1538,6 +2255,185 @@ export function WalletClient({
                 className="mt-2 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs cursor-pointer disabled:opacity-50"
               >
                 {savingPin ? "Enregistrement..." : "Enregistrer mon PIN"}
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ── MODAL DE TRANSFERT PORTEFEUILLE À PORTEFEUILLE ── */}
+      {isTransferOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4"
+          onClick={() => setIsTransferOpen(false)}
+        >
+          <div
+            className="bg-white rounded-3xl w-full max-w-md p-6 shadow-2xl border border-slate-100 relative max-h-[90vh] overflow-y-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between mb-4">
+              <div className="flex items-center gap-2.5">
+                <div className="w-10 h-10 rounded-xl bg-amber-100 text-amber-800 flex items-center justify-center">
+                  <span className="material-symbols-outlined text-[22px]">swap_horiz</span>
+                </div>
+                <div>
+                  <h2 className="text-base font-extrabold text-slate-900">
+                    {lang === "fr" ? "Transférer de l'argent" : "Wallet Transfer"}
+                  </h2>
+                  <p className="text-xs text-slate-500">
+                    {lang === "fr" ? "De portefeuille à portefeuille (0% de frais)" : "Wallet to wallet (0% fee)"}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsTransferOpen(false)}
+                className="w-8 h-8 rounded-full bg-slate-100 text-slate-500 hover:bg-slate-200 flex items-center justify-center cursor-pointer"
+              >
+                <span className="material-symbols-outlined text-[18px]">close</span>
+              </button>
+            </div>
+
+            <form onSubmit={handleTransferSubmit} className="flex flex-col gap-3.5">
+              {/* Étape 1 : Recherche par code personnel */}
+              <div className="flex flex-col gap-1.5">
+                <label className="text-xs font-bold text-slate-700">
+                  {lang === "fr" ? "Code personnel (matricule) du destinataire" : "Recipient personal code"}
+                </label>
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={recipientCode}
+                    onChange={(e) => {
+                      setRecipientCode(e.target.value.toUpperCase());
+                      setRecipientPreview(null);
+                      setLookupError(null);
+                    }}
+                    placeholder="Ex: DIVA-1234"
+                    className="flex-1 bg-white border-2 border-emerald-600 focus:border-emerald-700 focus:outline-none rounded-xl px-3 py-2 text-sm font-mono font-bold uppercase text-slate-900"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleLookupRecipient}
+                    disabled={lookingUpRecipient || recipientCode.trim().length < 3}
+                    className="px-3.5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                  >
+                    {lookingUpRecipient ? "..." : lang === "fr" ? "Vérifier" : "Verify"}
+                  </button>
+                </div>
+                {lookupError && (
+                  <p className="text-xs text-red-600 font-semibold">{lookupError}</p>
+                )}
+              </div>
+
+              {/* Aperçu vérifié du destinataire */}
+              {recipientPreview && (
+                <div className="rounded-2xl border-2 border-emerald-300 bg-emerald-50/70 p-3 flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-full bg-emerald-700 text-white font-bold text-sm flex items-center justify-center flex-shrink-0">
+                    {recipientPreview.name.slice(0, 2).toUpperCase()}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-700">
+                      {lang === "fr" ? "Destinataire vérifié — Confirmez le nom :" : "Verified recipient — Confirm name:"}
+                    </p>
+                    <p className="text-sm font-extrabold text-emerald-950 truncate">
+                      {recipientPreview.name}
+                    </p>
+                    <p className="text-xs font-mono text-emerald-800">
+                      {recipientPreview.memberCode}
+                    </p>
+                  </div>
+                  <span className="material-symbols-outlined text-emerald-700 text-[22px]">
+                    verified
+                  </span>
+                </div>
+              )}
+
+              {/* Étape 2 : Montant + note + PIN */}
+              <div className="flex flex-col gap-1">
+                <div className="flex items-center justify-between">
+                  <label className="text-xs font-bold text-slate-700">
+                    {lang === "fr" ? "Montant à transférer (FCFA)" : "Transfer amount (XAF)"}
+                  </label>
+                  <span className="text-[11px] font-semibold text-slate-500">
+                    {lang === "fr" ? `Solde : ${formatXAF(balance)}` : `Balance: ${formatXAF(balance)}`}
+                  </span>
+                </div>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  value={transferAmountInput}
+                  onChange={(e) => setTransferAmountInput(e.target.value.replace(/\D/g, ""))}
+                  placeholder="2500"
+                  className="w-full bg-white border-2 border-emerald-600 focus:border-emerald-700 focus:outline-none rounded-xl px-3 py-2 text-base font-extrabold text-slate-900"
+                />
+                {transferAmount > balance && (
+                  <p className="text-xs text-red-600 font-semibold">
+                    {lang === "fr" ? "Solde insuffisant pour ce montant." : "Insufficient balance for this amount."}
+                  </p>
+                )}
+              </div>
+
+              <div className="flex flex-col gap-1">
+                <label className="text-xs font-bold text-slate-700">
+                  {lang === "fr" ? "Motif (optionnel)" : "Note (optional)"}
+                </label>
+                <input
+                  type="text"
+                  maxLength={120}
+                  value={transferNote}
+                  onChange={(e) => setTransferNote(e.target.value)}
+                  placeholder={lang === "fr" ? "Ex: Part de cotisation" : "Ex: Contribution share"}
+                  className="w-full bg-white border border-slate-300 focus:border-emerald-600 focus:outline-none rounded-xl px-3 py-2 text-xs text-slate-900"
+                />
+              </div>
+
+              {hasPin && (
+                <div className="flex flex-col gap-1">
+                  <label className="text-xs font-bold text-slate-700">
+                    {lang === "fr" ? "Code PIN à 4 chiffres" : "4-digit Wallet PIN"}
+                  </label>
+                  <input
+                    type="password"
+                    inputMode="numeric"
+                    maxLength={4}
+                    required
+                    value={transferPin}
+                    onChange={(e) => setTransferPin(e.target.value.replace(/\D/g, "").slice(0, 4))}
+                    placeholder="••••"
+                    className="w-full bg-white border-2 border-emerald-600 focus:border-emerald-700 focus:outline-none rounded-xl px-3 py-2 text-center font-mono tracking-[0.5em] text-base font-bold"
+                  />
+                </div>
+              )}
+
+              {transferError && (
+                <div className="rounded-xl bg-red-50 border border-red-200 px-3 py-2 text-xs font-semibold text-red-700">
+                  {transferError}
+                </div>
+              )}
+              {transferSuccess && (
+                <div className="rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-2 text-xs font-semibold text-emerald-800">
+                  {transferSuccess}
+                </div>
+              )}
+
+              <button
+                type="submit"
+                disabled={
+                  transferring ||
+                  !recipientPreview ||
+                  transferAmount < 100 ||
+                  transferAmount > balance
+                }
+                className="mt-1 py-3 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-extrabold text-sm cursor-pointer disabled:opacity-50 transition-all"
+              >
+                {transferring
+                  ? lang === "fr"
+                    ? "Transfert en cours..."
+                    : "Sending transfer..."
+                  : lang === "fr"
+                    ? `Confirmer le transfert (${formatXAF(transferAmount)})`
+                    : `Confirm transfer (${formatXAF(transferAmount)})`}
               </button>
             </form>
           </div>

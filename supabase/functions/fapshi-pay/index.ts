@@ -125,15 +125,12 @@ function renderReceiptBrandedEmailHtml(params: {
         <tr>
           <td style="height: 5px; background: linear-gradient(90deg, #efc25b 0%, #fed65b 50%, #efc25b 100%);"></td>
         </tr>
-        <!-- En-tête avec Logo Officiel DIVA Asso et Badge Coucou mon Asso -->
+        <!-- En-tête : uniquement le Logo centré sans bordure ni texte -->
         <tr>
-          <td style="padding: 26px 24px 22px; text-align: center; background: linear-gradient(180deg, #003528 0%, #025b34 100%);">
+          <td style="padding: 24px 24px 18px; text-align: center; background-color: #ffffff; border-bottom: 1px solid #e2e8f0;">
             <a href="${baseUrl}" target="_blank" style="text-decoration: none; display: inline-block;">
-              <img src="${logoUrl}" alt="DIVA Asso" width="68" height="68" style="display: block; margin: 0 auto; border: 0; outline: none; background: transparent; object-fit: contain;" />
+              <img src="${logoUrl}" alt="Logo" width="76" height="76" style="display: block; margin: 0 auto; border: 0; outline: none; background: transparent; object-fit: contain;" />
             </a>
-            <div style="display: inline-block; margin-top: 12px; background-color: rgba(239, 194, 91, 0.2); border: 1px solid #efc25b; color: #efc25b; padding: 4px 16px; border-radius: 20px; font-size: 13px; font-weight: 800; letter-spacing: 0.3px;">
-              Coucou mon Asso 🌿
-            </div>
           </td>
         </tr>
         <!-- Contenu -->
@@ -194,9 +191,7 @@ function buildPaymentReceiptEmailHtml(
       ? `Payment received — ${data.sessionLabel}`
       : `Paiement reçu — ${data.sessionLabel}`;
 
-  const greeting = isEn
-    ? `Hello ${escapeHtml(data.recipientName)},`
-    : `Salut ${escapeHtml(data.recipientName)},`;
+  const greeting = "Salut mon Asso 👋,";
   const intro = isEn
     ? "🎉 Your contribution has been received successfully."
     : "🎉 Votre contribution a été reçue avec succès.";
@@ -1975,12 +1970,12 @@ async function checkAndTriggerMilestone100Percent(
   sessionLabel: string,
   dueDate: string,
 ): Promise<void> {
-  // Si 100% des parts approuvées ont cotisé pour ce cycle, alerte PAYOUT_TURN au bénéficiaire désigné
+  // Si 100% des parts approuvées ont cotisé pour ce cycle, créditer automatiquement le Portefeuille du bénéficiaire désigné
   try {
     const { data: allApprovedSlots } = await supabase
       .from("membership_slots")
       .select(
-        "id, officialPosition, ballDrawn, memberships!inner(tontineSessionId, status, userId), payouts(id)",
+        "id, officialPosition, ballDrawn, beneficiaryName, memberships!inner(tontineSessionId, status, userId, users!inner(id, name, email, preferredLang)), payouts(id, status, releasedAt)",
       )
       .eq("memberships.tontineSessionId", sessionId)
       .eq("memberships.status", "APPROVED");
@@ -1989,63 +1984,235 @@ async function checkAndTriggerMilestone100Percent(
       id: string;
       officialPosition: number | null;
       ballDrawn: number | null;
-      memberships: { userId: string };
-      payouts?: { id: string }[];
+      beneficiaryName: string;
+      memberships: {
+        userId: string;
+        users: {
+          id: string;
+          name: string;
+          email: string | null;
+          preferredLang: string | null;
+        };
+      };
+      payouts?: { id: string; status: string; releasedAt: string | null }[];
     }[];
 
-    if (approvedList.length > 0) {
-      const { count: paidCount } = await supabase
-        .from("contributions")
-        .select("id", { count: "exact", head: true })
-        .in(
-          "membershipSlotId",
-          approvedList.map((s) => s.id),
-        )
-        .eq("dueDate", dueDate)
-        .eq("status", "PAID");
+    if (approvedList.length === 0) return;
 
-      if ((paidCount ?? 0) >= approvedList.length) {
-        const designated = approvedList
-          .filter(
-            (s) =>
-              s.officialPosition !== null &&
-              s.ballDrawn !== null &&
-              (!s.payouts || s.payouts.length === 0),
-          )
-          .sort(
-            (a, b) => (a.officialPosition ?? 0) - (b.officialPosition ?? 0),
-          )[0];
+    const { data: paidContribs } = await supabase
+      .from("contributions")
+      .select("id, amountPaid, feePaid")
+      .in(
+        "membershipSlotId",
+        approvedList.map((s) => s.id),
+      )
+      .eq("dueDate", dueDate)
+      .eq("status", "PAID");
 
-        if (designated) {
-          const sinceIso = new Date(
-            Date.now() - 24 * 60 * 60 * 1000,
-          ).toISOString();
-          const { data: recentAlert } = await supabase
-            .from("notifications")
-            .select("id")
-            .eq("userId", designated.memberships.userId)
-            .eq("tontineSessionId", sessionId)
-            .eq("type", "PAYOUT_TURN")
-            .gte("createdAt", sinceIso)
-            .limit(1);
+    const paidList = (paidContribs ?? []) as {
+      id: string;
+      amountPaid: number | string;
+      feePaid: number | string;
+    }[];
 
-          if (!recentAlert || recentAlert.length === 0) {
-            await insertInAppNotifications(supabase, {
-              tontineSessionId: sessionId,
-              type: "PAYOUT_TURN",
-              recipients: [
-                {
-                  userId: designated.memberships.userId,
-                  message: `C'est votre tour de bouffer la cagnotte de ${sessionLabel} ! 🎉 Votre compte principal (Portefeuille DIVA Asso) est rechargé automatiquement. Vous pouvez effectuer un retrait à tout moment !`,
-                  messageKey: "payoutTurnNotifMessage",
-                  messageVars: { cotisation: sessionLabel },
-                  actionUrl: `/sessions/${sessionId}`,
-                },
-              ],
-            });
-          }
-        }
-      }
+    if (paidList.length < approvedList.length) {
+      return;
+    }
+
+    const designated = approvedList
+      .filter(
+        (s) =>
+          s.officialPosition !== null &&
+          s.ballDrawn !== null &&
+          (!s.payouts ||
+            !s.payouts.some(
+              (p) =>
+                p.status === "CONFIRMED" ||
+                p.status === "RELEASED" ||
+                Boolean(p.releasedAt),
+            )),
+      )
+      .sort(
+        (a, b) => (a.officialPosition ?? 0) - (b.officialPosition ?? 0),
+      )[0];
+
+    if (!designated) return;
+
+    // Verrou atomique / vérification d'idempotence sur payouts pour ce cycle
+    const { data: existingPayout } = await supabase
+      .from("payouts")
+      .select("id, status, releasedAt, netPayout")
+      .eq("tontineSessionId", sessionId)
+      .eq("membershipSlotId", designated.id)
+      .eq("dueDate", dueDate)
+      .maybeSingle<{
+        id: string;
+        status: string;
+        releasedAt: string | null;
+        netPayout: number | string | null;
+      }>();
+
+    if (
+      existingPayout &&
+      (existingPayout.status === "CONFIRMED" ||
+        existingPayout.status === "RELEASED" ||
+        Boolean(existingPayout.releasedAt))
+    ) {
+      return;
+    }
+
+    const paidAmount = paidList.reduce((sum, c) => sum + Number(c.amountPaid || 0), 0);
+    const paidFees = paidList.reduce((sum, c) => sum + Number(c.feePaid || 0), 0);
+    const pot = Math.round(paidAmount + 0.25 * paidFees);
+
+    const beneficiaryUser = designated.memberships.users;
+    const nowIso = new Date().toISOString();
+    const targetPayoutId = existingPayout?.id ?? createId();
+
+    // Déduction automatique éventuelle des prêts d'urgence actifs
+    let remainingPot = pot;
+    let totalLoanDeducted = 0;
+    const { data: openLoans } = await supabase
+      .from("loans")
+      .select("id, totalDue, totalPaid, status")
+      .eq("userId", beneficiaryUser.id)
+      .in("status", ["ACTIVE", "OVERDUE"])
+      .order("createdAt", { ascending: true });
+
+    for (const loan of (openLoans ?? []) as {
+      id: string;
+      totalDue: number | string;
+      totalPaid: number | string | null;
+      status: string;
+    }[]) {
+      if (remainingPot <= 0) break;
+      const totalDue = Number(loan.totalDue || 0);
+      const alreadyPaid = Number(loan.totalPaid || 0);
+      const remainingDue = Math.max(0, totalDue - alreadyPaid);
+      if (remainingDue <= 0) continue;
+      const deductedNow = Math.min(remainingPot, remainingDue);
+      const newTotalPaid = alreadyPaid + deductedNow;
+      const fullySettled = newTotalPaid >= totalDue;
+
+      await supabase
+        .from("loans")
+        .update({
+          totalPaid: newTotalPaid,
+          status: fullySettled ? "DEDUCTED_FROM_POT" : "OVERDUE",
+          deductedFromPayoutId: targetPayoutId,
+          ...(fullySettled ? { repaidAt: nowIso } : {}),
+        })
+        .eq("id", loan.id);
+
+      await supabase.from("wallet_transactions").insert({
+        id: createId(),
+        userId: beneficiaryUser.id,
+        amount: deductedNow,
+        fee: 0,
+        reference: `LOAN-${createId().slice(-10).toUpperCase()}`,
+        status: "COMPLETED",
+        type: "LOAN_REPAYMENT",
+        description: `Prélèvement automatique à la source sur cagnotte (Prêt #${loan.id.slice(-6).toUpperCase()})`,
+        metadata: { loanId: loan.id, payoutId: targetPayoutId, fullySettled },
+        createdAt: nowIso,
+      });
+
+      remainingPot -= deductedNow;
+      totalLoanDeducted += deductedNow;
+    }
+
+    const finalNetPayout = Math.max(0, remainingPot);
+    let claimed = false;
+
+    if (existingPayout) {
+      const { data: updatedRows } = await supabase
+        .from("payouts")
+        .update({
+          payoutPhone: "DIVA_WALLET",
+          payoutAccountName: beneficiaryUser.name,
+          status: "CONFIRMED",
+          pot,
+          deducted: totalLoanDeducted,
+          netPayout: finalNetPayout,
+          releasedAt: nowIso,
+          memberConfirmedAt: nowIso,
+          confirmedByAdmin: true,
+        })
+        .eq("id", existingPayout.id)
+        .eq("status", "DETAILS_SUBMITTED")
+        .select("id");
+      claimed = Boolean(updatedRows && updatedRows.length > 0);
+    } else {
+      const { error: insErr } = await supabase.from("payouts").insert({
+        id: targetPayoutId,
+        tontineSessionId: sessionId,
+        membershipSlotId: designated.id,
+        dueDate,
+        payoutPhone: "DIVA_WALLET",
+        payoutAccountName: beneficiaryUser.name,
+        status: "CONFIRMED",
+        pot,
+        deducted: totalLoanDeducted,
+        netPayout: finalNetPayout,
+        detailsSubmittedAt: nowIso,
+        releasedAt: nowIso,
+        memberConfirmedAt: nowIso,
+        confirmedByAdmin: true,
+      });
+      claimed = !insErr;
+    }
+
+    if (!claimed) return;
+
+    if (finalNetPayout > 0) {
+      await creditWalletEdge(supabase, {
+        userId: beneficiaryUser.id,
+        amount: finalNetPayout,
+        description: `Bouffe créditée sur compte principal (${sessionLabel} · ${designated.beneficiaryName})`,
+        metadata: {
+          payoutId: targetPayoutId,
+          pot,
+          deducted: totalLoanDeducted,
+        },
+        refPrefix: "PAY",
+      });
+    }
+
+    const benLang: "fr" | "en" = beneficiaryUser.preferredLang === "en" ? "en" : "fr";
+    const notifMsg =
+      benLang === "en"
+        ? `It is your turn to receive the payout for ${sessionLabel}! 🎉 Your Wallet was automatically credited with ${formatXAF(finalNetPayout)}. You can request a withdrawal anytime!`
+        : `C'est votre tour de bouffer la cagnotte de ${sessionLabel} ! 🎉 Votre Portefeuille a été rechargé automatiquement de ${formatXAF(finalNetPayout)}. Vous pouvez effectuer un retrait à tout moment !`;
+
+    await insertInAppNotifications(supabase, {
+      tontineSessionId: sessionId,
+      type: "PAYOUT_TURN",
+      recipients: [
+        {
+          userId: beneficiaryUser.id,
+          message: notifMsg,
+          actionUrl: "/wallet",
+        },
+      ],
+    });
+
+    if (beneficiaryUser.email) {
+      const emailTitle =
+        benLang === "en"
+          ? `🎉 Your pot of ${formatXAF(finalNetPayout)} has been credited to your Wallet!`
+          : `🎉 Votre cagnotte de ${formatXAF(finalNetPayout)} a été rechargée sur votre Portefeuille !`;
+      const emailHtml = renderReceiptBrandedEmailHtml({
+        title: emailTitle,
+        bodyHtml: `<p style="font-size: 16px; font-weight: 700; color: #003528; margin: 0 0 14px 0;">Salut mon Asso 👋</p><p style="margin: 0;">${escapeHtml(notifMsg)}</p>`,
+        actionUrl: "/wallet",
+        actionLabel: benLang === "en" ? "View my Wallet" : "Voir mon Portefeuille",
+        lang: benLang,
+      });
+      await sendReceiptEmailSafeEdge({
+        to: beneficiaryUser.email,
+        subject: emailTitle,
+        html: emailHtml,
+      });
     }
   } catch (err) {
     console.error("[fapshi-pay] 100% milestone check error:", err);
@@ -2453,6 +2620,7 @@ async function creditWalletEdge(
     amount: number;
     description: string;
     metadata?: Record<string, unknown>;
+    refPrefix?: string;
   },
 ): Promise<boolean> {
   const cleanAmount = Math.round(params.amount);
@@ -2480,7 +2648,8 @@ async function creditWalletEdge(
       .select("id");
 
     if (updatedRows && updatedRows.length > 0) {
-      const ref = `IND-${createId().slice(-10).toUpperCase()}`;
+      const prefix = params.refPrefix ?? "IND";
+      const ref = `${prefix}-${createId().slice(-10).toUpperCase()}`;
       await supabase.from("wallet_transactions").insert({
         id: createId(),
         userId: params.userId,
@@ -2692,8 +2861,8 @@ async function creditLateBeneficiaryWithHalfFineEdge(
         const dueDateLabel = benLang === "fr" ? dueDateFormattedFr : dueDateFormattedEn;
         const notifMsg =
           benLang === "fr"
-            ? `🌿 Bonne nouvelle ! Vous avez reçu une indemnité de retard de ${formatXAF(toDelayedBeneficiary)} payée par ${params.finePayerName} disponible sur votre Portefeuille DIVA Asso suite au retard sur votre tour de cotisation du ${dueDateLabel} (« ${params.sessionTitle} »).`
-            : `🌿 Great news! You received a late fine compensation of ${formatXAF(toDelayedBeneficiary)} paid by ${params.finePayerName} in your DIVA Asso Wallet for your cotisation turn on ${dueDateLabel} (« ${params.sessionTitle} »).`;
+            ? `🌿 Bonne nouvelle ! Vous avez reçu une indemnité de retard de ${formatXAF(toDelayedBeneficiary)} payée par ${params.finePayerName} disponible sur votre Portefeuille suite au retard sur votre tour de cotisation du ${dueDateLabel} (« ${params.sessionTitle} »).`
+            : `🌿 Great news! You received a late fine compensation of ${formatXAF(toDelayedBeneficiary)} paid by ${params.finePayerName} in your Wallet for your cotisation turn on ${dueDateLabel} (« ${params.sessionTitle} »).`;
 
         await insertInAppNotifications(supabase, {
           tontineSessionId: params.tontineSessionId,
@@ -2712,7 +2881,7 @@ async function creditLateBeneficiaryWithHalfFineEdge(
             benLang === "fr"
               ? `🌿 Indemnité de retard de ${formatXAF(toDelayedBeneficiary)} reçue sur votre Portefeuille !`
               : `🌿 Late fine compensation of ${formatXAF(toDelayedBeneficiary)} credited to your Wallet!`;
-          const greetingLine = benLang === "fr" ? `Salut, ${escapeHtml(firstName)} 👋` : `Hello, ${escapeHtml(firstName)} 👋`;
+          const greetingLine = "Salut mon Asso 👋";
           const emailHtml = renderReceiptBrandedEmailHtml({
             title: emailTitle,
             bodyHtml: `<p style="font-size: 16px; font-weight: 700; color: #003528; margin: 0 0 14px 0;">${greetingLine}</p><p style="margin: 0;">${escapeHtml(notifMsg)}</p>`,
@@ -2773,7 +2942,7 @@ async function creditLateBeneficiaryWithHalfFineEdge(
             cLang === "fr"
               ? "Part gestionnaire d'amende reçue ! 🌿💰"
               : "Creator penalty share credited! 🌿💰";
-          const greetingLine = cLang === "fr" ? `Salut, ${escapeHtml(cFirst)} 👋` : `Hello, ${escapeHtml(cFirst)} 👋`;
+          const greetingLine = "Salut mon Asso 👋";
           const emailHtml = renderReceiptBrandedEmailHtml({
             title: cTitle,
             bodyHtml: `<p style="font-size: 16px; font-weight: 700; color: #003528; margin: 0 0 14px 0;">${greetingLine}</p><p style="margin: 0;">${escapeHtml(creatorMsg)}</p>`,

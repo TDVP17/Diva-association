@@ -170,8 +170,8 @@ export async function settlePendingFapshiDeposit(transId: string): Promise<Settl
             : "Wallet successfully topped up!";
         const message =
           lang === "fr"
-            ? `Votre portefeuille DIVA Asso a été crédité de +${formatXAF(creditResult.amount)}. Nouveau solde : ${formatXAF(creditResult.newBalance)}.`
-            : `Your DIVA Asso wallet was credited with +${formatXAF(creditResult.amount)}. New balance: ${formatXAF(creditResult.newBalance)}.`;
+            ? `Votre portefeuille a été crédité de +${formatXAF(creditResult.amount)}. Nouveau solde : ${formatXAF(creditResult.newBalance)}.`
+            : `Your wallet was credited with +${formatXAF(creditResult.amount)}. New balance: ${formatXAF(creditResult.newBalance)}.`;
 
         await scheduleInAppNotifications({
           type: "ADMIN_BROADCAST",

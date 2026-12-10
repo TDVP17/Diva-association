@@ -18,6 +18,7 @@ import {
   renderReminderNoonMessage,
   renderReminderUrgentMessage,
   renderTurnReminderTomorrowMessage,
+  renderWeeklyTurnPendingMessage,
   toDueDateKey,
   type TontineType,
 } from "./engine.ts";
@@ -172,6 +173,96 @@ export async function runTurnReminderTask(
           }
 
           turnBeneficiariesNotified++;
+        }
+      }
+    }
+
+    // --- A2. Notification "semaine de bouffe" le jour même si tous les noms n'ont pas encore cotisé ---
+    if (isContributionDay(session.type as TontineType, now)) {
+      const todayKeyIso = toDueDateKey(now).toISOString();
+      const todayOpenSlot = (designatedSlots || []).find((s: any) => {
+        if (s.payouts && s.payouts.length > 0) return false;
+        if (!s.officialPosition || !session.startDate) return false;
+        const estDate = getCycleDateForRound(
+          session.type as TontineType,
+          new Date(session.startDate),
+          s.officialPosition,
+        );
+        return toDueDateKey(estDate).toISOString() === todayKeyIso;
+      });
+
+      if (todayOpenSlot) {
+        const { data: allApproved } = await supabase
+          .from("membership_slots")
+          .select("id, membership:memberships!inner(tontineSessionId, status)")
+          .eq("membership.tontineSessionId", session.id)
+          .eq("membership.status", "APPROVED");
+        const approvedIds = (allApproved || []).map((x: any) => x.id);
+
+        if (approvedIds.length > 0) {
+          const { count: paidToday } = await supabase
+            .from("contributions")
+            .select("id", { count: "exact", head: true })
+            .in("membershipSlotId", approvedIds)
+            .eq("dueDate", todayKeyIso)
+            .eq("status", "PAID");
+
+          if ((paidToday || 0) < approvedIds.length) {
+            const { data: existingTodayLog } = await supabase
+              .from("turn_reminder_logs")
+              .select("id")
+              .eq("membershipSlotId", todayOpenSlot.id)
+              .eq("estimatedDate", todayKeyIso)
+              .maybeSingle();
+
+            if (!existingTodayLog) {
+              await supabase.from("turn_reminder_logs").insert({
+                id: createId(),
+                membershipSlotId: todayOpenSlot.id,
+                estimatedDate: todayKeyIso,
+                sentAt: new Date().toISOString(),
+              });
+
+              const lang = todayOpenSlot.membership?.user?.preferredLang === "en" ? "en" : "fr";
+              const msg = renderWeeklyTurnPendingMessage(
+                lang,
+                sessionTitle,
+                todayOpenSlot.beneficiaryName || "—",
+                todayOpenSlot.officialPosition || 1,
+              );
+
+              await supabase.from("notifications").insert({
+                id: createId(),
+                userId: todayOpenSlot.membership.userId,
+                tontineSessionId: session.id,
+                membershipSlotId: todayOpenSlot.id,
+                channel: "IN_APP",
+                type: "WEEKLY_TURN_PENDING",
+                status: "SENT",
+                message: msg,
+                actionUrl: `/sessions/${session.id}`,
+                createdAt: new Date().toISOString(),
+              });
+
+              if (todayOpenSlot.membership?.user?.email) {
+                await supabase.from("notifications").insert({
+                  id: createId(),
+                  userId: todayOpenSlot.membership.userId,
+                  tontineSessionId: session.id,
+                  membershipSlotId: todayOpenSlot.id,
+                  channel: "EMAIL",
+                  type: "WEEKLY_TURN_PENDING",
+                  status: "SCHEDULED",
+                  scheduledAt: new Date().toISOString(),
+                  message: msg,
+                  actionUrl: `/sessions/${session.id}`,
+                  createdAt: new Date().toISOString(),
+                });
+              }
+
+              turnBeneficiariesNotified++;
+            }
+          }
         }
       }
     }
@@ -551,16 +642,164 @@ export async function runFoodTurnTask(
       const slotIds = (allSlots || []).map((s) => s.id);
       if (slotIds.length === 0) continue;
 
-      const { count: paidCount } = await supabase
+      const { data: paidContribs } = await supabase
         .from("contributions")
-        .select("id", { count: "exact", head: true })
+        .select("id, amountPaid, feePaid")
         .in("membershipSlotId", slotIds)
         .eq("dueDate", dueDateIso)
         .eq("status", "PAID");
 
-      if ((paidCount || 0) < slotIds.length) {
+      const paidList = (paidContribs || []) as { id: string; amountPaid: number | string; feePaid: number | string }[];
+      if (paidList.length < slotIds.length) {
         // Toutes les cotisations ne sont pas encore complétées
         continue;
+      }
+
+      // Créditer automatiquement le Portefeuille du bénéficiaire s'il ne l'a pas encore été
+      const { data: existingPayout } = await supabase
+        .from("payouts")
+        .select("id, status, releasedAt")
+        .eq("tontineSessionId", session.id)
+        .eq("membershipSlotId", winnerSlot.id)
+        .eq("dueDate", dueDateIso)
+        .maybeSingle<{ id: string; status: string; releasedAt: string | null }>();
+
+      const alreadyReleased = Boolean(
+        existingPayout &&
+          (existingPayout.status === "CONFIRMED" ||
+            existingPayout.status === "RELEASED" ||
+            existingPayout.releasedAt),
+      );
+
+      if (!alreadyReleased) {
+        const paidAmount = paidList.reduce((sum, c) => sum + Number(c.amountPaid || 0), 0);
+        const paidFees = paidList.reduce((sum, c) => sum + Number(c.feePaid || 0), 0);
+        const pot = Math.round(paidAmount + 0.25 * paidFees);
+        const targetPayoutId = existingPayout?.id ?? createId();
+        const nowIso = new Date().toISOString();
+
+        // Déduction éventuelle des prêts actifs/en retard
+        let remainingPot = pot;
+        let totalLoanDeducted = 0;
+        const { data: openLoans } = await supabase
+          .from("loans")
+          .select("id, totalDue, totalPaid")
+          .eq("userId", winnerSlot.membership.userId)
+          .in("status", ["ACTIVE", "OVERDUE"])
+          .order("createdAt", { ascending: true });
+
+        for (const loan of (openLoans || []) as { id: string; totalDue: number | string; totalPaid: number | string | null }[]) {
+          if (remainingPot <= 0) break;
+          const totalDue = Number(loan.totalDue || 0);
+          const alreadyPaid = Number(loan.totalPaid || 0);
+          const remDue = Math.max(0, totalDue - alreadyPaid);
+          if (remDue <= 0) continue;
+          const dedNow = Math.min(remainingPot, remDue);
+          const newTotalPaid = alreadyPaid + dedNow;
+          const fullySettled = newTotalPaid >= totalDue;
+
+          await supabase
+            .from("loans")
+            .update({
+              totalPaid: newTotalPaid,
+              status: fullySettled ? "DEDUCTED_FROM_POT" : "OVERDUE",
+              deductedFromPayoutId: targetPayoutId,
+              ...(fullySettled ? { repaidAt: nowIso } : {}),
+            })
+            .eq("id", loan.id);
+
+          await supabase.from("wallet_transactions").insert({
+            id: createId(),
+            userId: winnerSlot.membership.userId,
+            amount: dedNow,
+            fee: 0,
+            reference: `LOAN-${createId().slice(-10).toUpperCase()}`,
+            status: "COMPLETED",
+            type: "LOAN_REPAYMENT",
+            description: `Prélèvement automatique à la source sur cagnotte (Prêt #${loan.id.slice(-6).toUpperCase()})`,
+            metadata: { loanId: loan.id, payoutId: targetPayoutId, fullySettled },
+            createdAt: nowIso,
+          });
+
+          remainingPot -= dedNow;
+          totalLoanDeducted += dedNow;
+        }
+
+        const finalNetPayout = Math.max(0, remainingPot);
+        let payoutClaimed = false;
+        if (existingPayout) {
+          const { data: updP } = await supabase
+            .from("payouts")
+            .update({
+              payoutPhone: "DIVA_WALLET",
+              payoutAccountName: winnerSlot.membership.user?.name || "Membre",
+              status: "CONFIRMED",
+              pot,
+              deducted: totalLoanDeducted,
+              netPayout: finalNetPayout,
+              releasedAt: nowIso,
+              memberConfirmedAt: nowIso,
+              confirmedByAdmin: true,
+            })
+            .eq("id", existingPayout.id)
+            .eq("status", "DETAILS_SUBMITTED")
+            .select("id");
+          payoutClaimed = Boolean(updP && updP.length > 0);
+        } else {
+          const { error: insPErr } = await supabase.from("payouts").insert({
+            id: targetPayoutId,
+            tontineSessionId: session.id,
+            membershipSlotId: winnerSlot.id,
+            dueDate: dueDateIso,
+            payoutPhone: "DIVA_WALLET",
+            payoutAccountName: winnerSlot.membership.user?.name || "Membre",
+            status: "CONFIRMED",
+            pot,
+            deducted: totalLoanDeducted,
+            netPayout: finalNetPayout,
+            detailsSubmittedAt: nowIso,
+            releasedAt: nowIso,
+            memberConfirmedAt: nowIso,
+            confirmedByAdmin: true,
+          });
+          payoutClaimed = !insPErr;
+        }
+
+        if (payoutClaimed && finalNetPayout > 0) {
+          for (let attempt = 0; attempt < 5; attempt++) {
+            const { data: userRow } = await supabase
+              .from("users")
+              .select("id, walletBalance")
+              .eq("id", winnerSlot.membership.userId)
+              .maybeSingle<{ id: string; walletBalance: number | string }>();
+            if (!userRow) break;
+            const balBefore = Number(userRow.walletBalance ?? 0);
+            const balAfter = balBefore + finalNetPayout;
+            const { data: updU } = await supabase
+              .from("users")
+              .update({ walletBalance: balAfter, updatedAt: nowIso })
+              .eq("id", winnerSlot.membership.userId)
+              .eq("walletBalance", userRow.walletBalance)
+              .select("id");
+            if (updU && updU.length > 0) {
+              await supabase.from("wallet_transactions").insert({
+                id: createId(),
+                userId: winnerSlot.membership.userId,
+                amount: finalNetPayout,
+                fee: 0,
+                balanceBefore: balBefore,
+                balanceAfter: balAfter,
+                reference: `PAY-${createId().slice(-10).toUpperCase()}`,
+                status: "COMPLETED",
+                type: "PAYOUT",
+                description: `Bouffe créditée sur compte principal (${session.title || session.type})`,
+                metadata: { payoutId: targetPayoutId, pot, deducted: totalLoanDeducted },
+                createdAt: nowIso,
+              });
+              break;
+            }
+          }
+        }
       }
 
       // Enregistrement dans food_turn_logs (déduplication stricte)
