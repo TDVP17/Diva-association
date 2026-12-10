@@ -45,6 +45,9 @@ export function MemberSidebar({ lang, badges }: { lang: Lang; badges?: Record<st
               {item.href === "/chat" ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img src="/icons/support-client.png?v=2" alt="" className="w-7 h-7 object-contain flex-shrink-0" />
+              ) : item.href === "/contribute-for-relative" ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src="/icons/contribute-relative.png" alt="" className="w-7 h-7 object-contain flex-shrink-0" />
               ) : (
                 <span className="material-symbols-outlined">{item.icon}</span>
               )}

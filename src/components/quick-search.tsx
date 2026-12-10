@@ -286,6 +286,9 @@ export function QuickSearch({
                           {item.id === "chat" ? (
                             // eslint-disable-next-line @next/next/no-img-element
                             <img src="/icons/support-client.png?v=2" alt="" className="w-6 h-6 object-contain" />
+                          ) : item.id === "contribute-for-relative" ? (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img src="/icons/contribute-relative.png" alt="" className="w-6 h-6 object-contain" />
                           ) : (
                             <span className="material-symbols-outlined text-[20px]">{item.icon}</span>
                           )}

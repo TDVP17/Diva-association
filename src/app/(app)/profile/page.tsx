@@ -256,7 +256,8 @@ export default async function ProfilePage() {
           className="w-full flex items-center justify-between px-4 py-3 rounded-xl bg-white shadow-[0px_4px_20px_rgba(30,41,59,0.05)] border border-surface-variant hover:bg-surface-container-low transition-colors"
         >
           <span className="flex items-center gap-3">
-            <span className="material-symbols-outlined text-primary">volunteer_activism</span>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/icons/contribute-relative.png" alt="" className="w-6 h-6 -mx-0.5 object-contain flex-shrink-0" />
             <span className="font-label-md text-label-md text-on-surface">{t("contributeForRelativeNav")}</span>
           </span>
           <span className="material-symbols-outlined text-outline">chevron_right</span>
