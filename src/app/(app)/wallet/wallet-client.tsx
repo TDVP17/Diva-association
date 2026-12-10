@@ -753,9 +753,6 @@ export function WalletClient({
               <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">
                 {lang === "fr" ? "Mon portefeuille" : "My Wallet"}
               </h1>
-              <p className="text-[11px] sm:text-xs font-bold text-slate-500 uppercase tracking-wider mt-0.5">
-                {lang === "fr" ? "Vue générale de vos finances" : "General overview of your finances"}
-              </p>
             </div>
             <button
               type="button"
