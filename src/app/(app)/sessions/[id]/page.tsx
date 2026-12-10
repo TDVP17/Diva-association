@@ -220,7 +220,7 @@ export default async function SessionDetailPage({
       }
 
       // Si la session n'est pas un DRAFT ouvert aux adhésions (ex: session en cours, active, ou complète d'un autre membre),
-      // interdire formellement l'accès et rediriger vers /dashboard avec message d'accès refusé.
+      // afficher le message d'accès restreint directement sur la page de cette cotisation avec un lien vers les cotisations disponibles.
       if (tontineSession.status !== "DRAFT" || !joinCheck.ok) {
         await logSecurityEvent({
           type: "unauthorized_session_access",
@@ -232,7 +232,36 @@ export default async function SessionDetailPage({
             targetSessionTitle: tontineSession.title,
           },
         });
-        redirect("/dashboard?error=access_denied");
+        return (
+          <main className="px-container-padding py-stack-gap-lg max-w-xl mx-auto w-full">
+            <SessionBackButton lang={lang} />
+            <div className="bg-red-50 border-2 border-red-500/40 rounded-2xl p-5 sm:p-6 flex flex-col items-center text-center gap-3 text-red-900 shadow-sm mt-2">
+              <div className="w-12 h-12 rounded-full bg-red-100 text-red-600 flex items-center justify-center">
+                <span className="material-symbols-outlined text-[26px]">gpp_bad</span>
+              </div>
+              <div className="space-y-1">
+                <h1 className="text-base sm:text-lg font-extrabold text-red-900">
+                  {lang === "fr" ? "Accès restreint" : "Restricted Access"}
+                </h1>
+                <p className="text-xs sm:text-sm font-bold text-slate-800">{sessionLabel}</p>
+              </div>
+              <p className="text-xs sm:text-sm text-red-800 max-w-md leading-relaxed">
+                {lang === "fr"
+                  ? "Vous ne faites pas partie de cette cotisation. L'accès est strictement réservé aux membres inscrits."
+                  : "You are not a member of this cotisation. Access is strictly reserved for enrolled members."}
+              </p>
+              <Link
+                href="/sessions"
+                className="mt-2 inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 active:scale-[0.98] text-white font-bold text-xs sm:text-sm shadow-sm transition-all"
+              >
+                <span className="material-symbols-outlined text-[18px]">explore</span>
+                <span>
+                  {lang === "fr" ? "Consulter les cotisations disponibles" : "Browse Available Cotisations"}
+                </span>
+              </Link>
+            </div>
+          </main>
+        );
       }
     }
 
