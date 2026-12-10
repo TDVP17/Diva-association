@@ -3,6 +3,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin } from "@/lib/require-admin";
 import { logAudit } from "@/lib/audit";
+import { enforceCycleCompletionForSession } from "@/lib/cycle-fines-lifecycle";
 
 const relaunchSchema = z.object({
   startDate: z.coerce.date(),
@@ -24,6 +25,13 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const { id } = await params;
 
   try {
+    // Enforce cycle completion rules BEFORE relaunching:
+    // members with unpaid fines are automatically removed while preserving their unpaid Fine rows,
+    // so only fine-free APPROVED members carry forward into the new cycle.
+    await enforceCycleCompletionForSession(id).catch((err) => {
+      console.error("[admin/sessions relaunch] enforceCycleCompletion error:", err);
+    });
+
     const existingSession = await prisma.tontineSession.findUnique({
       where: { id },
       include: {
@@ -90,13 +98,20 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         });
       }
 
-      // Clean notifications and reminder logs to free up database storage
+      // Clean old cycle notifications/reminder logs while preserving unpaid-fine removal notices
       await tx.notificationLog.deleteMany({ where: { tontineSessionId: id } });
       await tx.notification.deleteMany({
         where: {
-          OR: [
-            { tontineSessionId: id },
-            ...(allSlotIds.length > 0 ? [{ membershipSlotId: { in: allSlotIds } }] : []),
+          AND: [
+            {
+              OR: [
+                { tontineSessionId: id },
+                ...(allSlotIds.length > 0 ? [{ membershipSlotId: { in: allSlotIds } }] : []),
+              ],
+            },
+            {
+              NOT: { messageKey: "cycleEndRemovedUnpaidFines" },
+            },
           ],
         },
       });

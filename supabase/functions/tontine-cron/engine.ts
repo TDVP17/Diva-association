@@ -449,3 +449,71 @@ export function renderOverdueBlockingMessage(
   return `${firstName ? `Salut, ${firstName} 👋` : "Salut 👋"} ⚠️ COTISATION EN RETARD\n\nVotre contribution de ${formatXAF(amount)} pour « ${cotisationTitle} » est toujours impayée.\n\nToute la tontine attend votre cotisation pour pouvoir débloquer la cagnotte du bénéficiaire et passer à la semaine suivante.\n\nMerci de vous connecter à l'application pour régler votre part dès maintenant !`;
 }
 
+export function isSessionCycleFinished(params: {
+  status: string;
+  type: TontineType;
+  startDate: Date | null;
+  officialPositions?: (number | null)[];
+  maxPosition?: number | null;
+  isDrawCompleted?: boolean;
+  now?: Date;
+}): boolean {
+  if (params.status === "CLOSED") return true;
+  if (!params.startDate) return false;
+
+  let maxPos = params.maxPosition ?? 0;
+  let isDrawn = params.isDrawCompleted;
+
+  if (params.officialPositions !== undefined) {
+    if (params.officialPositions.length === 0) return false;
+    isDrawn = params.officialPositions.every((p) => p !== null && p > 0);
+    maxPos = Math.max(0, ...params.officialPositions.map((p) => p ?? 0));
+  }
+
+  if (!isDrawn || maxPos <= 0) return false;
+
+  const sessionEndDate = getCycleDateForRound(params.type, params.startDate, maxPos);
+  const now = params.now ?? new Date();
+  const dueDate = getNextDueDate(params.type, now);
+
+  return dueDate > sessionEndDate;
+}
+
+export function renderLastDayUnpaidFinesMessage(
+  lang: string,
+  name: string,
+  cotisationTitle: string,
+  amount: number,
+): string {
+  const firstName = name.trim().split(/\s+/)[0] || name || "";
+  if (lang === "en") {
+    return `${firstName ? `Hello, ${firstName} 👋` : "Hello 👋"}\n\nToday is the final contribution day of the cycle for "${cotisationTitle}". You still have ${formatXAF(amount)} in unpaid fines.\n\n⚠️ You must pay your fines now. Otherwise, when this cycle ends you will be automatically removed from this cotisation and blocked from continuing or joining any other cotisation until your fines are settled.`;
+  }
+  return `${firstName ? `Salut, ${firstName} 👋` : "Salut 👋"}\n\nAujourd'hui est le dernier jour de cotisation du cycle pour « ${cotisationTitle} ». Il vous reste ${formatXAF(amount)} d'amendes impayées.\n\n⚠️ Vous devez impérativement rembourser vos amendes maintenant. Dans le cas contraire, à la fin du cycle vous serez automatiquement retiré(e) de cette cotisation et ne pourrez ni la continuer ni intégrer une autre cotisation tant que vos amendes ne seront pas payées.`;
+}
+
+export function renderCycleEndRemovedUnpaidFinesMessage(
+  lang: string,
+  name: string,
+  cotisationTitle: string,
+  amount: number,
+): string {
+  const firstName = name.trim().split(/\s+/)[0] || name || "";
+  if (lang === "en") {
+    return `${firstName ? `Hello, ${firstName} 👋` : "Hello 👋"}\n\nThe cycle for "${cotisationTitle}" has ended. Because you still have ${formatXAF(amount)} in unpaid fines, you have been automatically removed from this cotisation.\n\nYou cannot continue this cotisation or join any other cotisation until your fines are settled. Once you pay your fines, you will be able to rejoin.`;
+  }
+  return `${firstName ? `Salut, ${firstName} 👋` : "Salut 👋"}\n\nLe cycle de la cotisation « ${cotisationTitle} » est terminé. Comme il vous reste ${formatXAF(amount)} d'amendes impayées, vous avez été automatiquement retiré(e) de cette cotisation.\n\nVous ne pouvez ni continuer cette cotisation ni intégrer une autre cotisation tant que vos amendes ne sont pas réglées. Dès que vous aurez payé vos amendes, vous pourrez réintégrer la cotisation.`;
+}
+
+export function renderCycleEndStayOrLeaveMessage(
+  lang: string,
+  name: string,
+  cotisationTitle: string,
+): string {
+  const firstName = name.trim().split(/\s+/)[0] || name || "";
+  if (lang === "en") {
+    return `${firstName ? `Hello, ${firstName} 👋` : "Hello 👋"}\n\nThe cycle for "${cotisationTitle}" is complete! Since you have no unpaid fines, you remain enrolled for the next cycle. You can freely choose to stay in this cotisation or leave it before the next cycle begins.`;
+  }
+  return `${firstName ? `Salut, ${firstName} 👋` : "Salut 👋"}\n\nLe cycle de la cotisation « ${cotisationTitle} » est terminé ! Comme vous n'avez aucune amende impayée, vous restez automatiquement membre pour la suite. Vous avez la possibilité de rester dans cette cotisation ou de la quitter librement.`;
+}
+

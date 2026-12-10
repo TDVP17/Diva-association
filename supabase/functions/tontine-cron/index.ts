@@ -2,7 +2,9 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import {
   runAutoDispatcher,
   runCheckPenaltiesTask,
+  runCycleEndFinesEnforcementTask,
   runFoodTurnTask,
+  runLastDayFineWarningsTask,
   runOverdueReminderTask,
   runProcessRefundQueueTask,
   runReminderEveTask,
@@ -146,6 +148,17 @@ Deno.serve(async (req: Request) => {
       case "process-refund-queue":
         return jsonResponse(await runProcessRefundQueueTask(supabase, now));
 
+      case "cycle-fines":
+        return jsonResponse({
+          task: "cycle-fines",
+          ok: true,
+          checkedAt: now.toISOString(),
+          results: [
+            await runLastDayFineWarningsTask(supabase, now),
+            await runCycleEndFinesEnforcementTask(supabase, now),
+          ],
+        });
+
       case "all": {
         const results = [
           await runTurnReminderTask(supabase, now),
@@ -154,6 +167,8 @@ Deno.serve(async (req: Request) => {
           await runReminderUrgentTask(supabase, now),
           await runFoodTurnTask(supabase, now),
           await runCheckPenaltiesTask(supabase, now),
+          await runLastDayFineWarningsTask(supabase, now),
+          await runCycleEndFinesEnforcementTask(supabase, now),
           await runOverdueReminderTask(supabase, now),
           await runProcessRefundQueueTask(supabase, now),
         ];

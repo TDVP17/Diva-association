@@ -5,7 +5,8 @@ import { prisma } from "@/lib/prisma";
 import { assertJoinable, sumRegisteredSlots } from "@/lib/session-joinability";
 import { checkUserFinesForJoining } from "@/lib/unsettled-fines-gate";
 import { getLang, getTranslator } from "@/lib/i18n/get-lang";
-import { getTontineConfig } from "@/lib/tontine-engine";
+import { getTontineConfig, isSessionCycleFinished } from "@/lib/tontine-engine";
+import { enforceCycleCompletionForSession } from "@/lib/cycle-fines-lifecycle";
 import { HideClosedSessionButton } from "./hide-closed-session-button";
 import { formatXAF } from "@/lib/format-currency";
 import { sessionStatusKey } from "@/lib/session-status-label";
@@ -55,10 +56,46 @@ export default async function SessionsPage() {
     orderBy: { joinedAt: "desc" },
   });
 
+  // Run cycle completion enforcement lazily for any of the user's finished cycles
+  // so unpaid-fine removals take effect even before the scheduled daily cron.
+  let anyMembershipRemoved = false;
+  for (const m of memberships) {
+    if (m.status !== "APPROVED" || m.tontineSession.status === "DRAFT") continue;
+    const allSlots = m.tontineSession.memberships?.flatMap((mem) => mem.slots) ?? [];
+    const isFinished = isSessionCycleFinished({
+      status: m.tontineSession.status,
+      type: m.tontineSession.type,
+      startDate: m.tontineSession.startDate,
+      officialPositions: allSlots.map((s) => s.officialPosition),
+    });
+    if (isFinished) {
+      const res = await enforceCycleCompletionForSession(m.tontineSessionId).catch(() => null);
+      if (res && res.removedCount > 0) anyMembershipRemoved = true;
+    }
+  }
+
+  const effectiveMemberships = anyMembershipRemoved
+    ? await prisma.membership.findMany({
+        where: { userId, hiddenByMemberAt: null },
+        include: {
+          tontineSession: {
+            include: {
+              memberships: {
+                where: { status: "APPROVED" },
+                select: { slots: { select: { id: true, officialPosition: true, ballDrawn: true } } },
+              },
+            },
+          },
+          slots: true,
+        },
+        orderBy: { joinedAt: "desc" },
+      })
+    : memberships;
+
   // Under "Mes cotisations", display only active/pending memberships.
   // When an admin rejects a membership request, it leaves the member's cotisations
   // and returns directly to "Cotisations disponibles".
-  const myCotisations = memberships.filter(
+  const myCotisations = effectiveMemberships.filter(
     (m) => m.status === "APPROVED" || m.status === "PENDING"
   );
 

@@ -15,11 +15,20 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
   try {
     const tontineSession = await prisma.tontineSession.findUnique({
       where: { id: tontineSessionId },
-      select: { id: true, type: true, status: true, startDate: true, validatedMembersCount: true },
+      select: { id: true, type: true, status: true, startDate: true, validatedMembersCount: true, isPrivate: true, creatorId: true },
     });
 
     if (!tontineSession) {
       return NextResponse.json({ error: "Session not found" }, { status: 404 });
+    }
+
+    if (tontineSession.isPrivate && tontineSession.creatorId === userId) {
+      return NextResponse.json(
+        {
+          error: "En tant que propriétaire, vous ne pouvez pas quitter le groupe sans transférer la gestion à un autre membre.",
+        },
+        { status: 403 },
+      );
     }
 
     const now = new Date();
@@ -87,6 +96,12 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
       }
     }
 
+    const unpaidFinesCount = slotIds.length > 0
+      ? await prisma.fine.count({
+          where: { membershipSlotId: { in: slotIds }, status: { in: ["UNPAID", "FAILED"] } },
+        })
+      : 0;
+
     await prisma.$transaction(async (tx) => {
       // 1. Remove swap requests involving user if any
       await tx.positionSwapRequest.deleteMany({
@@ -96,15 +111,11 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
         },
       });
 
-      if (hasPaid > 0) {
-        // If member had paid contributions (leaving after a finished cycle),
-        // remove only non-paid contributions and unpaid fines to preserve payment history & receipts
+      if (hasPaid > 0 || unpaidFinesCount > 0) {
+        // Preserve paid receipts AND any unpaid fines so the member still owes unpaid fines and cannot bypass the fines gate
         if (slotIds.length > 0) {
           await tx.contribution.deleteMany({
             where: { membershipSlotId: { in: slotIds }, status: { not: "PAID" } },
-          });
-          await tx.fine.deleteMany({
-            where: { membershipSlotId: { in: slotIds }, status: "UNPAID" },
           });
         }
 
@@ -117,7 +128,7 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
           },
         });
       } else {
-        // Clean delete when no payment history exists (in DRAFT or no paid contributions)
+        // Clean delete only when neither payment history nor unpaid fines exist
         if (slotIds.length > 0) {
           await tx.contribution.deleteMany({
             where: { membershipSlotId: { in: slotIds } },

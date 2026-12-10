@@ -1,4 +1,7 @@
 import { prisma } from "@/lib/prisma";
+import { isSessionCycleFinished } from "@/lib/tontine-engine";
+import { formatXAF } from "@/lib/format-currency";
+import type { Lang } from "@/lib/i18n/translations";
 
 export interface FinesGateResult {
   canJoin: boolean;
@@ -9,18 +12,19 @@ export interface FinesGateResult {
 }
 
 /**
- * Checks whether a user has unpaid fines from ended or other cotisations.
+ * Checks whether a user has unpaid fines from ended, removed, or other cotisations.
  *
- * Règle association : "Les amendes ne sont pas obligées d'être payées à l'instant,
- * c'est à la fin de la cotisation que si quelqu'un n'a pas toujours payé ses amendes
- * il ne peut pas intégrer dans une autre cotisation sans avoir finalisé."
- *
- * S'il reste des amendes impayées (UNPAID ou FAILED), l'utilisateur est bloqué pour
- * intégrer toute nouvelle cotisation tant qu'il n'a pas régularisé ses amendes.
+ * Règle association DIVA Asso :
+ * - On ne coupe jamais automatiquement l'argent du membre pour payer une amende.
+ * - Si un membre a des amendes impayées (`UNPAID` ou `FAILED` avec solde restant > 0),
+ *   à la fin du cycle il est retiré automatiquement de la cotisation et ne peut
+ *   ni continuer cette cotisation ni en intégrer une autre tant qu'il n'a pas payé.
+ * - Dès qu'il rembourse toutes ses amendes, il peut réintégrer / rejoindre à nouveau.
  */
 export async function checkUserFinesForJoining(
   userId: string,
   targetSessionId?: string,
+  lang: Lang = "fr",
 ): Promise<FinesGateResult> {
   if (!prisma?.fine?.findMany || typeof prisma.fine.findMany !== "function") {
     return {
@@ -51,6 +55,15 @@ export async function checkUserFinesForJoining(
                   title: true,
                   type: true,
                   status: true,
+                  startDate: true,
+                  memberships: {
+                    where: { status: "APPROVED" },
+                    select: {
+                      slots: {
+                        select: { officialPosition: true },
+                      },
+                    },
+                  },
                 },
               },
             },
@@ -61,13 +74,32 @@ export async function checkUserFinesForJoining(
   });
 
   const blockingFines = unpaidFines.filter((f) => {
-    const session = f.membershipSlot.membership.tontineSession;
-    // Règle : Si la cotisation est terminée (CLOSED) et que le membre n'a pas payé ses amendes,
-    // il ne peut pas intégrer à nouveau ou entrer dans une autre cotisation tant qu'il n'a pas régularisé.
-    if (session.status === "CLOSED") {
+    const remaining = Math.max(0, Number(f.amount) - Number(f.paidAmount ?? 0));
+    if (remaining <= 0) return false;
+
+    const membership = f.membershipSlot.membership;
+    const session = membership.tontineSession;
+
+    // Retiré de la cotisation (fin de cycle) OU cotisation clôturée/terminée -> bloque même pour réintégrer cette cotisation
+    if (session.status === "CLOSED" || membership.status !== "APPROVED") {
       return true;
     }
-    // Si l'amende vient d'une autre cotisation, elle bloque l'intégration de celle-ci
+
+    const officialPositions = session.memberships.flatMap((m) =>
+      m.slots.map((s) => s.officialPosition),
+    );
+    if (
+      isSessionCycleFinished({
+        status: session.status,
+        type: session.type,
+        startDate: session.startDate,
+        officialPositions,
+      })
+    ) {
+      return true;
+    }
+
+    // Amende impayée provenant d'une autre cotisation -> bloque l'intégration de targetSessionId
     if (targetSessionId && session.id !== targetSessionId) {
       return true;
     }
@@ -86,7 +118,10 @@ export async function checkUserFinesForJoining(
     };
   }
 
-  const totalUnpaidAmount = blockingFines.reduce((sum, f) => sum + Number(f.amount), 0);
+  const totalUnpaidAmount = blockingFines.reduce(
+    (sum, f) => sum + Math.max(0, Number(f.amount) - Number(f.paidAmount ?? 0)),
+    0,
+  );
   const sessionTitles = Array.from(
     new Set(
       blockingFines.map((f) => {
@@ -101,6 +136,9 @@ export async function checkUserFinesForJoining(
     unpaidFinesCount: blockingFines.length,
     totalUnpaidAmount,
     blockingSessions: sessionTitles,
-    error: `Vous avez des amendes impayées (${totalUnpaidAmount.toLocaleString()} FCFA). Vous devez impérativement finaliser et régulariser vos amendes avant de pouvoir intégrer une nouvelle cotisation.`,
+    error:
+      lang === "en"
+        ? `You have unpaid fines (${formatXAF(totalUnpaidAmount)}). You must settle all your fines before you can continue or join any cotisation.`
+        : `Vous avez des amendes impayées (${formatXAF(totalUnpaidAmount)}). Vous devez impérativement rembourser vos amendes avant de pouvoir continuer cette cotisation ou intégrer une autre cotisation.`,
   };
 }

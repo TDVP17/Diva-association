@@ -5,6 +5,7 @@ import { requireAdmin } from "@/lib/require-admin";
 import { logAudit } from "@/lib/audit";
 import { getSessionActiveRoundAndDueDate, getSlotNextUnpaidDueDate } from "@/lib/tontine-engine";
 import { awardStarsForCompletedSession } from "@/lib/stars";
+import { enforceCycleCompletionForSession } from "@/lib/cycle-fines-lifecycle";
 
 export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
   const admin = await requireAdmin();
@@ -177,6 +178,11 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
         await awardStarsForCompletedSession(id, { id: admin.user.id, role: admin.user.role }, request);
       } catch (starErr) {
         console.error("[awardStarsForCompletedSession error]:", starErr);
+      }
+      try {
+        await enforceCycleCompletionForSession(id);
+      } catch (cycleErr) {
+        console.error("[enforceCycleCompletionForSession error]:", cycleErr);
       }
     }
     await logAudit({

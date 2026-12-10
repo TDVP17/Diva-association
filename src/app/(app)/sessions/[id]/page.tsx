@@ -30,12 +30,15 @@ import { PaymentSuccessBanner } from "./payment-success-banner";
 import { CotisationHeroCard } from "./cotisation-hero-card";
 import { TonTourBanner } from "./ton-tour-banner";
 import { CotisationMembersList } from "./cotisation-members-list";
+import { CycleFinishedActions } from "./cycle-finished-actions";
+import { RejoinButton } from "./rejoin-button";
 import { SessionBackButton } from "@/components/session-back-button";
 import { getDesignatedSlot, assertPriorCyclePaidOut } from "@/lib/round-robin-lock";
 import { maybeAutoCreditPayoutForCycle } from "@/lib/execute-wallet-payout";
 import { sessionStatusKey } from "@/lib/session-status-label";
 import { assertJoinable, sumRegisteredSlots } from "@/lib/session-joinability";
 import { checkUserFinesForJoining } from "@/lib/unsettled-fines-gate";
+import { enforceCycleCompletionForSession, isAutoRemovedForUnpaidFines } from "@/lib/cycle-fines-lifecycle";
 import { isAdminRole } from "@/lib/constants";
 import { logSecurityEvent } from "@/lib/security";
 
@@ -115,11 +118,41 @@ export default async function SessionDetailPage({
   const fineIntervalHours = tontineSession.fineIntervalHours ?? fallbackConfig?.fineIntervalHours ?? 24;
   const limitTime = tontineSession.limitTime || "18:30";
 
-  const myMembership = tontineSession.memberships.find((m) => m.userId === userId);
+  const myMembershipInitial = tontineSession.memberships.find((m) => m.userId === userId);
+  const approvedQuickSlots = tontineSession.memberships
+    .filter((m) => m.status === "APPROVED")
+    .flatMap((m) => m.slots);
+  if (
+    tontineSession.status !== "DRAFT" &&
+    tontineSession.memberships.some((m) => m.status === "APPROVED") &&
+    isSessionCycleFinished({
+      status: tontineSession.status,
+      type: tontineSession.type,
+      startDate: tontineSession.startDate,
+      officialPositions: approvedQuickSlots.map((s) => s.officialPosition),
+    })
+  ) {
+    const endRes = await enforceCycleCompletionForSession(id).catch(() => null);
+    if (endRes && endRes.removedCount > 0 && myMembershipInitial) {
+      const refreshed = await prisma.membership.findUnique({
+        where: { id: myMembershipInitial.id },
+        select: { status: true, rejectionReason: true },
+      });
+      if (refreshed) {
+        myMembershipInitial.status = refreshed.status;
+        myMembershipInitial.rejectionReason = refreshed.rejectionReason;
+      }
+    }
+  }
+
+  const myMembership = myMembershipInitial;
   const sessionLabel = tontineSession.title || TONTINE_LABELS[tontineSession.type];
   const userIsAdmin = isAdminRole(session.user.role);
 
   if (!myMembership || myMembership.status === "REJECTED") {
+    const autoRemovedForFines =
+      myMembership?.status === "REJECTED" && isAutoRemovedForUnpaidFines(myMembership.rejectionReason);
+
     if (!userIsAdmin) {
       const joinCheck = assertJoinable(
         {
@@ -128,6 +161,63 @@ export default async function SessionDetailPage({
         },
         sumRegisteredSlots(tontineSession.memberships),
       );
+
+      if (autoRemovedForFines && (tontineSession.status !== "DRAFT" || !joinCheck.ok)) {
+        const finesCheck = await checkUserFinesForJoining(userId, id, lang);
+        return (
+          <main className="px-container-padding py-stack-gap-lg max-w-3xl lg:max-w-5xl mx-auto w-full">
+            <section className="bg-surface rounded-xl p-6 shadow-[0px_4px_20px_rgba(30,41,59,0.05)] border border-surface-variant text-center flex flex-col items-center gap-3">
+              <span className={`material-symbols-outlined text-4xl ${finesCheck.canJoin ? "text-emerald-700" : "text-amber-700"}`}>
+                {finesCheck.canJoin ? "check_circle" : "warning"}
+              </span>
+              <h1 className="font-headline-lg-mobile text-headline-lg-mobile text-on-surface">
+                {sessionLabel}
+              </h1>
+              {!finesCheck.canJoin ? (
+                <>
+                  <p className="font-title-sm text-title-sm font-bold text-amber-900">
+                    {lang === "fr"
+                      ? "Retrait automatique en fin de cycle (amendes impayées)"
+                      : "Automatic removal at cycle end (unpaid fines)"}
+                  </p>
+                  <p className="font-body-sm text-body-sm text-amber-800 max-w-md">
+                    {lang === "fr"
+                      ? `Vous avez été automatiquement retiré(e) de cette cotisation à la fin du cycle car il vous reste ${formatXAF(finesCheck.totalUnpaidAmount)} d'amendes impayées. Vous devez les régler avant de pouvoir réintégrer cette cotisation ou en rejoindre une autre.`
+                      : `You were automatically removed at the end of the cycle because you have ${formatXAF(finesCheck.totalUnpaidAmount)} in unpaid fines. Settle your fines before you can rejoin this cotisation or join another one.`}
+                  </p>
+                  <Link
+                    href="/fines"
+                    className="mt-2 inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-label-md text-label-md transition-colors shadow-sm"
+                  >
+                    <span className="material-symbols-outlined text-[18px]">payments</span>
+                    {lang === "fr" ? "Régulariser mes amendes" : "Settle My Fines"}
+                  </Link>
+                </>
+              ) : (
+                <>
+                  <p className="font-title-sm text-title-sm font-bold text-emerald-900">
+                    {lang === "fr"
+                      ? "Amendes réglées ✅ · Compte débloqué"
+                      : "Fines settled ✅ · Account unblocked"}
+                  </p>
+                  <p className="font-body-sm text-body-sm text-on-surface-variant max-w-md">
+                    {lang === "fr"
+                      ? "Toutes vos amendes sont payées ! Cette cotisation attend le lancement du prochain cycle (ou n'accepte pas encore d'inscriptions). Vous pouvez réintégrer dès qu'elle repasse en préparation ou rejoindre une autre cotisation."
+                      : "All your fines are paid! This cotisation is awaiting the next cycle launch. You can rejoin as soon as it reopens or join another cotisation now."}
+                  </p>
+                  <Link
+                    href="/sessions"
+                    className="mt-2 inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-primary text-on-primary font-label-md text-label-md transition-colors shadow-sm"
+                  >
+                    <span className="material-symbols-outlined text-[18px]">groups</span>
+                    {lang === "fr" ? "Voir les cotisations" : "Browse Cotisations"}
+                  </Link>
+                </>
+              )}
+            </section>
+          </main>
+        );
+      }
 
       // Si la session n'est pas un DRAFT ouvert aux adhésions (ex: session en cours, active, ou complète d'un autre membre),
       // interdire formellement l'accès et rediriger vers /dashboard avec message d'accès refusé.
@@ -206,7 +296,11 @@ export default async function SessionDetailPage({
             <div className="w-full max-w-md bg-amber-50 border border-amber-200/80 rounded-xl p-3.5 text-center flex flex-col items-center gap-1.5 my-2 shadow-2xs">
               <div className="flex items-center gap-1.5 text-amber-900 font-bold text-xs sm:text-sm">
                 <span className="material-symbols-outlined text-[18px] text-amber-700">info</span>
-                <span>{t("previousRequestRejected")}</span>
+                <span>
+                  {autoRemovedForFines
+                    ? (lang === "fr" ? "Retrait automatique (amendes impayées)" : "Removed at cycle end (unpaid fines)")
+                    : t("previousRequestRejected")}
+                </span>
               </div>
               {myMembership.rejectionReason && (
                 <p className="text-xs text-amber-800 bg-amber-100/70 px-2.5 py-1 rounded-md">
@@ -214,7 +308,15 @@ export default async function SessionDetailPage({
                 </p>
               )}
               <p className="text-xs text-slate-600">
-                {t("previousRequestRejectedDesc")}
+                {autoRemovedForFines
+                  ? finesCheck.canJoin
+                    ? (lang === "fr"
+                        ? "Vos amendes sont désormais réglées ! Vous pouvez réintégrer cette cotisation."
+                        : "Your fines are now paid! You can rejoin this cotisation.")
+                    : (lang === "fr"
+                        ? "Régularisez vos amendes pour pouvoir réintégrer cette cotisation."
+                        : "Settle your fines before rejoining this cotisation.")
+                  : t("previousRequestRejectedDesc")}
               </p>
             </div>
           )}
@@ -237,6 +339,17 @@ export default async function SessionDetailPage({
                 {lang === "fr" ? "Régulariser mes amendes" : "Settle My Fines"}
               </Link>
             </div>
+          ) : autoRemovedForFines && (tontineSession.isPrivate || latestVerification?.status === "VERIFIED") ? (
+            <>
+              <p className="font-body-md text-body-md text-emerald-800 font-semibold">
+                {lang === "fr"
+                  ? "Vos amendes sont réglées ✅ — Cliquez ci-dessous pour réintégrer cette cotisation."
+                  : "Your fines are paid ✅ — Click below to rejoin this cotisation."}
+              </p>
+              <div className="w-full max-w-xs">
+                <RejoinButton tontineSessionId={id} lang={lang} />
+              </div>
+            </>
           ) : (
             <>
               <p className="font-body-md text-body-md text-on-surface-variant">
@@ -766,15 +879,22 @@ export default async function SessionDetailPage({
               <span className="material-symbols-outlined text-amber-300 text-3xl flex-shrink-0 mt-0.5">
                 celebration
               </span>
-              <div>
+              <div className="flex-1 min-w-0">
                 <h2 className="font-bold text-base text-white">
                   {lang === "fr" ? "Cette session de cotisation est terminée !" : "This cotisation session is finished!"}
                 </h2>
                 <p className="text-xs sm:text-sm text-emerald-100/90 mt-1 leading-relaxed">
                   {lang === "fr"
-                    ? "Toutes les dates de ce cycle sont passées. Les cotisations sont désormais closes pour ce cycle. Un nouveau cycle va recommencer d'ici peu ! Vous êtes libre de sortir, d'ajouter des noms ou d'en retirer dans la section « Mes noms enregistrés » ci-dessous."
-                    : "All dates for this cycle have completed. Contributions are now closed. A new cycle will restart shortly! You are free to leave, add names, or remove names in the 'My registered names' section below."}
+                    ? "Toutes les dates de ce cycle sont passées. Les cotisations sont désormais closes pour ce cycle. Un nouveau cycle va recommencer d'ici peu ! Vous êtes libre de rester, de quitter la cotisation, d'ajouter ou de retirer des noms ci-dessous."
+                    : "All dates for this cycle have completed. Contributions are now closed. A new cycle will restart shortly! You are free to stay, leave this cotisation, or add/remove names below."}
                 </p>
+                {myMembership.status === "APPROVED" && (
+                  <CycleFinishedActions
+                    tontineSessionId={id}
+                    isPrivateOwner={Boolean(tontineSession.isPrivate && tontineSession.creatorId === userId)}
+                    lang={lang}
+                  />
+                )}
               </div>
             </div>
           )}

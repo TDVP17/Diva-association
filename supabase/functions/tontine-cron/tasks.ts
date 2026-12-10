@@ -10,9 +10,13 @@ import {
   getNextDueDate,
   isContributionDay,
   isPayoutInfoUnlockTime,
+  isSessionCycleFinished,
   renderAdvanceReminderMessage,
+  renderCycleEndRemovedUnpaidFinesMessage,
+  renderCycleEndStayOrLeaveMessage,
   renderFineNoticeMessage,
   renderFoodTurnMessage,
+  renderLastDayUnpaidFinesMessage,
   renderOverdueBlockingMessage,
   renderReminderEveMessage,
   renderReminderNoonMessage,
@@ -1274,6 +1278,332 @@ export async function runOverdueReminderTask(
 }
 
 // ---------------------------------------------------------------------------
+// 9. TÂCHE : Avertissement le dernier jour du cycle pour amendes impayées
+// ---------------------------------------------------------------------------
+export async function runLastDayFineWarningsTask(
+  supabase: SupabaseClient,
+  now = new Date(),
+): Promise<TaskResult> {
+  let warnedCount = 0;
+  const todayKeyIso = toDueDateKey(now).toISOString();
+
+  const { data: activeSessions } = await supabase
+    .from("tontine_sessions")
+    .select(`
+      id,
+      title,
+      type,
+      startDate,
+      isPrivate,
+      privateApprovalStatus,
+      softDeletedAt,
+      memberships:memberships!inner(
+        id,
+        userId,
+        status,
+        user:users!inner(id, name, email, preferredLang, isBanned),
+        slots:membership_slots(
+          id,
+          officialPosition,
+          ballDrawn,
+          fines(id, amount, paid_amount, status)
+        )
+      )
+    `)
+    .eq("status", "ACTIVE")
+    .is("softDeletedAt", null)
+    .eq("memberships.status", "APPROVED");
+
+  for (const session of (activeSessions || []) as any[]) {
+    if (!session.startDate) continue;
+    if (session.isPrivate && session.privateApprovalStatus !== "APPROVED") continue;
+
+    const approvedMemberships = session.memberships || [];
+    const allSlots = approvedMemberships.flatMap((m: any) => m.slots || []);
+    if (allSlots.length === 0) continue;
+
+    const allHavePos = allSlots.every((s: any) => s.officialPosition !== null && s.officialPosition > 0);
+    const allHaveBalls = Boolean(session.isPrivate) || allSlots.every((s: any) => s.ballDrawn !== null);
+    if (!allHavePos || !allHaveBalls) continue;
+
+    const maxPos = Math.max(0, ...allSlots.map((s: any) => s.officialPosition || 0));
+    if (maxPos <= 0) continue;
+
+    const lastCycleDate = getCycleDateForRound(
+      session.type as TontineType,
+      new Date(session.startDate),
+      maxPos,
+    );
+    if (toDueDateKey(lastCycleDate).toISOString() !== todayKeyIso) continue;
+
+    const sessionTitle = session.title || session.type;
+
+    for (const m of approvedMemberships) {
+      if (m.user?.isBanned) continue;
+      let totalUnpaid = 0;
+      for (const slot of m.slots || []) {
+        for (const f of slot.fines || []) {
+          if (f.status === "UNPAID" || f.status === "FAILED") {
+            totalUnpaid += Math.max(0, Number(f.amount || 0) - Number(f.paid_amount || 0));
+          }
+        }
+      }
+      if (totalUnpaid <= 0) continue;
+
+      const { data: existingWarn } = await supabase
+        .from("notifications")
+        .select("id")
+        .eq("userId", m.userId)
+        .eq("tontineSessionId", session.id)
+        .eq("channel", "IN_APP")
+        .eq("messageKey", "lastDayUnpaidFinesWarning")
+        .gte("createdAt", todayKeyIso)
+        .limit(1);
+
+      if (existingWarn && existingWarn.length > 0) continue;
+
+      const lang = m.user?.preferredLang === "en" ? "en" : "fr";
+      const rawName = m.user?.name || "Membre";
+      const firstName = rawName.trim().split(/\s+/)[0] || rawName;
+      const msg = renderLastDayUnpaidFinesMessage(lang, firstName, sessionTitle, totalUnpaid);
+
+      await supabase.from("notifications").insert({
+        id: createId(),
+        userId: m.userId,
+        tontineSessionId: session.id,
+        channel: "IN_APP",
+        type: "FINE_REMINDER",
+        status: "SENT",
+        message: msg,
+        messageKey: "lastDayUnpaidFinesWarning",
+        messageVars: {
+          session: sessionTitle,
+          amount: formatXAF(totalUnpaid),
+        },
+        actionUrl: "/fines",
+        createdAt: new Date().toISOString(),
+      });
+
+      if (m.user?.email) {
+        await supabase.from("notifications").insert({
+          id: createId(),
+          userId: m.userId,
+          tontineSessionId: session.id,
+          channel: "EMAIL",
+          type: "FINE_REMINDER",
+          status: "SCHEDULED",
+          scheduledAt: new Date().toISOString(),
+          message: msg,
+          messageKey: "lastDayUnpaidFinesWarning",
+          actionUrl: "/fines",
+          createdAt: new Date().toISOString(),
+        });
+      }
+
+      warnedCount++;
+    }
+  }
+
+  return {
+    task: "last-day-fine-warnings",
+    ok: true,
+    checkedAt: now.toISOString(),
+    details: { warnedCount },
+  };
+}
+
+// ---------------------------------------------------------------------------
+// 10. TÂCHE : Retrait auto en fin de cycle (amendes impayées) & maintien sinon
+// ---------------------------------------------------------------------------
+export async function runCycleEndFinesEnforcementTask(
+  supabase: SupabaseClient,
+  now = new Date(),
+): Promise<TaskResult> {
+  let removedCount = 0;
+  let retainedNotifiedCount = 0;
+
+  const { data: sessions } = await supabase
+    .from("tontine_sessions")
+    .select(`
+      id,
+      title,
+      type,
+      status,
+      startDate,
+      validatedMembersCount,
+      isPrivate,
+      privateApprovalStatus,
+      softDeletedAt,
+      memberships:memberships!inner(
+        id,
+        userId,
+        status,
+        user:users!inner(id, name, email, preferredLang, isBanned),
+        slots:membership_slots(
+          id,
+          officialPosition,
+          ballDrawn,
+          fines(id, amount, paid_amount, status)
+        )
+      )
+    `)
+    .in("status", ["ACTIVE", "CLOSED"])
+    .is("softDeletedAt", null)
+    .eq("memberships.status", "APPROVED");
+
+  for (const session of (sessions || []) as any[]) {
+    if (session.isPrivate && session.privateApprovalStatus !== "APPROVED") continue;
+    const approvedMemberships = session.memberships || [];
+    const allSlots = approvedMemberships.flatMap((m: any) => m.slots || []);
+    const allHavePos = allSlots.length > 0 && allSlots.every((s: any) => s.officialPosition !== null && s.officialPosition > 0);
+    const allHaveBalls = Boolean(session.isPrivate) || allSlots.every((s: any) => s.ballDrawn !== null);
+    const isDrawCompleted = allHavePos && allHaveBalls;
+    const maxPosition = isDrawCompleted ? Math.max(0, ...allSlots.map((s: any) => s.officialPosition || 0)) : 0;
+
+    const isFinished = isSessionCycleFinished({
+      status: session.status,
+      type: session.type as TontineType,
+      startDate: session.startDate ? new Date(session.startDate) : null,
+      maxPosition,
+      isDrawCompleted,
+      now,
+    });
+    if (!isFinished) continue;
+
+    const sessionTitle = session.title || session.type;
+    const cycleWindowIso = session.startDate
+      ? new Date(new Date(session.startDate).getTime() - 7 * 24 * 60 * 60 * 1000).toISOString()
+      : new Date(0).toISOString();
+
+    for (const m of approvedMemberships) {
+      let totalUnpaid = 0;
+      for (const slot of m.slots || []) {
+        for (const f of slot.fines || []) {
+          if (f.status === "UNPAID" || f.status === "FAILED") {
+            totalUnpaid += Math.max(0, Number(f.amount || 0) - Number(f.paid_amount || 0));
+          }
+        }
+      }
+
+      const lang = m.user?.preferredLang === "en" ? "en" : "fr";
+      const rawName = m.user?.name || "Membre";
+      const firstName = rawName.trim().split(/\s+/)[0] || rawName;
+
+      if (totalUnpaid > 0) {
+        await supabase
+          .from("memberships")
+          .update({
+            status: "REJECTED",
+            rejectionReason: `AUTO_REMOVED_UNPAID_FINES: Retiré automatiquement en fin de cycle pour amendes impayées (${formatXAF(totalUnpaid)}). Régularisez vos amendes pour pouvoir réintégrer.`,
+          })
+          .eq("id", m.id);
+
+        if (session.validatedMembersCount && Number(session.validatedMembersCount) > 0) {
+          session.validatedMembersCount = Number(session.validatedMembersCount) - 1;
+          await supabase
+            .from("tontine_sessions")
+            .update({ validatedMembersCount: session.validatedMembersCount })
+            .eq("id", session.id);
+        }
+
+        const { data: existingNotice } = await supabase
+          .from("notifications")
+          .select("id")
+          .eq("userId", m.userId)
+          .eq("tontineSessionId", session.id)
+          .eq("channel", "IN_APP")
+          .eq("messageKey", "cycleEndRemovedUnpaidFines")
+          .gte("createdAt", cycleWindowIso)
+          .limit(1);
+
+        if (!existingNotice || existingNotice.length === 0) {
+          const msg = renderCycleEndRemovedUnpaidFinesMessage(lang, firstName, sessionTitle, totalUnpaid);
+          await supabase.from("notifications").insert({
+            id: createId(),
+            userId: m.userId,
+            tontineSessionId: session.id,
+            channel: "IN_APP",
+            type: "FINE_REMINDER",
+            status: "SENT",
+            message: msg,
+            messageKey: "cycleEndRemovedUnpaidFines",
+            messageVars: { session: sessionTitle, amount: formatXAF(totalUnpaid) },
+            actionUrl: "/fines",
+            createdAt: new Date().toISOString(),
+          });
+          if (m.user?.email) {
+            await supabase.from("notifications").insert({
+              id: createId(),
+              userId: m.userId,
+              tontineSessionId: session.id,
+              channel: "EMAIL",
+              type: "FINE_REMINDER",
+              status: "SCHEDULED",
+              scheduledAt: new Date().toISOString(),
+              message: msg,
+              messageKey: "cycleEndRemovedUnpaidFines",
+              actionUrl: "/fines",
+              createdAt: new Date().toISOString(),
+            });
+          }
+        }
+        removedCount++;
+      } else if (!m.user?.isBanned) {
+        const { data: existingNotice } = await supabase
+          .from("notifications")
+          .select("id")
+          .eq("userId", m.userId)
+          .eq("tontineSessionId", session.id)
+          .eq("channel", "IN_APP")
+          .eq("messageKey", "cycleEndStayOrLeave")
+          .gte("createdAt", cycleWindowIso)
+          .limit(1);
+
+        if (!existingNotice || existingNotice.length === 0) {
+          const msg = renderCycleEndStayOrLeaveMessage(lang, firstName, sessionTitle);
+          await supabase.from("notifications").insert({
+            id: createId(),
+            userId: m.userId,
+            tontineSessionId: session.id,
+            channel: "IN_APP",
+            type: "ADMIN_BROADCAST",
+            status: "SENT",
+            message: msg,
+            messageKey: "cycleEndStayOrLeave",
+            messageVars: { session: sessionTitle },
+            actionUrl: `/sessions/${session.id}`,
+            createdAt: new Date().toISOString(),
+          });
+          if (m.user?.email) {
+            await supabase.from("notifications").insert({
+              id: createId(),
+              userId: m.userId,
+              tontineSessionId: session.id,
+              channel: "EMAIL",
+              type: "ADMIN_BROADCAST",
+              status: "SCHEDULED",
+              scheduledAt: new Date().toISOString(),
+              message: msg,
+              messageKey: "cycleEndStayOrLeave",
+              actionUrl: `/sessions/${session.id}`,
+              createdAt: new Date().toISOString(),
+            });
+          }
+          retainedNotifiedCount++;
+        }
+      }
+    }
+  }
+
+  return {
+    task: "cycle-end-fines-enforcement",
+    ok: true,
+    checkedAt: now.toISOString(),
+    details: { removedCount, retainedNotifiedCount },
+  };
+}
+
+// ---------------------------------------------------------------------------
 // DISPATCHER AUTOMATIQUE (selon l'heure camerounaise actuelle)
 // ---------------------------------------------------------------------------
 export async function runAutoDispatcher(
@@ -1318,6 +1648,14 @@ export async function runAutoDispatcher(
   // 18h31+ WAT -> Amendes de retard
   if (hour === 18 && minute >= 31) {
     results.push(await runCheckPenaltiesTask(supabase, now));
+    results.push(await runLastDayFineWarningsTask(supabase, now));
+    results.push(await runCycleEndFinesEnforcementTask(supabase, now));
+  }
+
+  // 08h00 WAT -> Vérification fin de cycle & avertissements dernier jour
+  if (hour === 8 || (hour === 7 && minute >= 55)) {
+    results.push(await runLastDayFineWarningsTask(supabase, now));
+    results.push(await runCycleEndFinesEnforcementTask(supabase, now));
   }
 
   // 07h00 WAT (06:00 UTC) -> File de remboursement

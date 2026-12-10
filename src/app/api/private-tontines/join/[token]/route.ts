@@ -3,6 +3,7 @@ import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { scheduleInAppNotifications } from "@/lib/notifications/dispatch";
 import { logAudit } from "@/lib/audit";
+import { checkUserFinesForJoining } from "@/lib/unsettled-fines-gate";
 
 export async function GET(
   _request: Request,
@@ -33,6 +34,9 @@ export async function GET(
     : null;
 
   const approvedCount = tontine.memberships.filter((m) => m.status === "APPROVED").length;
+  const finesCheck = session?.user?.id
+    ? await checkUserFinesForJoining(session.user.id, tontine.id)
+    : { canJoin: true, totalUnpaidAmount: 0, error: undefined };
 
   return NextResponse.json({
     id: tontine.id,
@@ -52,6 +56,9 @@ export async function GET(
     isLocked: tontine.lockedAt !== null,
     myMembershipStatus: existingMembership?.status ?? null,
     isSignedIn: Boolean(session?.user?.id),
+    finesBlocked: !finesCheck.canJoin,
+    finesBlockedAmount: finesCheck.totalUnpaidAmount,
+    finesBlockedError: finesCheck.error ?? null,
   });
 }
 
@@ -95,6 +102,18 @@ export async function POST(
   }
   if (tontine.isPaused || tontine.lockedAt) {
     return NextResponse.json({ error: "Les inscriptions à cette tontine sont actuellement fermées." }, { status: 400 });
+  }
+
+  const finesCheck = await checkUserFinesForJoining(userId, tontine.id);
+  if (!finesCheck.canJoin) {
+    return NextResponse.json(
+      {
+        error: finesCheck.error,
+        errorKey: "unsettledFinesBlockJoin",
+        totalUnpaid: finesCheck.totalUnpaidAmount,
+      },
+      { status: 403 },
+    );
   }
 
   const existing = tontine.memberships.find((m) => m.userId === userId);

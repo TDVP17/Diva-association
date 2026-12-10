@@ -133,14 +133,45 @@ export async function POST(request: Request) {
         request,
       });
 
+      let allFinesNowClear = false;
+      if (isFullSettlement) {
+        const remainingUnpaid = await prisma.fine.count({
+          where: {
+            membershipSlot: { membership: { userId } },
+            status: { in: ["UNPAID", "FAILED"] },
+          },
+        });
+        if (remainingUnpaid === 0) {
+          allFinesNowClear = true;
+          const uLang = payer.preferredLang === "en" ? "en" : "fr";
+          await scheduleInAppNotifications({
+            type: "ADMIN_BROADCAST",
+            recipients: [
+              {
+                userId,
+                message:
+                  uLang === "en"
+                    ? "All your fines are now paid! Your account is unblocked and you can join or rejoin cotisations again."
+                    : "Toutes vos amendes sont désormais réglées ! Votre compte est débloqué : vous pouvez réintégrer ou rejoindre des cotisations.",
+                messageKey: "allFinesSettledRejoinUnlocked",
+                actionUrl: "/sessions",
+              },
+            ],
+          }).catch(() => {});
+        }
+      }
+
       return NextResponse.json({
         ok: true,
         status: "SUCCESSFUL",
         reference: ledger.reference,
         totalPaid: effectivePayAmount,
         newBalance: ledger.balanceAfter,
+        allFinesNowClear,
         message: isFullSettlement
-          ? "Amende réglée instantanément via votre Portefeuille DIVA (0 % de frais opérateur) !"
+          ? allFinesNowClear
+            ? "Amende réglée instantanément via votre Portefeuille DIVA (0 % de frais opérateur) ! Toutes vos amendes sont soldées : vous pouvez désormais réintégrer ou rejoindre une cotisation."
+            : "Amende réglée instantanément via votre Portefeuille DIVA (0 % de frais opérateur) !"
           : `Versement partiel de ${formatXAF(effectivePayAmount)} enregistré avec succès sur votre amende (0 % de frais portefeuille). Reste à payer : ${formatXAF(Math.max(0, totalFine - newPaidAmount))}.`,
       });
     } catch (err) {

@@ -20,3 +20,8 @@ jobs:
         run: |
           curl -sf -X POST "https://divaasso.com/api/crons/loan-penalties" \
             -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}" || true
+
+      - name: Trigger Daily Last-Day Fine Warnings & Cycle-End Removal
+        run: |
+          curl -sf -X POST "https://divaasso.com/api/crons/cycle-fines" \
+            -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}" || true

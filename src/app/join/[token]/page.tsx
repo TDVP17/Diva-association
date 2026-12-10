@@ -2,6 +2,7 @@ import Link from "next/link";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { TONTINE_TYPE_LABELS } from "@/lib/tontine-labels";
+import { checkUserFinesForJoining } from "@/lib/unsettled-fines-gate";
 import { JoinPrivateClient } from "./join-private-client";
 
 export default async function JoinPrivateTontinePage({
@@ -47,11 +48,16 @@ export default async function JoinPrivateTontinePage({
     : null;
 
   const approvedMembersCount = tontine.memberships.filter((m) => m.status === "APPROVED").length;
+  const finesCheck = session?.user?.id
+    ? await checkUserFinesForJoining(session.user.id, tontine.id)
+    : { canJoin: true, error: undefined };
 
   return (
     <JoinPrivateClient
       token={token}
       isSignedIn={Boolean(session?.user?.id)}
+      finesBlocked={!finesCheck.canJoin}
+      finesBlockedError={finesCheck.error ?? null}
       tontine={{
         id: tontine.id,
         title: tontine.title || "Cotisation Privée",

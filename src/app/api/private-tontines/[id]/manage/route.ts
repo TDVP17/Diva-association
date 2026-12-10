@@ -9,6 +9,8 @@ import { logAudit } from "@/lib/audit";
 import { getPrivateTontineConfig } from "@/lib/private-tontine-config";
 import { isStartDateValidForCycle } from "@/lib/cycle-date-validation";
 import { evaluatePrivateLaunchReadiness } from "@/lib/private-tontine-finance";
+import { checkUserFinesForJoining } from "@/lib/unsettled-fines-gate";
+import { enforceCycleCompletionForSession } from "@/lib/cycle-fines-lifecycle";
 
 const slotPositionSchema = z.object({
   slotId: z.string().min(1),
@@ -130,6 +132,18 @@ export async function PATCH(
     const target = tontine.memberships.find((m) => m.id === payload.membershipId);
     if (!target) {
       return NextResponse.json({ error: "Demande introuvable" }, { status: 404 });
+    }
+
+    if (payload.decision === "APPROVED") {
+      const finesCheck = await checkUserFinesForJoining(target.userId, tontine.id);
+      if (!finesCheck.canJoin) {
+        return NextResponse.json(
+          {
+            error: `Impossible de valider ce membre : il a des amendes impayées (${finesCheck.totalUnpaidAmount.toLocaleString()} FCFA). Il doit les régulariser avant de pouvoir intégrer cette cotisation.`,
+          },
+          { status: 409 },
+        );
+      }
     }
 
     await prisma.$transaction(async (tx) => {
@@ -317,16 +331,10 @@ export async function PATCH(
       },
     });
 
-    if (payload.status === "CLOSED" && approvedMembers.length > 0) {
-      await scheduleInAppNotifications({
-        tontineSessionId: tontine.id,
-        type: "ADMIN_BROADCAST",
-        recipients: approvedMembers.map((m) => ({
-          userId: m.userId,
-          message: `La cotisation privée « ${tontine.title} » est désormais terminée (clôturée). Merci à tous les participants !`,
-          actionUrl: `/sessions/${tontine.id}`,
-        })),
-      }).catch(() => {});
+    if (payload.status === "CLOSED") {
+      await enforceCycleCompletionForSession(tontine.id).catch((err) => {
+        console.error("[private-tontines set_status CLOSED] enforceCycleCompletion error:", err);
+      });
     }
 
     await logAudit({
@@ -673,6 +681,26 @@ export async function PATCH(
     const newStartDate = new Date(`${payload.newStartDate.slice(0, 10)}T12:00:00.000Z`);
     const freshToken = crypto.randomBytes(12).toString("base64url");
 
+    // Enforce unpaid-fine removal on the previous cycle before carrying forward members
+    await enforceCycleCompletionForSession(tontine.id).catch((err) => {
+      console.error("[private-tontines restart_cycle] enforceCycleCompletion error:", err);
+    });
+
+    const eligibleCarryOverMembers = await prisma.membership.findMany({
+      where: {
+        tontineSessionId: tontine.id,
+        status: "APPROVED",
+        slots: {
+          none: {
+            fines: {
+              some: { status: { in: ["UNPAID", "FAILED"] } },
+            },
+          },
+        },
+      },
+      include: { user: { select: { id: true, name: true } } },
+    });
+
     const restarted = await prisma.$transaction(async (tx) => {
       const nextSession = await tx.tontineSession.create({
         data: {
@@ -701,9 +729,9 @@ export async function PATCH(
         },
       });
 
-      // Carry over approved members into the new DRAFT cycle (they can freely leave before start if they choose not to participate!)
+      // Carry over fine-free approved members into the new DRAFT cycle (they can freely stay or leave before start!)
       let pos = 1;
-      for (const m of approvedMembers) {
+      for (const m of eligibleCarryOverMembers) {
         const createdMembership = await tx.membership.create({
           data: {
             userId: m.userId,
@@ -727,14 +755,14 @@ export async function PATCH(
       return nextSession;
     });
 
-    if (approvedMembers.length > 0) {
+    if (eligibleCarryOverMembers.length > 0) {
       await scheduleInAppNotifications({
         tontineSessionId: restarted.id,
         type: "ADMIN_BROADCAST",
-        recipients: approvedMembers.map((m) => ({
+        recipients: eligibleCarryOverMembers.map((m) => ({
           userId: m.userId,
-          message: `Un nouveau cycle de « ${restarted.title} » démarre le ${newStartDate.toLocaleDateString("fr-FR")}. Si vous ne souhaitez pas participer à ce nouveau cycle, vous pouvez quitter le groupe librement avant son démarrage.`,
-          actionUrl: "/private-tontines",
+          message: `Un nouveau cycle de « ${restarted.title} » démarre le ${newStartDate.toLocaleDateString("fr-FR")}. Comme vous n'avez aucune amende impayée, vous restez inscrit(e) : vous pouvez rester ou quitter la cotisation librement avant son démarrage.`,
+          actionUrl: `/sessions/${restarted.id}`,
         })),
       }).catch(() => {});
     }

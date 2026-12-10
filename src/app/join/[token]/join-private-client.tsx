@@ -26,9 +26,17 @@ interface JoinPrivateClientProps {
     myMembershipStatus: string | null;
   };
   isSignedIn: boolean;
+  finesBlocked?: boolean;
+  finesBlockedError?: string | null;
 }
 
-export function JoinPrivateClient({ token, tontine, isSignedIn }: JoinPrivateClientProps) {
+export function JoinPrivateClient({
+  token,
+  tontine,
+  isSignedIn,
+  finesBlocked = false,
+  finesBlockedError = null,
+}: JoinPrivateClientProps) {
   const router = useRouter();
   const [status, setStatus] = useState<string | null>(tontine.myMembershipStatus);
   const [disclaimerAccepted, setDisclaimerAccepted] = useState(false);
@@ -199,6 +207,20 @@ export function JoinPrivateClient({ token, tontine, isSignedIn }: JoinPrivateCli
           ) : tontine.isClosed || tontine.isLocked || tontine.isPaused ? (
             <div className="w-full py-3 px-4 rounded-xl bg-slate-100 text-slate-600 font-bold text-sm text-center">
               Les inscriptions sont actuellement fermées
+            </div>
+          ) : finesBlocked ? (
+            <div className="p-4 rounded-2xl bg-amber-50 border border-amber-300 text-amber-900 flex flex-col gap-3 text-center">
+              <span className="material-symbols-outlined text-amber-700 text-3xl mx-auto">warning</span>
+              <p className="text-xs font-semibold leading-relaxed">
+                {finesBlockedError ||
+                  "Vous avez des amendes impayées à régulariser avant de pouvoir intégrer cette cotisation."}
+              </p>
+              <Link
+                href="/fines"
+                className="w-full py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs text-center transition-colors"
+              >
+                Régulariser mes amendes
+              </Link>
             </div>
           ) : !isSignedIn ? (
             <div className="flex flex-col gap-2.5">

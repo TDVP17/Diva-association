@@ -339,4 +339,27 @@ export async function settleFine(fine: FineWithSlot): Promise<void> {
       },
     ],
   });
+
+  // Check if user now has 0 unpaid fines remaining -> unlock confirmation
+  if (typeof prisma?.fine?.count === "function") {
+    const remainingUnpaidCount = await prisma.fine.count({
+      where: {
+        membershipSlot: { membership: { userId: user.id } },
+        status: { in: ["UNPAID", "FAILED"] },
+      },
+    });
+    if (remainingUnpaidCount === 0) {
+      await scheduleInAppNotifications({
+        type: "ADMIN_BROADCAST",
+        recipients: [
+          {
+            userId: user.id,
+            message: translate(lang, "allFinesSettledRejoinUnlocked"),
+            messageKey: "allFinesSettledRejoinUnlocked",
+            actionUrl: "/sessions",
+          },
+        ],
+      }).catch(() => {});
+    }
+  }
 }

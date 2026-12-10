@@ -1279,6 +1279,14 @@ export const translations = {
     viewAndValidateProofsAction: "Review & check names ({count})",
     acceptAndCheckNamesAction: "Accept & check name(s)",
     proofCountToValidateBadge: "{count} proof(s) to validate",
+    lastDayUnpaidFinesWarning:
+      "Notice: today is the final contribution day of the cycle for \"{session}\". You have {amount} in unpaid fines. You must settle your fines now; otherwise, when the cycle ends you will be automatically removed from this cotisation and unable to continue it or join any other cotisation until your fines are paid.",
+    cycleEndRemovedUnpaidFines:
+      "The \"{session}\" cycle has ended. You have been automatically removed from this cotisation because you have {amount} in unpaid fines. Until your fines are paid, you cannot continue this cotisation or join another one. Once paid, you will be able to rejoin.",
+    cycleEndStayOrLeave:
+      "The \"{session}\" cycle is complete! You have no unpaid fines, so you remain enrolled for the next cycle. You can freely choose to stay or leave this cotisation at any time before the next cycle begins.",
+    allFinesSettledRejoinUnlocked:
+      "All your fines are now paid! Your account is unblocked and you can join or rejoin cotisations again.",
   },
   fr: {
     // Login
@@ -2563,6 +2571,14 @@ export const translations = {
     viewAndValidateProofsAction: "Voir et cocher les noms ({count})",
     acceptAndCheckNamesAction: "Accepter et cocher",
     proofCountToValidateBadge: "{count} preuve(s) à valider",
+    lastDayUnpaidFinesWarning:
+      "Attention : aujourd'hui est le dernier jour de cotisation du cycle pour « {session} ». Il vous reste {amount} d'amendes impayées. Vous devez impérativement les rembourser ; dans le cas contraire, à la fin du cycle vous serez automatiquement retiré(e) de cette cotisation et ne pourrez ni la continuer ni en intégrer une autre tant que vos amendes ne seront pas réglées.",
+    cycleEndRemovedUnpaidFines:
+      "Le cycle de « {session} » est terminé. Vous avez été automatiquement retiré(e) de cette cotisation car il vous reste {amount} d'amendes impayées. Vous ne pouvez ni continuer cette cotisation ni intégrer une autre cotisation tant que vos amendes ne sont pas réglées. Dès qu'elles seront payées, vous pourrez réintégrer.",
+    cycleEndStayOrLeave:
+      "Le cycle de « {session} » est terminé ! Vous n'avez aucune amende impayée : vous restez donc inscrit(e) dans la cotisation pour la suite. Vous avez la possibilité de rester ou de quitter librement la cotisation.",
+    allFinesSettledRejoinUnlocked:
+      "Toutes vos amendes sont désormais réglées ! Votre compte est débloqué : vous pouvez réintégrer ou rejoindre des cotisations.",
   },
 } as const satisfies Record<Lang, Record<string, string>>;
 
