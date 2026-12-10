@@ -283,7 +283,12 @@ export function QuickSearch({
                             isSelected ? "bg-[#025b34] text-white" : "bg-slate-100 text-[#025b34]"
                           }`}
                         >
-                          <span className="material-symbols-outlined text-[20px]">{item.icon}</span>
+                          {item.id === "chat" ? (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img src="/icons/support-client.png" alt="" className="w-5 h-5 object-contain" />
+                          ) : (
+                            <span className="material-symbols-outlined text-[20px]">{item.icon}</span>
+                          )}
                         </div>
                         <div className="min-w-0">
                           <p className="text-xs sm:text-sm font-extrabold truncate text-slate-900">

@@ -47,7 +47,8 @@ export default async function HelpPage() {
         href="/chat"
         className="w-full flex items-center justify-center gap-2 py-3 rounded-lg bg-primary text-on-primary font-label-md text-label-md hover:opacity-90 active:scale-95 transition-all"
       >
-        <span className="material-symbols-outlined text-[20px]">chat</span>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/icons/support-client.png" alt="" className="w-5 h-5 object-contain flex-shrink-0" />
         {t("customerSupport")}
       </Link>
     </main>

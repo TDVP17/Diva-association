@@ -48,12 +48,17 @@ export function AdminBottomNav({
             }
           >
             <div className="relative inline-flex items-center justify-center">
-              <span
-                className="material-symbols-outlined mb-1"
-                style={active ? { fontVariationSettings: "'FILL' 1" } : undefined}
-              >
-                {item.icon}
-              </span>
+              {item.href === "/admin/support" ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src="/icons/support-client.png" alt="" className="w-6 h-6 object-contain mb-1" />
+              ) : (
+                <span
+                  className="material-symbols-outlined mb-1"
+                  style={active ? { fontVariationSettings: "'FILL' 1" } : undefined}
+                >
+                  {item.icon}
+                </span>
+              )}
               {!!badge && badge > 0 && (
                 <span className="absolute -top-1 -right-2.5 bg-error text-on-error text-[10px] font-bold px-1.5 py-0.5 rounded-full min-w-[16px] text-center leading-none">
                   {badge}

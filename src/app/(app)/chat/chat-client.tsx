@@ -295,7 +295,7 @@ export function ChatClient({
             <div className="w-10 h-10 rounded-full bg-white border border-emerald-200/60 shadow-2xs flex items-center justify-center font-title-md text-title-md overflow-hidden flex-shrink-0 p-1">
               {!isAdmin ? (
                 // eslint-disable-next-line @next/next/no-img-element
-                <img src="/new-logo.png?v=2" alt={t("customerSupport")} className="w-full h-full object-contain" />
+                <img src="/icons/support-client.png" alt={t("customerSupport")} className="w-full h-full object-contain" />
               ) : active.avatar ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img src={active.avatar} alt={active.name} className="w-full h-full object-cover" />

@@ -10,6 +10,7 @@ export interface TopRightMenuItem {
   href: string;
   label: string;
   icon: string;
+  iconImage?: string;
   badge?: number;
 }
 
@@ -64,7 +65,12 @@ export function TopRightMenu({
                 className="flex items-center justify-between gap-3 px-4 py-3 hover:bg-surface-container-low transition-colors"
               >
                 <span className="flex items-center gap-3">
-                  <span className="material-symbols-outlined text-on-surface-variant text-[20px]">{item.icon}</span>
+                  {item.iconImage ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={item.iconImage} alt="" className="w-5 h-5 object-contain flex-shrink-0" />
+                  ) : (
+                    <span className="material-symbols-outlined text-on-surface-variant text-[20px]">{item.icon}</span>
+                  )}
                   <span className="font-label-md text-label-md text-on-surface">{item.label}</span>
                 </span>
                 {!!item.badge && (

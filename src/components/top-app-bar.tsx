@@ -34,7 +34,13 @@ export async function TopAppBar({
     { href: "/fines", label: t("finesNavItem"), icon: "receipt_long", badge: unpaidFines || undefined },
     { href: "/sessions", label: t("contributionsNavItem"), icon: "account_balance", badge: pendingCotisations || undefined },
     { href: "/contribute-for-relative", label: t("contributeForRelativeNav"), icon: "volunteer_activism" },
-    { href: "/chat", label: t("customerSupport"), icon: "chat", badge: unreadMessages || undefined },
+    {
+      href: "/chat",
+      label: t("customerSupport"),
+      icon: "chat",
+      iconImage: "/icons/support-client.png",
+      badge: unreadMessages || undefined,
+    },
   ];
 
   return (

@@ -42,7 +42,12 @@ export function MemberSidebar({ lang, badges }: { lang: Lang; badges?: Record<st
             }
           >
             <span className="flex items-center gap-3">
-              <span className="material-symbols-outlined">{item.icon}</span>
+              {item.href === "/chat" ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src="/icons/support-client.png" alt="" className="w-6 h-6 object-contain flex-shrink-0" />
+              ) : (
+                <span className="material-symbols-outlined">{item.icon}</span>
+              )}
               {t(item.label)}
             </span>
             {badgeCount > 0 && (

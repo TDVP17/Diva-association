@@ -7,6 +7,7 @@ import { translate, type Lang } from "@/lib/i18n/translations";
 interface DashboardCardProps {
   href: string;
   icon: string;
+  iconImage?: string;
   title: string;
   body: string;
   /** Pending items needing admin action — shown as a red alert badge. */
@@ -15,7 +16,7 @@ interface DashboardCardProps {
   stat?: number | null;
 }
 
-function DashboardCard({ href, icon, title, body, count, stat }: DashboardCardProps) {
+function DashboardCard({ href, icon, iconImage, title, body, count, stat }: DashboardCardProps) {
   return (
     <Link
       href={href}
@@ -27,7 +28,12 @@ function DashboardCard({ href, icon, title, body, count, stat }: DashboardCardPr
         </span>
       )}
       <div className="flex items-center justify-between">
-        <span className="material-symbols-outlined text-primary text-3xl">{icon}</span>
+        {iconImage ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={iconImage} alt="" className="w-7 h-7 object-contain" />
+        ) : (
+          <span className="material-symbols-outlined text-primary text-3xl">{icon}</span>
+        )}
         {stat != null && (
           <span className="font-numeric-data text-numeric-data text-primary">{stat.toLocaleString("fr-FR")}</span>
         )}
@@ -134,6 +140,7 @@ export function AdminDashboardClient({ lang }: { lang: Lang }) {
         <DashboardCard
           href="/admin/support"
           icon="support_agent"
+          iconImage="/icons/support-client.png"
           title={t("messages")}
           body={lang === "fr" ? "Messages et questions des membres en attente de réponse." : "Member messages awaiting admin response."}
           count={supportCount}
