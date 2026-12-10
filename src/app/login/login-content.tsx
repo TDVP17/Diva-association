@@ -3,7 +3,12 @@
 import { useEffect, useState } from "react";
 import { CredentialsForm } from "./credentials-form";
 import { LanguageToggle } from "@/components/language-toggle";
-import { clearBrowserSupabaseCookies, getSupabaseBrowserClient } from "@/lib/supabase/client";
+import {
+  clearBrowserSupabaseCookies,
+  getSupabaseBrowserClient,
+  syncServerSessionCookies,
+  writeBrowserSupabaseCookies,
+} from "@/lib/supabase/client";
 import { translate, type Lang, type TranslationKey } from "@/lib/i18n/translations";
 
 interface DevUser {
@@ -46,7 +51,7 @@ export function LoginContent({
   oauthError,
   sessionExpired,
   signedOut,
-  authRequired,
+  authRequired: _authRequired,
   lang,
   initialMode,
 }: {
@@ -67,13 +72,49 @@ export function LoginContent({
   const isRelativePayCallback =
     callbackUrl.startsWith("/pay") || callbackUrl.startsWith("/contribute-for-relative");
 
-  // Ensure stale browser sessions are completely cleared when arriving from sign-out, expiry, or authRequired
+  // Clear browser sessions ONLY when the user explicitly clicked Sign out or was banned.
+  // Otherwise, if a valid localStorage session exists (e.g. after mobile JS cookie eviction),
+  // restore first-party HTTP cookies silently and send the member straight back into the app.
   useEffect(() => {
-    if (signedOut || sessionExpired || authRequired) {
+    if (signedOut || oauthError === "AccountBanned") {
       clearBrowserSupabaseCookies();
       void getSupabaseBrowserClient()?.auth.signOut({ scope: "local" }).catch(() => {});
+      return;
     }
-  }, [signedOut, sessionExpired, authRequired]);
+
+    if (oauthError) return;
+
+    let cancelled = false;
+    async function restoreExistingMobileSession() {
+      const supabase = getSupabaseBrowserClient();
+      if (!supabase) return;
+      const { data } = await supabase.auth.getSession();
+      let session = data.session;
+      if (!session) return;
+
+      const expiresAtMs = session.expires_at ? session.expires_at * 1000 : 0;
+      if (expiresAtMs > 0 && expiresAtMs - Date.now() < 60_000) {
+        const { data: refreshed } = await supabase.auth.refreshSession();
+        if (refreshed.session) session = refreshed.session;
+      }
+      if (!session?.access_token || cancelled) return;
+
+      writeBrowserSupabaseCookies(session);
+      await syncServerSessionCookies(session, true);
+      if (!cancelled) {
+        const target =
+          callbackUrl && callbackUrl.startsWith("/") && !callbackUrl.startsWith("//") && !callbackUrl.startsWith("/login")
+            ? callbackUrl
+            : "/dashboard";
+        window.location.replace(target);
+      }
+    }
+
+    void restoreExistingMobileSession();
+    return () => {
+      cancelled = true;
+    };
+  }, [signedOut, oauthError, callbackUrl]);
 
   // Safety net: if an OAuth hash lands directly on /login, forward it to /auth/callback
   useEffect(() => {

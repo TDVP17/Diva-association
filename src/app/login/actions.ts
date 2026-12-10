@@ -220,6 +220,7 @@ export async function signInAction(
       };
     }
 
+    let resolvedUserId = user?.id ?? null;
     if (user && !user.authUserId) {
       await prisma.user
         .update({ where: { id: user.id }, data: { authUserId: data.user.id } })
@@ -237,11 +238,16 @@ export async function signInAction(
               : "This account has been banned.",
         };
       }
+      resolvedUserId = dbUser?.id ?? null;
       userRole = dbUser?.role ?? "MEMBER";
     }
 
     await clearServerAuthCookies();
-    await setServerSupabaseCookies(data.session.access_token, data.session.refresh_token);
+    await setServerSupabaseCookies(
+      data.session.access_token,
+      data.session.refresh_token,
+      resolvedUserId ? { userId: resolvedUserId, role: userRole ?? "MEMBER" } : undefined,
+    );
 
     const safeCallback = sanitizeCallbackUrl(callbackUrl);
     const redirectTo =
@@ -713,6 +719,7 @@ export async function confirmSignUpAction(
       await setServerSupabaseCookies(
         signInData.session.access_token,
         signInData.session.refresh_token,
+        { userId: user.id, role: user.role },
       );
       return {
         success: true,
@@ -866,7 +873,10 @@ export async function finalizeSupabaseOAuthAction(
     }
 
     await clearServerAuthCookies();
-    await setServerSupabaseCookies(accessToken, refreshToken);
+    await setServerSupabaseCookies(accessToken, refreshToken, {
+      userId: dbUser.id,
+      role: dbUser.role,
+    });
 
     const safeCallback = sanitizeCallbackUrl(callbackUrl);
     const redirectTo =
@@ -887,7 +897,7 @@ export async function devSignInSupabaseAction(email: string, callbackUrl: string
 
   const user = await prisma.user.findUnique({
     where: { email: email.toLowerCase() },
-    select: { email: true, role: true, isBanned: true },
+    select: { id: true, email: true, role: true, isBanned: true },
   });
   if (!user || user.isBanned) {
     redirect("/login?error=AccountBanned");
@@ -912,7 +922,10 @@ export async function devSignInSupabaseAction(email: string, callbackUrl: string
   }
 
   await clearServerAuthCookies();
-  await setServerSupabaseCookies(verified.session.access_token, verified.session.refresh_token);
+  await setServerSupabaseCookies(verified.session.access_token, verified.session.refresh_token, {
+    userId: user.id,
+    role: user.role,
+  });
 
   const safeCallback = sanitizeCallbackUrl(callbackUrl);
   const redirectTo =

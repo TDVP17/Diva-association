@@ -59,11 +59,11 @@ export function QuickSearch({
     },
     {
       id: "sessions",
-      title: lang === "fr" ? "Mes Cotisations" : "My Cotisations",
+      title: lang === "fr" ? "Mes Tontines" : "My Tontines",
       subtitle: lang === "fr" ? "Voir mes sessions, dates de bouffe et cotiser" : "View sessions, payout dates and contribute",
       href: "/sessions",
       icon: "groups",
-      category: lang === "fr" ? "Cotisations" : "Cotisations",
+      category: "Tontines",
       keywords: ["cotisation", "cotiser", "tontine", "session", "tour", "bouffe", "noms", "places"],
     },
     {

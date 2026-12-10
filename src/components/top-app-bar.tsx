@@ -32,7 +32,7 @@ export async function TopAppBar({
 
   const menuItems: TopRightMenuItem[] = [
     { href: "/fines", label: t("finesNavItem"), icon: "receipt_long", badge: unpaidFines || undefined },
-    { href: "/sessions", label: t("contributionsNavItem"), icon: "account_balance", badge: pendingCotisations || undefined },
+    { href: "/sessions", label: t("navTontines"), icon: "groups", badge: pendingCotisations || undefined },
     {
       href: "/contribute-for-relative",
       label: t("contributeForRelativeNav"),

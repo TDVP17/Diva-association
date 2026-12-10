@@ -42,7 +42,13 @@ export async function bootstrapLegacySessionToSupabaseAction(): Promise<{
     }
 
     await clearServerAuthCookies();
-    await setServerSupabaseCookies(verified.session.access_token, verified.session.refresh_token);
+    await setServerSupabaseCookies(
+      verified.session.access_token,
+      verified.session.refresh_token,
+      session?.user?.id
+        ? { userId: session.user.id, role: session.user.role ?? "MEMBER" }
+        : undefined,
+    );
 
     return {
       ok: true,

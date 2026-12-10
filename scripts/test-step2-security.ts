@@ -27,7 +27,7 @@ async function runTests() {
   
   for (const path of testPaths) {
     const req = new NextRequest(new URL(`https://www.divaasso.com${path}`));
-    const res = proxy(req);
+    const res = await proxy(req);
     const location = res.headers.get("location");
     const isRedirect = res.status === 307 || res.status === 302;
     const targetsLogin = location?.includes("/login");

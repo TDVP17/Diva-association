@@ -12,6 +12,10 @@ import {
   SB_REFRESH_COOKIE,
   clearServerAuthCookies,
 } from "@/lib/supabase/auth-cookies";
+import {
+  SESSION_ANCHOR_COOKIE,
+  verifySessionAnchorToken,
+} from "@/lib/supabase/session-anchor";
 
 // ---------------------------------------------------------------------------
 // Legacy NextAuth fallback — strictly read-only (no `/api/auth/*` route is
@@ -153,6 +157,41 @@ export const auth = cache(async (): Promise<Session | null> => {
             role: dbUser.role,
           },
           expires: expiresIso,
+        };
+      }
+    }
+
+    // Persistent HttpOnly anchor fallback — guarantees mobile / PWA members are
+    // NEVER silently disconnected when Supabase short-lived tokens rotate or expire,
+    // unless they explicitly clicked "Sign out" or their account was banned.
+    const anchorCookie = cookieStore.get(SESSION_ANCHOR_COOKIE)?.value;
+    if (anchorCookie) {
+      const anchor = await verifySessionAnchorToken(anchorCookie);
+      if (anchor?.uid) {
+        const dbUser = await prisma.user.findUnique({
+          where: { id: anchor.uid },
+          select: {
+            id: true,
+            email: true,
+            name: true,
+            avatar: true,
+            image: true,
+            role: true,
+            isBanned: true,
+          },
+        });
+        if (!dbUser || dbUser.isBanned) {
+          return null;
+        }
+        return {
+          user: {
+            id: dbUser.id,
+            email: dbUser.email,
+            name: dbUser.name,
+            image: dbUser.avatar ?? dbUser.image ?? null,
+            role: dbUser.role,
+          },
+          expires: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString(),
         };
       }
     }

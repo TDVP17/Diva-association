@@ -1,5 +1,10 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { ADMIN_PATH_PREFIX, PROTECTED_PATH_PREFIXES, isAdminRole } from "@/lib/constants";
+import {
+  PERSIST_COOKIE_MAX_AGE,
+  SESSION_ANCHOR_COOKIE,
+  verifySessionAnchorToken,
+} from "@/lib/supabase/session-anchor";
 
 const SB_ACCESS_COOKIE = "sb-access-token";
 const SB_REFRESH_COOKIE = "sb-refresh-token";
@@ -35,7 +40,39 @@ function decodeJwtPayload(token: string): DecodedSupabaseClaims | null {
   }
 }
 
-export default function proxy(req: NextRequest) {
+async function tryRefreshSupabaseTokens(
+  refreshToken: string,
+): Promise<{ access_token: string; refresh_token: string } | null> {
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.replace(/\/+$/, "");
+  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  if (!supabaseUrl || !anonKey) return null;
+
+  try {
+    const res = await fetch(`${supabaseUrl}/auth/v1/token?grant_type=refresh_token`, {
+      method: "POST",
+      headers: {
+        apikey: anonKey,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ refresh_token: refreshToken }),
+      cache: "no-store",
+    });
+    if (!res.ok) return null;
+    const json = (await res.json()) as {
+      access_token?: string;
+      refresh_token?: string;
+    };
+    if (!json?.access_token) return null;
+    return {
+      access_token: json.access_token,
+      refresh_token: json.refresh_token || refreshToken,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export default async function proxy(req: NextRequest) {
   const { nextUrl, cookies } = req;
   const path = nextUrl.pathname;
 
@@ -44,21 +81,45 @@ export default function proxy(req: NextRequest) {
     return NextResponse.next();
   }
 
-  const sbAccess = cookies.get(SB_ACCESS_COOKIE)?.value;
-  const sbRefresh = cookies.get(SB_REFRESH_COOKIE)?.value;
+  let sbAccess = cookies.get(SB_ACCESS_COOKIE)?.value;
+  let sbRefresh = cookies.get(SB_REFRESH_COOKIE)?.value;
+  const anchorRaw = cookies.get(SESSION_ANCHOR_COOKIE)?.value;
+  const anchorPayload = anchorRaw ? await verifySessionAnchorToken(anchorRaw) : null;
+
   const hasLegacyCookie =
     cookies.has("authjs.session-token") ||
     cookies.has("__Secure-authjs.session-token") ||
     cookies.has("next-auth.session-token") ||
     cookies.has("__Secure-next-auth.session-token");
 
-  const claims = sbAccess ? decodeJwtPayload(sbAccess) : null;
-  const isBannedClaim = Boolean(claims?.app_metadata?.is_banned);
+  let claims = sbAccess ? decodeJwtPayload(sbAccess) : null;
+  let isBannedClaim = Boolean(claims?.app_metadata?.is_banned);
   const nowSec = Math.floor(Date.now() / 1000);
-  const hasValidAccess = Boolean(claims?.sub && !isBannedClaim && (!claims.exp || claims.exp > nowSec));
-  const hasSupabaseSession = Boolean(hasValidAccess || sbRefresh);
-  const isAuthenticated = hasSupabaseSession || hasLegacyCookie;
-  const role = claims?.app_metadata?.role ?? null;
+  // Refresh proactively if expired or within 2 minutes of expiry so Server
+  // Components receive valid tokens and NEVER consume single-use refresh tokens
+  // during render (where cookies cannot be mutated).
+  let hasValidAccess = Boolean(claims?.sub && !isBannedClaim && (!claims.exp || claims.exp > nowSec + 120));
+
+  let refreshedPair: { access_token: string; refresh_token: string } | null = null;
+  const isExplicitSignOut = path === "/login" && nextUrl.searchParams.get("signedOut") === "1";
+
+  if (!hasValidAccess && !isBannedClaim && sbRefresh && !isExplicitSignOut) {
+    refreshedPair = await tryRefreshSupabaseTokens(sbRefresh);
+    if (refreshedPair) {
+      sbAccess = refreshedPair.access_token;
+      sbRefresh = refreshedPair.refresh_token;
+      claims = decodeJwtPayload(sbAccess);
+      isBannedClaim = Boolean(claims?.app_metadata?.is_banned);
+      hasValidAccess = Boolean(claims?.sub && !isBannedClaim && (!claims.exp || claims.exp > nowSec));
+    }
+  }
+
+  const hasStrictlyValidAccess = Boolean(
+    claims?.sub && !isBannedClaim && (!claims.exp || claims.exp > nowSec),
+  );
+  const hasSupabaseSession = Boolean(hasStrictlyValidAccess || sbRefresh);
+  const isAuthenticated = Boolean(hasSupabaseSession || anchorPayload || hasLegacyCookie);
+  const role = claims?.app_metadata?.role ?? anchorPayload?.role ?? null;
 
   const bypassLoginAutoRedirect =
     nextUrl.searchParams.has("signedOut") ||
@@ -66,14 +127,47 @@ export default function proxy(req: NextRequest) {
     nextUrl.searchParams.has("authRequired") ||
     nextUrl.searchParams.has("error");
 
-  // Redirect already-signed-in Supabase users away from /login or / directly to their home area (or callbackUrl)
-  if (hasValidAccess && !bypassLoginAutoRedirect && (path === "/login" || path === "/")) {
+  const isProd = process.env.NODE_ENV === "production";
+
+  const applySessionCookies = (res: NextResponse): NextResponse => {
+    if (refreshedPair) {
+      res.cookies.set(SB_ACCESS_COOKIE, refreshedPair.access_token, {
+        httpOnly: false,
+        sameSite: "lax",
+        secure: isProd,
+        path: "/",
+        maxAge: PERSIST_COOKIE_MAX_AGE,
+      });
+      res.cookies.set(SB_REFRESH_COOKIE, refreshedPair.refresh_token, {
+        httpOnly: false,
+        sameSite: "lax",
+        secure: isProd,
+        path: "/",
+        maxAge: PERSIST_COOKIE_MAX_AGE,
+      });
+    }
+    // Slide forward the HttpOnly persistent anchor cookie on active visits so
+    // the browser never forgets a signed-in user unless they sign out.
+    if (anchorRaw && anchorPayload && !isExplicitSignOut) {
+      res.cookies.set(SESSION_ANCHOR_COOKIE, anchorRaw, {
+        httpOnly: true,
+        sameSite: "lax",
+        secure: isProd,
+        path: "/",
+        maxAge: PERSIST_COOKIE_MAX_AGE,
+      });
+    }
+    return res;
+  };
+
+  // Redirect already-signed-in users away from /login or / directly to their home area
+  if ((hasStrictlyValidAccess || anchorPayload) && !bypassLoginAutoRedirect && (path === "/login" || path === "/")) {
     const rawCallback = path === "/login" ? nextUrl.searchParams.get("callbackUrl") : null;
     if (rawCallback && rawCallback.startsWith("/") && !rawCallback.startsWith("//") && !rawCallback.startsWith("/login")) {
-      return NextResponse.redirect(new URL(rawCallback, nextUrl));
+      return applySessionCookies(NextResponse.redirect(new URL(rawCallback, nextUrl)));
     }
     const target = isAdminRole(role) ? "/admin" : "/dashboard";
-    return NextResponse.redirect(new URL(target, nextUrl));
+    return applySessionCookies(NextResponse.redirect(new URL(target, nextUrl)));
   }
 
   // Marketing posters are strictly reserved for administrators
@@ -81,13 +175,14 @@ export default function proxy(req: NextRequest) {
     if (!isAuthenticated) {
       return NextResponse.redirect(new URL("/login", nextUrl));
     }
-    if (claims?.sub && role && !isAdminRole(role)) {
-      return NextResponse.redirect(new URL("/dashboard", nextUrl));
+    if (role && !isAdminRole(role)) {
+      return applySessionCookies(NextResponse.redirect(new URL("/dashboard", nextUrl)));
     }
   }
 
   if (!matchesPrefix(path, PROTECTED_PATH_PREFIXES)) {
-    return NextResponse.next();
+    const res = NextResponse.next();
+    return applySessionCookies(res);
   }
 
   if (!isAuthenticated) {
@@ -100,11 +195,31 @@ export default function proxy(req: NextRequest) {
     return NextResponse.redirect(loginUrl);
   }
 
-  if (path.startsWith(ADMIN_PATH_PREFIX) && claims?.sub && role && !isAdminRole(role)) {
-    return NextResponse.redirect(new URL("/dashboard", nextUrl));
+  if (path.startsWith(ADMIN_PATH_PREFIX) && role && !isAdminRole(role)) {
+    return applySessionCookies(NextResponse.redirect(new URL("/dashboard", nextUrl)));
   }
 
-  return NextResponse.next();
+  // Forward refreshed cookies inside the incoming request headers so Server Components
+  // reading `cookies()` during this same render pass see the new access token immediately.
+  if (refreshedPair) {
+    req.cookies.set(SB_ACCESS_COOKIE, refreshedPair.access_token);
+    req.cookies.set(SB_REFRESH_COOKIE, refreshedPair.refresh_token);
+    const requestHeaders = new Headers(req.headers);
+    requestHeaders.set(
+      "cookie",
+      req.cookies
+        .getAll()
+        .map((c) => `${c.name}=${encodeURIComponent(c.value)}`)
+        .join("; "),
+    );
+    return applySessionCookies(
+      NextResponse.next({
+        request: { headers: requestHeaders },
+      }),
+    );
+  }
+
+  return applySessionCookies(NextResponse.next());
 }
 
 export const config = {
