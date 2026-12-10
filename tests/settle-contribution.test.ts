@@ -84,7 +84,7 @@ describe("settleContribution — recipient-language email/WhatsApp", () => {
     expect(sendEmailSafe).toHaveBeenCalledTimes(1);
     const [, subject, html] = sendEmailSafe.mock.calls[0];
     expect(subject).toMatch(/^Paiement reçu — /);
-    expect(html).toContain("Salut mon Asso 👋,");
+    expect(html).toContain("Salut Marie Fotso,");
     expect(html).toContain("Votre contribution a été reçue avec succès");
   });
 
@@ -106,7 +106,7 @@ describe("settleContribution — recipient-language email/WhatsApp", () => {
 
     const [, subject, html] = sendEmailSafe.mock.calls[0];
     expect(subject).toMatch(/^Payment received — /);
-    expect(html).toContain("Salut mon Asso 👋,");
+    expect(html).toContain("Hello John Doe,");
     expect(html).toContain("Your contribution has been received successfully");
   });
 
@@ -129,7 +129,7 @@ describe("settleContribution — recipient-language email/WhatsApp", () => {
 
     expect(beneficiaryCall[1]).toMatch(/^Paiement reçu — /); // beneficiary: French
     expect(payerCall[1]).toMatch(/^Payment sent — /); // payer: English, independently
-    expect(payerCall[2]).toContain("Salut mon Asso 👋,");
+    expect(payerCall[2]).toContain("Hello Paul Payer,");
   });
 
   it("does not send a second email when the payer is the same user as the beneficiary", async () => {
@@ -286,7 +286,7 @@ describe("settleContributionsBatch — consolidated single email for multiple sl
 
     // Relative payer gets EN email citing all 3 names + 7 800 FCFA + EN closing line
     expect(payerCall[1]).toBe("Payment sent — Chaque dimanche");
-    expect(payerCall[2]).toContain("Salut mon Asso 👋,");
+    expect(payerCall[2]).toContain("Hello Tantine Grace,");
     expect(payerCall[2]).toContain("Joël1");
     expect(payerCall[2]).toContain("Joël2");
     expect(payerCall[2]).toContain("Joël3");

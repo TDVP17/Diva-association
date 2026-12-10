@@ -229,6 +229,7 @@ export async function runTurnReminderTask(
                 sessionTitle,
                 todayOpenSlot.beneficiaryName || "—",
                 todayOpenSlot.officialPosition || 1,
+                todayOpenSlot.membership?.user?.name || undefined,
               );
 
               await supabase.from("notifications").insert({

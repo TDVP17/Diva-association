@@ -86,14 +86,13 @@ export async function scheduleNotifications(params: {
     const lang: Lang = u?.preferredLang === "en" ? "en" : "fr";
     const rawName = u?.name?.trim() || "";
     const firstName = rawName.split(/\s+/)[0] || rawName;
-    const greeting =
-      params.channel === "EMAIL" || params.type === "ADMIN_BROADCAST"
-        ? "Salut mon Asso 👋"
-        : firstName
-          ? lang === "en"
-            ? `Hello, ${firstName} 👋`
-            : `Salut, ${firstName} 👋`
-          : "";
+    const greeting = firstName
+      ? lang === "en"
+        ? `Hello, ${firstName} 👋`
+        : `Salut, ${firstName} 👋`
+      : lang === "en"
+        ? "Hello 👋"
+        : "Salut 👋";
 
     const vars: Record<string, string> = {
       ...(r.messageVars ?? {}),
@@ -225,16 +224,15 @@ async function deliverInstantNotifications(params: {
           const lang: Lang = user?.preferredLang === "en" ? "en" : "fr";
           const rawName = user?.name?.trim() || "";
           const firstName = rawName.split(/\s+/)[0] || rawName;
-          const greeting =
-            params.type === "ADMIN_BROADCAST"
-              ? "Salut mon Asso 👋"
-              : firstName
-                ? lang === "en"
-                  ? `Hello, ${firstName} 👋`
-                  : `Salut, ${firstName} 👋`
-                : "";
+          const greeting = firstName
+            ? lang === "en"
+              ? `Hello, ${firstName} 👋`
+              : `Salut, ${firstName} 👋`
+            : lang === "en"
+              ? "Hello 👋"
+              : "Salut 👋";
           const typeKey = NOTIFICATION_TYPE_KEY[params.type];
-          let title = typeKey ? translate(lang, typeKey) : "Salut mon Asso 👋";
+          let title = typeKey ? translate(lang, typeKey) : "Salut mon Asso 🌿";
           const vars: Record<string, string> = {
             ...(r.messageVars ?? {}),
             ...(firstName ? { name: firstName } : {}),

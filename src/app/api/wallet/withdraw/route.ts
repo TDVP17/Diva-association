@@ -296,8 +296,8 @@ export async function POST(request: Request) {
           : `Demande de retrait enregistrée (${formatXAF(amount)})`;
       const pendingEmailBody =
         userLang === "en"
-          ? `Salut mon Asso 👋,\n\nYour withdrawal request of ${formatXAF(amount)} to your ${method.provider} account ${method.phone} has been submitted and is awaiting administrator validation.\nNew wallet balance: ${formatXAF(balanceAfter)}.`
-          : `Salut mon Asso 👋,\n\nVotre demande de retrait de ${formatXAF(amount)} vers votre compte ${method.provider} ${method.phone} a bien été enregistrée et est en attente de validation.\nNouveau solde : ${formatXAF(balanceAfter)}.`;
+          ? `Hello, ${user.name} 👋\n\nYour withdrawal request of ${formatXAF(amount)} to your ${method.provider} account ${method.phone} has been submitted and is awaiting administrator validation.\nNew wallet balance: ${formatXAF(balanceAfter)}.`
+          : `Salut, ${user.name} 👋\n\nVotre demande de retrait de ${formatXAF(amount)} vers votre compte ${method.provider} ${method.phone} a bien été enregistrée et est en attente de validation.\nNouveau solde : ${formatXAF(balanceAfter)}.`;
       const pendingHtml = renderBrandedEmailHtml({
         title: pendingTitle,
         bodyText: pendingEmailBody,

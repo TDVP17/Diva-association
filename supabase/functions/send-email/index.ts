@@ -138,19 +138,26 @@ function renderBrandedEmailHtml(params: BrandedEmailParams): string {
     </div>
   `;
 
-  const greetingHtml = `<p style="font-size: 16px; font-weight: 700; color: #003528; margin: 0 0 14px 0;">Salut mon Asso 👋</p>`;
+  const cleanRecipient = params.recipientName?.trim() || "";
+  const greetingDisplay = cleanRecipient
+    ? params.lang === "en"
+      ? `Hello, ${cleanRecipient} 👋`
+      : `Salut, ${cleanRecipient} 👋`
+    : params.lang === "en"
+      ? "Hello 👋"
+      : "Salut 👋";
+
+  const greetingHtml = `<p style="font-size: 16px; font-weight: 700; color: #003528; margin: 0 0 14px 0;">${greetingDisplay}</p>`;
 
   const sanitizeEmailBody = (str: string) => {
     return str
-      .replace(/(?:Coucou\s+mon\s+Asso(?:\s*🌿)?)/giu, "Salut mon Asso 👋")
-      .replace(/(<p[^>]*>\s*)(?:[\p{Extended_Pictographic}\uFE0F\u200D\s]*)(?:bonjour|bonsoir|coucou|hello|hi|salut)\b(?:\s+mon\s+asso)?(?:\s*,?\s*(?:\{name\}|<strong>[^<]{1,40}<\/strong>|[^<\r\n!?,.:—]{1,35}))?(?:\s*👋)?(\s*[,!:]?)/iu, "$1Salut mon Asso 👋$2")
-      .replace(/^\s*(?:[\p{Extended_Pictographic}\uFE0F\u200D\s]*)(?:bonjour|bonsoir|coucou|hello|hi|salut)\b(?:\s+mon\s+asso)?(?:[ \t]*,?[ \t]*(?:\{name\}|<strong>[^<]{1,40}<\/strong>|[^<\r\n!?,.:—]{1,35}))?(?:[ \t]*👋)?[ \t]*[,!:]?/iu, "Salut mon Asso 👋")
-      .replace(/\b(?:Bonjour|Bonsoir)\b(?:\s+mon\s+Asso)?/gi, "Salut mon Asso")
-      .replace(/Salut\s+mon\s+Asso(?:\s*👋)+/giu, "Salut mon Asso 👋")
+      .replace(/(?:Coucou\s+mon\s+Asso(?:\s*🌿)?)/giu, greetingDisplay)
+      .replace(/Salut\s+mon\s+Asso(?:\s*👋)+/giu, greetingDisplay)
+      .replace(/\bSalut\s+mon\s+Asso\b/giu, greetingDisplay)
+      .replace(/\b(?:Bonjour|Bonsoir)\b(?:\s+mon\s+Asso)?/gi, "Salut")
       .replace(/Portefeuille(?:\s*💼)?\s+DIVA\s+Asso/giu, "Portefeuille")
       .replace(/DIVA\s+Asso\s+Wallet/giu, "Wallet")
-      .replace(/,\s*\{name\}/g, "")
-      .replace(/\{name\}/g, "");
+      .replace(/\{name\}/g, cleanRecipient);
   };
 
   const rawTitle = (params.title || "").trim().replace(/^DIVA\s+Asso\.?\s*[—:-]\s*/iu, "").trim();

@@ -191,7 +191,9 @@ function buildPaymentReceiptEmailHtml(
       ? `Payment received — ${data.sessionLabel}`
       : `Paiement reçu — ${data.sessionLabel}`;
 
-  const greeting = "Salut mon Asso 👋,";
+  const greeting = isEn
+    ? `Hello, ${data.recipientName} 👋`
+    : `Salut, ${data.recipientName} 👋`;
   const intro = isEn
     ? "🎉 Your contribution has been received successfully."
     : "🎉 Votre contribution a été reçue avec succès.";
@@ -2201,9 +2203,13 @@ async function checkAndTriggerMilestone100Percent(
         benLang === "en"
           ? `🎉 Your pot of ${formatXAF(finalNetPayout)} has been credited to your Wallet!`
           : `🎉 Votre cagnotte de ${formatXAF(finalNetPayout)} a été rechargée sur votre Portefeuille !`;
+      const greetingLine =
+        benLang === "en"
+          ? `Hello, ${beneficiaryUser.name} 👋`
+          : `Salut, ${beneficiaryUser.name} 👋`;
       const emailHtml = renderReceiptBrandedEmailHtml({
         title: emailTitle,
-        bodyHtml: `<p style="font-size: 16px; font-weight: 700; color: #003528; margin: 0 0 14px 0;">Salut mon Asso 👋</p><p style="margin: 0;">${escapeHtml(notifMsg)}</p>`,
+        bodyHtml: `<p style="font-size: 16px; font-weight: 700; color: #003528; margin: 0 0 14px 0;">${escapeHtml(greetingLine)}</p><p style="margin: 0;">${escapeHtml(notifMsg)}</p>`,
         actionUrl: "/wallet",
         actionLabel: benLang === "en" ? "View my Wallet" : "Voir mon Portefeuille",
         lang: benLang,
@@ -2881,10 +2887,13 @@ async function creditLateBeneficiaryWithHalfFineEdge(
             benLang === "fr"
               ? `🌿 Indemnité de retard de ${formatXAF(toDelayedBeneficiary)} reçue sur votre Portefeuille !`
               : `🌿 Late fine compensation of ${formatXAF(toDelayedBeneficiary)} credited to your Wallet!`;
-          const greetingLine = "Salut mon Asso 👋";
+          const greetingLine =
+            benLang === "fr"
+              ? `Salut, ${firstName} 👋`
+              : `Hello, ${firstName} 👋`;
           const emailHtml = renderReceiptBrandedEmailHtml({
             title: emailTitle,
-            bodyHtml: `<p style="font-size: 16px; font-weight: 700; color: #003528; margin: 0 0 14px 0;">${greetingLine}</p><p style="margin: 0;">${escapeHtml(notifMsg)}</p>`,
+            bodyHtml: `<p style="font-size: 16px; font-weight: 700; color: #003528; margin: 0 0 14px 0;">${escapeHtml(greetingLine)}</p><p style="margin: 0;">${escapeHtml(notifMsg)}</p>`,
             actionUrl: "/wallet",
             actionLabel: benLang === "fr" ? "Voir mon portefeuille" : "View my wallet",
             lang: benLang,
@@ -2942,10 +2951,11 @@ async function creditLateBeneficiaryWithHalfFineEdge(
             cLang === "fr"
               ? "Part gestionnaire d'amende reçue ! 🌿💰"
               : "Creator penalty share credited! 🌿💰";
-          const greetingLine = "Salut mon Asso 👋";
+          const greetingLine =
+            cLang === "fr" ? `Salut, ${cFirst} 👋` : `Hello, ${cFirst} 👋`;
           const emailHtml = renderReceiptBrandedEmailHtml({
             title: cTitle,
-            bodyHtml: `<p style="font-size: 16px; font-weight: 700; color: #003528; margin: 0 0 14px 0;">${greetingLine}</p><p style="margin: 0;">${escapeHtml(creatorMsg)}</p>`,
+            bodyHtml: `<p style="font-size: 16px; font-weight: 700; color: #003528; margin: 0 0 14px 0;">${escapeHtml(greetingLine)}</p><p style="margin: 0;">${escapeHtml(creatorMsg)}</p>`,
             actionUrl: "/wallet",
             actionLabel: cLang === "fr" ? "Consulter mon portefeuille" : "View my wallet",
             lang: cLang,

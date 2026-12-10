@@ -310,8 +310,8 @@ export async function requestPasswordResetAction(
       <p style="font-size: 15px; line-height: 1.6; color: #334155; margin-top: 0;">
         ${
           lang === "fr"
-            ? `Salut mon Asso 👋, voici votre code de vérification pour réinitialiser votre mot de passe :`
-            : `Salut mon Asso 👋, here is your verification code to reset your password:`
+            ? `Salut, ${user.name} 👋, voici votre code de vérification pour réinitialiser votre mot de passe :`
+            : `Hello, ${user.name} 👋, here is your verification code to reset your password:`
         }
       </p>
       <div style="text-align: center; margin: 26px 0;">
@@ -327,6 +327,7 @@ export async function requestPasswordResetAction(
         }
       </p>
     `,
+    recipientName: user.name,
     lang,
   });
   await sendEmailSafe(user.email, subject, emailHtml);
@@ -513,10 +514,12 @@ export async function requestSignUpCodeAction(
       ? "Code de validation de votre adresse e-mail"
       : "Email verification code";
 
+  const signupFirstName = fullName.trim().split(/\s+/)[0] || fullName.trim();
   const emailHtml = renderBrandedEmailHtml({
     title: subject,
+    recipientName: signupFirstName,
     bodyHtml: `
-      <p style="margin-top: 0;">Salut mon Asso 👋,</p>
+      <p style="margin-top: 0;">${lang === "fr" ? `Salut, ${signupFirstName} 👋` : `Hello, ${signupFirstName} 👋`}</p>
       <p>
         ${
           lang === "fr"

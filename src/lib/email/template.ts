@@ -141,19 +141,26 @@ export function renderBrandedEmailHtml(params: BrandedEmailParams): string {
     </div>
   `;
 
-  const greetingHtml = `<p style="font-size: 16px; font-weight: 700; color: #003528; margin: 0 0 14px 0;">Salut mon Asso 👋</p>`;
+  const cleanRecipient = params.recipientName?.trim() || "";
+  const greetingDisplay = cleanRecipient
+    ? params.lang === "en"
+      ? `Hello, ${cleanRecipient} 👋`
+      : `Salut, ${cleanRecipient} 👋`
+    : params.lang === "en"
+      ? "Hello 👋"
+      : "Salut 👋";
+
+  const greetingHtml = `<p style="font-size: 16px; font-weight: 700; color: #003528; margin: 0 0 14px 0;">${greetingDisplay}</p>`;
 
   const sanitizeEmailBody = (str: string) => {
     return str
-      .replace(/(?:Coucou\s+mon\s+Asso(?:\s*🌿)?)/giu, "Salut mon Asso 👋")
-      .replace(/(<p[^>]*>\s*)(?:[\p{Extended_Pictographic}\uFE0F\u200D\s]*)(?:bonjour|bonsoir|coucou|hello|hi|salut)\b(?:\s+mon\s+asso)?(?:\s*,?\s*(?:\{name\}|<strong>[^<]{1,40}<\/strong>|[^<\r\n!?,.:—]{1,35}))?(?:\s*👋)?(\s*[,!:]?)/iu, "$1Salut mon Asso 👋$2")
-      .replace(/^\s*(?:[\p{Extended_Pictographic}\uFE0F\u200D\s]*)(?:bonjour|bonsoir|coucou|hello|hi|salut)\b(?:\s+mon\s+asso)?(?:[ \t]*,?[ \t]*(?:\{name\}|<strong>[^<]{1,40}<\/strong>|[^<\r\n!?,.:—]{1,35}))?(?:[ \t]*👋)?[ \t]*[,!:]?/iu, "Salut mon Asso 👋")
-      .replace(/\b(?:Bonjour|Bonsoir)\b(?:\s+mon\s+Asso)?/gi, "Salut mon Asso")
-      .replace(/Salut\s+mon\s+Asso(?:\s*👋)+/giu, "Salut mon Asso 👋")
+      .replace(/(?:Coucou\s+mon\s+Asso(?:\s*🌿)?)/giu, greetingDisplay)
+      .replace(/Salut\s+mon\s+Asso(?:\s*👋)+/giu, greetingDisplay)
+      .replace(/\bSalut\s+mon\s+Asso\b/giu, greetingDisplay)
+      .replace(/\b(?:Bonjour|Bonsoir)\b(?:\s+mon\s+Asso)?/gi, "Salut")
       .replace(/Portefeuille(?:\s*💼)?\s+DIVA\s+Asso/giu, "Portefeuille")
       .replace(/DIVA\s+Asso\s+Wallet/giu, "Wallet")
-      .replace(/,\s*\{name\}/g, "")
-      .replace(/\{name\}/g, "");
+      .replace(/\{name\}/g, cleanRecipient);
   };
 
   const rawTitle = (params.title || "").trim().replace(/^DIVA\s+Asso\.?\s*[—:-]\s*/iu, "").trim();
@@ -288,7 +295,7 @@ export async function sendWelcomeAndAdminNotifications(params: {
       : "Welcome to the Community! 🎉";
 
   const userBodyHtml = `
-    <p style="margin-top: 0;">Salut mon Asso 👋,</p>
+    <p style="margin-top: 0;">Salut, ${firstName} 👋</p>
     <p>
       ${
         lang === "fr"
@@ -327,6 +334,7 @@ export async function sendWelcomeAndAdminNotifications(params: {
     bodyHtml: userBodyHtml,
     actionUrl: "/dashboard",
     actionLabel: lang === "fr" ? "Accéder à mon espace" : "Go to My Dashboard",
+    recipientName: firstName,
     lang,
     baseUrl,
   });
@@ -376,28 +384,31 @@ export async function sendWelcomeAndAdminNotifications(params: {
       });
 
       // Email aux admins
-      const adminEmailHtml = renderBrandedEmailHtml({
-        title: "Nouveau membre inscrit sur la plateforme",
-        bodyHtml: `
-          <p>Salut mon Asso 👋,</p>
-          <p>Un nouvel utilisateur vient de créer son compte :</p>
-          <ul style="padding-left: 20px; line-height: 1.8;">
-            <li><strong>Nom :</strong> ${params.name}</li>
-            <li><strong>Email :</strong> ${params.email}</li>
-            <li><strong>Matricule généré :</strong> ${params.memberCode}</li>
-            <li><strong>Date d'inscription :</strong> ${new Date().toLocaleString("fr-FR", { timeZone: "Africa/Douala" })}</li>
-          </ul>
-        `,
-        actionUrl: "/admin/users",
-        actionLabel: "Voir les membres (Admin)",
-        lang: "fr",
-        baseUrl,
-      });
-
       await Promise.all(
         admins
           .filter((a) => Boolean(a.email))
-          .map((a) => sendEmailSafe(a.email, adminTitle, adminEmailHtml)),
+          .map((a) => {
+            const adminFirstName = a.name.trim().split(/\s+/)[0] || a.name;
+            const adminEmailHtml = renderBrandedEmailHtml({
+              title: "Nouveau membre inscrit sur la plateforme",
+              bodyHtml: `
+                <p>Salut, ${adminFirstName} 👋</p>
+                <p>Un nouvel utilisateur vient de créer son compte :</p>
+                <ul style="padding-left: 20px; line-height: 1.8;">
+                  <li><strong>Nom :</strong> ${params.name}</li>
+                  <li><strong>Email :</strong> ${params.email}</li>
+                  <li><strong>Matricule généré :</strong> ${params.memberCode}</li>
+                  <li><strong>Date d'inscription :</strong> ${new Date().toLocaleString("fr-FR", { timeZone: "Africa/Douala" })}</li>
+                </ul>
+              `,
+              actionUrl: "/admin/users",
+              actionLabel: "Voir les membres (Admin)",
+              recipientName: adminFirstName,
+              lang: "fr",
+              baseUrl,
+            });
+            return sendEmailSafe(a.email, adminTitle, adminEmailHtml);
+          }),
       );
     }
   } catch (adminNotifErr) {

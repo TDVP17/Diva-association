@@ -270,10 +270,11 @@ export async function PATCH(
       title: lang === "fr" ? "💰 Retrait validé et viré avec succès ! ✨" : "💰 Withdrawal Approved & Disbursed! ✨",
       bodyText:
         lang === "fr"
-          ? `Salut mon Asso 👋,\n\n🎉 Votre demande de retrait de ${formatXAF(amount)} vers votre numéro ${withdrawal.provider} ${withdrawal.phone} (${withdrawal.accountName}) a été approuvée et transférée avec 0% de frais 💸 !\n\n🛡️ Référence officielle : ${fapshiTransId}.`
-          : `Salut mon Asso 👋,\n\n🎉 Your withdrawal request of ${formatXAF(amount)} to your ${withdrawal.provider} number ${withdrawal.phone} (${withdrawal.accountName}) has been approved and sent with 0% fees 💸!\n\n🛡️ Official Reference: ${fapshiTransId}.`,
+          ? `Salut, ${withdrawal.user.name} 👋,\n\n🎉 Votre demande de retrait de ${formatXAF(amount)} vers votre numéro ${withdrawal.provider} ${withdrawal.phone} (${withdrawal.accountName}) a été approuvée et transférée avec 0% de frais 💸 !\n\n🛡️ Référence officielle : ${fapshiTransId}.`
+          : `Hello, ${withdrawal.user.name} 👋,\n\n🎉 Your withdrawal request of ${formatXAF(amount)} to your ${withdrawal.provider} number ${withdrawal.phone} (${withdrawal.accountName}) has been approved and sent with 0% fees 💸!\n\n🛡️ Official Reference: ${fapshiTransId}.`,
       actionUrl: "/wallet",
       actionLabel: lang === "fr" ? "Voir mon portefeuille" : "View My Wallet",
+      recipientName: withdrawal.user.name,
       lang,
     });
     await sendEmailSafe(

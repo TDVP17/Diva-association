@@ -238,13 +238,14 @@ export async function POST(request: Request) {
         : `Transfert effectué (${formatXAF(amount)})`;
     const bodyText =
       senderLang === "en"
-        ? `Salut mon Asso 👋,\n\nYou sent a transfer of ${formatXAF(amount)} to ${recipient.name} (${recipient.memberCode}).\nReference: ${result.debit.reference}\nYour new wallet balance is: ${formatXAF(result.debit.balanceAfter)}.`
-        : `Salut mon Asso 👋,\n\nVous avez effectué un transfert de ${formatXAF(amount)} à ${recipient.name} (${recipient.memberCode}).\nRéférence : ${result.debit.reference}\nVotre nouveau solde est de : ${formatXAF(result.debit.balanceAfter)}.`;
+        ? `Hello, ${sender.name} 👋\n\nYou sent a transfer of ${formatXAF(amount)} to ${recipient.name} (${recipient.memberCode}).\nReference: ${result.debit.reference}\nYour new wallet balance is: ${formatXAF(result.debit.balanceAfter)}.`
+        : `Salut, ${sender.name} 👋\n\nVous avez effectué un transfert de ${formatXAF(amount)} à ${recipient.name} (${recipient.memberCode}).\nRéférence : ${result.debit.reference}\nVotre nouveau solde est de : ${formatXAF(result.debit.balanceAfter)}.`;
     const html = renderBrandedEmailHtml({
       title,
       bodyText,
       actionUrl: "/wallet",
       actionLabel: senderLang === "en" ? "View my wallet" : "Voir mon portefeuille",
+      recipientName: sender.name,
       lang: senderLang,
     });
     await sendEmailSafe(sender.email, title, html).catch(() => {});
@@ -257,13 +258,14 @@ export async function POST(request: Request) {
         : `Transfert reçu (+${formatXAF(amount)})`;
     const bodyText =
       recipientLang === "en"
-        ? `Salut mon Asso 👋,\n\nYou received a transfer of ${formatXAF(amount)} from ${sender.name} (${sender.memberCode}).\nReference: ${result.credit.reference}\nYour new wallet balance is: ${formatXAF(result.credit.balanceAfter)}.`
-        : `Salut mon Asso 👋,\n\nVous avez reçu un transfert d'argent de ${formatXAF(amount)} de la part de ${sender.name} (${sender.memberCode}).\nRéférence : ${result.credit.reference}\nVotre nouveau solde est de : ${formatXAF(result.credit.balanceAfter)}.`;
+        ? `Hello, ${recipient.name} 👋\n\nYou received a transfer of ${formatXAF(amount)} from ${sender.name} (${sender.memberCode}).\nReference: ${result.credit.reference}\nYour new wallet balance is: ${formatXAF(result.credit.balanceAfter)}.`
+        : `Salut, ${recipient.name} 👋\n\nVous avez reçu un transfert d'argent de ${formatXAF(amount)} de la part de ${sender.name} (${sender.memberCode}).\nRéférence : ${result.credit.reference}\nVotre nouveau solde est de : ${formatXAF(result.credit.balanceAfter)}.`;
     const html = renderBrandedEmailHtml({
       title,
       bodyText,
       actionUrl: "/wallet",
       actionLabel: recipientLang === "en" ? "View my wallet" : "Voir mon portefeuille",
+      recipientName: recipient.name,
       lang: recipientLang,
     });
     await sendEmailSafe(recipient.email, title, html).catch(() => {});

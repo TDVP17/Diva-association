@@ -81,15 +81,15 @@ describe("email greeting & Asso broadcast title formatting", () => {
       `<title>${ASSO_TITLE_BADGE} — 📢 RAPPEL : Mode de paiement Orange Money inactif.</title>`
     );
 
-    const greetingMatches = html.match(/Salut mon Asso/g) ?? [];
-    expect(greetingMatches.length).toBeGreaterThanOrEqual(1);
-    expect(html).not.toContain("Coucou mon Asso");
+    const greetingMatches = html.match(/Salut,\s*Valentine M\.?/g) ?? [];
+    expect(greetingMatches).toHaveLength(1);
+    expect(html).not.toContain("Salut mon Asso 👋");
     expect(html).toContain('alt="Logo"');
     expect(html).toContain("divaasso.com");
     expect(html).toContain("Cameroun");
   });
 
-  it("normalizes standalone personal greeting line to universal Salut mon Asso 👋", () => {
+  it("preserves personal greeting with user name and avoids duplicating it", () => {
     const html = renderBrandedEmailHtml({
       title: `${ASSO_TITLE_BADGE} — 📢 RAPPEL : Mode de paiement Orange Money inactif.`,
       bodyText:
@@ -99,15 +99,15 @@ describe("email greeting & Asso broadcast title formatting", () => {
       recipientName: "Valentine M.",
     });
 
-    const greetingMatches = html.match(/Salut mon Asso/g) ?? [];
-    expect(greetingMatches.length).toBeGreaterThanOrEqual(1);
+    const greetingMatches = html.match(/Salut,\s*Valentine/g) ?? [];
+    expect(greetingMatches).toHaveLength(1);
     expect(html).toContain(
-      `<p style="font-size: 16px; font-weight: 700; color: #003528; margin: 0 0 14px 0;">Salut mon Asso 👋</p>`
+      `<p style="font-size: 16px; font-weight: 700; color: #003528; margin: 0 0 14px 0;">Salut, Valentine 👋</p>`
     );
     expect(html).toContain("Le service Orange Money 🟠 est actuellement indisponible.");
   });
 
-  it("replaces Bonjour with Salut mon Asso and avoids duplicating greeting", () => {
+  it("replaces Bonjour and Salut mon Asso with the recipient name greeting", () => {
     const html = renderBrandedEmailHtml({
       title: `${ASSO_TITLE_BADGE} — Message important`,
       bodyText: "Bonjour !\n\nMerci de consulter votre tableau de bord.",
@@ -116,12 +116,22 @@ describe("email greeting & Asso broadcast title formatting", () => {
       recipientName: "Valentine M.",
     });
 
-    expect(html).not.toContain("Salut, Valentine");
     expect(html).not.toContain("Bonjour");
-    expect(html).toContain("Salut mon Asso 👋");
+    expect(html).not.toContain("Salut mon Asso 👋");
+    expect(html).toContain("Salut !");
+
+    const replacedAssoHtml = renderBrandedEmailHtml({
+      title: `${ASSO_TITLE_BADGE} — Retrait effectué`,
+      bodyText: "Salut mon Asso 👋\n\nVotre retrait a été validé.",
+      actionUrl: "/wallet",
+      lang: "fr",
+      recipientName: "Valentine M.",
+    });
+    expect(replacedAssoHtml).toContain("Salut, Valentine M. 👋");
+    expect(replacedAssoHtml).not.toContain("Salut mon Asso 👋");
   });
 
-  it("formats queued ADMIN_BROADCAST notifications with Asso title badge and Salut mon Asso greeting", async () => {
+  it("formats queued ADMIN_BROADCAST notifications with Asso title badge and recipient first name greeting", async () => {
     await scheduleNotifications({
       channel: "EMAIL",
       type: "ADMIN_BROADCAST",
@@ -139,7 +149,7 @@ describe("email greeting & Asso broadcast title formatting", () => {
     const data = createManyMock.mock.calls[0][0].data as Array<{ message: string }>;
     expect(data).toHaveLength(1);
     expect(data[0].message).toBe(
-      `${ASSO_TITLE_BADGE} — 📢 RAPPEL : Mode de paiement Orange Money inactif.\n\nSalut mon Asso 👋\n\nLe service Orange Money est actuellement indisponible.`
+      `${ASSO_TITLE_BADGE} — 📢 RAPPEL : Mode de paiement Orange Money inactif.\n\nSalut, Valentine 👋\n\nLe service Orange Money est actuellement indisponible.`
     );
   });
 

@@ -203,7 +203,7 @@ export async function executeWalletPayoutForSlot(params: {
   }
 
   // 5. Send notifications
-  const notifMsg = `Salut mon Asso 👋 ! 🎉 Votre Portefeuille a été rechargé automatiquement de ${formatXAF(finalNetPayout)} pour votre bouffe de ${slot.beneficiaryName} (« ${session.title || session.type} »). Vous pouvez retirer votre argent à tout moment, ou laisser une partie pour cotiser automatiquement sans payer de frais Orange ou MTN.`;
+  const notifMsg = `Salut, ${user.name} 👋 ! 🎉 Votre Portefeuille a été rechargé automatiquement de ${formatXAF(finalNetPayout)} pour votre bouffe de ${slot.beneficiaryName} (« ${session.title || session.type} »). Vous pouvez retirer votre argent à tout moment, ou laisser une partie pour cotiser automatiquement sans payer de frais Orange ou MTN.`;
 
   await scheduleInAppNotifications({
     tontineSessionId,

@@ -178,13 +178,14 @@ export async function runAutoWalletContributionsSweep(options?: {
               : `Insufficient Wallet Balance (${sessionTitle})`;
           const bodyText =
             lang === "fr"
-              ? `Salut mon Asso 👋,\n\nVotre cotisation dans « ${sessionTitle} » a lieu demain. Votre solde actuel dans le Portefeuille (${formatXAF(available)}) est insuffisant pour régler l'ensemble de vos noms (${allNamesList}).\n\n• Montant total requis : ${formatXAF(totalNeeded)}\n• Solde disponible : ${formatXAF(available)}\n\nAucun nom n'a été cotisé automatiquement. Veuillez recharger votre Portefeuille ou régler directement par Mobile Money afin d'éviter toute amende.`
-              : `Salut mon Asso 👋,\n\nYour contribution in "${sessionTitle}" is due tomorrow. Your current Wallet balance (${formatXAF(available)}) is insufficient to cover all your slots (${allNamesList}, total required: ${formatXAF(totalNeeded)}). No slot was debited. Please top up your wallet or pay directly.`;
+              ? `Salut, ${user.name} 👋\n\nVotre cotisation dans « ${sessionTitle} » a lieu demain. Votre solde actuel dans le Portefeuille (${formatXAF(available)}) est insuffisant pour régler l'ensemble de vos noms (${allNamesList}).\n\n• Montant total requis : ${formatXAF(totalNeeded)}\n• Solde disponible : ${formatXAF(available)}\n\nAucun nom n'a été cotisé automatiquement. Veuillez recharger votre Portefeuille ou régler directement par Mobile Money afin d'éviter toute amende.`
+              : `Hello, ${user.name} 👋\n\nYour contribution in "${sessionTitle}" is due tomorrow. Your current Wallet balance (${formatXAF(available)}) is insufficient to cover all your slots (${allNamesList}, total required: ${formatXAF(totalNeeded)}). No slot was debited. Please top up your wallet or pay directly.`;
           const html = renderBrandedEmailHtml({
             title: subject,
             bodyText,
             actionUrl: "/wallet",
             actionLabel: lang === "fr" ? "Recharger mon portefeuille" : "Top Up Wallet",
+            recipientName: user.name,
             lang,
           });
           await sendEmailSafe(user.email, subject, html).catch(() => { });
@@ -283,13 +284,14 @@ export async function runAutoWalletContributionsSweep(options?: {
               : `Automatic Contribution Paid (${formatXAF(totalNeeded)})`;
           const bodyText =
             lang === "fr"
-              ? `Salut mon Asso 👋,\n\nVotre cotisation pour ${allNamesList} dans « ${sessionTitle} » a été prélevée automatiquement depuis votre Portefeuille (la veille de l'échéance) sans aucun frais Orange ou MTN.\n\n• Montant prélevé : ${formatXAF(totalNeeded)} (0 % frais opérateur)\n• Nouveau solde portefeuille : ${formatXAF(ledger.balanceAfter)}\n\nTous vos noms sont désormais cochés.`
-              : `Salut mon Asso 👋,\n\nYour contribution for ${allNamesList} in "${sessionTitle}" was automatically paid from your Wallet with 0% operator fees.\n\n• Amount debited: ${formatXAF(totalNeeded)}\n• New wallet balance: ${formatXAF(ledger.balanceAfter)}`;
+              ? `Salut, ${user.name} 👋\n\nVotre cotisation pour ${allNamesList} dans « ${sessionTitle} » a été prélevée automatiquement depuis votre Portefeuille (la veille de l'échéance) sans aucun frais Orange ou MTN.\n\n• Montant prélevé : ${formatXAF(totalNeeded)} (0 % frais opérateur)\n• Nouveau solde portefeuille : ${formatXAF(ledger.balanceAfter)}\n\nTous vos noms sont désormais cochés.`
+              : `Hello, ${user.name} 👋\n\nYour contribution for ${allNamesList} in "${sessionTitle}" was automatically paid from your Wallet with 0% operator fees.\n\n• Amount debited: ${formatXAF(totalNeeded)}\n• New wallet balance: ${formatXAF(ledger.balanceAfter)}`;
           const html = renderBrandedEmailHtml({
             title: subject,
             bodyText,
             actionUrl: `/sessions/${sess.id}`,
             actionLabel: lang === "fr" ? "Voir ma cotisation" : "View My Cotisation",
+            recipientName: user.name,
             lang,
           });
           await sendEmailSafe(user.email, subject, html).catch(() => { });
