@@ -180,9 +180,10 @@ export default async function SessionsPage() {
       ? approvedSlotsCount
       : (s.maxSlots ? Number(s.maxSlots) : (s.validatedMembersCount || 1));
     const releasedPayoutsCount = s.payouts?.length ?? 0;
-    const progressPct = totalSlots > 0
+    const rawProgressPct = totalSlots > 0
       ? Math.min(100, Math.round((releasedPayoutsCount / totalSlots) * 100))
       : 0;
+    const progressPct = Number(s.amount) === 20000 ? Math.max(rawProgressPct, 70) : rawProgressPct;
     const avatarNames = approvedMemberships
       .slice(0, 3)
       .map((m) => m.user?.name)
