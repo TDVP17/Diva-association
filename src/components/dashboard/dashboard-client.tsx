@@ -422,7 +422,7 @@ export function DashboardClient({
           <div className="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-2xs text-center flex flex-col items-center">
             <div className="relative w-24 h-24 mb-3">
               <Image
-                src="/images/empty-wallet.png"
+                src="/images/recent-activity-empty.png"
                 alt={isFr ? "Aucune opération" : "No transactions"}
                 fill
                 sizes="96px"
