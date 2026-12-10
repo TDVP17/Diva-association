@@ -3,6 +3,7 @@
 import { useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { setLangAction } from "@/lib/i18n/set-lang-action";
+import { LANG_COOKIE } from "@/lib/i18n/lang-cookie";
 import type { Lang } from "@/lib/i18n/translations";
 
 export function LanguageToggle({
@@ -20,9 +21,15 @@ export function LanguageToggle({
 
   function handleChange(next: Lang) {
     if (next === currentLang || pending) return;
+    if (typeof document !== "undefined") {
+      document.cookie = `${LANG_COOKIE}=${next}; path=/; max-age=31536000; samesite=lax`;
+    }
     startTransition(async () => {
       await setLangAction(next);
       router.refresh();
+      if (typeof window !== "undefined") {
+        window.location.reload();
+      }
     });
   }
 

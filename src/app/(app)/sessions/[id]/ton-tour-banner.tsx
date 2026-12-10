@@ -13,6 +13,7 @@ export interface MemberSlotInfo {
   beneficiaryName: string;
   officialPosition: number | null;
   ballDrawn: number | null;
+  isPaidOut?: boolean;
 }
 
 export function TonTourBanner({
@@ -197,6 +198,7 @@ export function TonTourBanner({
             </p>
             {sortedSlots.map((s) => {
               const isThisSlotTurn = isBeneficiaryTurn && s.id === designatedSlotId;
+              const isPaidOut = Boolean(s.isPaidOut);
               const posStr = getPosLabel(s.officialPosition);
               const dateStr = getSlotDate(s.officialPosition);
 
@@ -204,24 +206,36 @@ export function TonTourBanner({
                 <div
                   key={s.id}
                   className={`flex items-center justify-between gap-2 p-2.5 rounded-xl border transition-all ${
-                    isThisSlotTurn
-                      ? "bg-emerald-50/90 border-emerald-300 shadow-xs"
-                      : "bg-slate-50/70 border-slate-100"
+                    isPaidOut
+                      ? "bg-emerald-50/60 border-emerald-200"
+                      : isThisSlotTurn
+                        ? "bg-emerald-50/90 border-emerald-300 shadow-xs"
+                        : "bg-slate-50/70 border-slate-100"
                   }`}
                 >
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1.5 flex-wrap">
+                      {isPaidOut && (
+                        <span className="material-symbols-outlined text-[16px] text-emerald-700" title={lang === "fr" ? "Déjà bouffé" : "Already paid out"}>
+                          check_circle
+                        </span>
+                      )}
                       <span className="font-bold text-sm text-slate-900">{s.beneficiaryName}</span>
                       {posStr && (
                         <span className="text-[11px] px-2 py-0.5 rounded-full bg-white border border-slate-200 text-slate-700 font-semibold shadow-2xs">
                           {posStr}
                         </span>
                       )}
-                      {isThisSlotTurn && (
+                      {isPaidOut ? (
+                        <span className="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300 font-bold">
+                          <span className="material-symbols-outlined text-[12px]">check</span>
+                          <span>{lang === "fr" ? "Bouffé" : "Paid out"}</span>
+                        </span>
+                      ) : isThisSlotTurn ? (
                         <span className="text-[11px] px-2 py-0.5 rounded-full bg-emerald-600 text-white font-bold animate-pulse shadow-xs">
                           {lang === "fr" ? "C'est le moment ! 🎉" : "Right now! 🎉"}
                         </span>
-                      )}
+                      ) : null}
                     </div>
                     {dateStr && (
                       <p className="text-xs text-slate-500 mt-0.5">
@@ -243,7 +257,8 @@ export function TonTourBanner({
   let subtitle = "";
 
   if (isBeneficiaryTurn) {
-    const slotWithPosition = mySlots.find((s) => s.officialPosition !== null) ?? mySlots[0];
+    const singleSlot = mySlots.find((s) => s.officialPosition !== null) ?? mySlots[0];
+    const slotWithPosition = singleSlot;
     const position = slotWithPosition?.officialPosition;
     const posSuffix = getPosLabel(position ?? null);
     const dateExacteStr = getSlotDate(position ?? null);
@@ -269,7 +284,8 @@ export function TonTourBanner({
           : "Payout order: You receive the pot this round";
     }
   } else {
-    const slotWithPosition = mySlots.find((s) => s.officialPosition !== null) ?? mySlots[0];
+    const singleSlot = mySlots.find((s) => s.officialPosition !== null) ?? mySlots[0];
+    const slotWithPosition = singleSlot;
     const position = slotWithPosition?.officialPosition;
     const ballDrawn = slotWithPosition?.ballDrawn;
 
@@ -310,9 +326,19 @@ export function TonTourBanner({
         🎉
       </div>
       <div className="min-w-0 flex-1">
-        <p className="font-extrabold text-slate-900 text-sm sm:text-base leading-snug truncate">
-          {headline}
-        </p>
+        <div className="flex items-center gap-1.5 flex-wrap">
+          {mySlots.length === 1 && mySlots[0]?.isPaidOut && (
+            <span className="material-symbols-outlined text-[16px] text-emerald-700">check_circle</span>
+          )}
+          <p className="font-extrabold text-slate-900 text-sm sm:text-base leading-snug truncate">
+            {headline}
+          </p>
+          {mySlots.length === 1 && mySlots[0]?.isPaidOut && (
+            <span className="inline-flex items-center gap-0.5 text-[10px] px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300 font-bold">
+              {lang === "fr" ? "Bouffé ✓" : "Paid out ✓"}
+            </span>
+          )}
+        </div>
         <p className="text-xs text-slate-500 font-medium truncate mt-0.5">
           {subtitle}
         </p>

@@ -3,6 +3,7 @@ import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { getContributionTotal } from "@/lib/tontine-engine";
 import { resolveDueDateForSlot } from "@/lib/initiate-slot-payment";
+import { assertPriorCyclePaidOut } from "@/lib/round-robin-lock";
 
 const TONTINE_LABELS: Record<string, string> = {
   HEBDO_SUNDAY: "Weekly Tontine",
@@ -63,8 +64,18 @@ export async function GET(_request: Request, { params }: { params: Promise<{ cod
         where: { membershipSlotId_dueDate: { membershipSlotId: slot.id, dueDate } },
         select: { status: true },
       });
-      // Do not expose already paid slots or their receipts to relatives
+      // Do not expose already paid slots or their receipts to relatives,
+      // and do not expose next-cycle slots locked awaiting prior payout.
       if (contribution?.status === "PAID") {
+        continue;
+      }
+      const lockCheck = await assertPriorCyclePaidOut(
+        m.tontineSession.id,
+        m.tontineSession.type,
+        dueDate,
+        m.tontineSession.startDate,
+      );
+      if (!lockCheck.ok) {
         continue;
       }
       rows.push({

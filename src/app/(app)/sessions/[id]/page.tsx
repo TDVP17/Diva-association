@@ -749,6 +749,11 @@ export default async function SessionDetailPage({
                 beneficiaryName: s.beneficiaryName,
                 officialPosition: s.officialPosition,
                 ballDrawn: s.ballDrawn,
+                isPaidOut: tontineSession.payouts.some(
+                  (p) =>
+                    p.membershipSlotId === s.id &&
+                    (p.status === "CONFIRMED" || p.status === "RELEASED"),
+                ),
               }))}
               sessionType={tontineSession.type}
               startDate={tontineSession.startDate}

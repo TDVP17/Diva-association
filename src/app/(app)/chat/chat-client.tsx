@@ -65,7 +65,9 @@ export function ChatClient({
   const [sendInfo, setSendInfo] = useState<string | null>(null);
   const feedEndRef = useRef<HTMLDivElement>(null);
   const activeIdRef = useRef<string | null>(null);
-  activeIdRef.current = active?.id ?? null;
+  useEffect(() => {
+    activeIdRef.current = active?.id ?? null;
+  }, [active?.id]);
 
   // Deep link from elsewhere in the admin area (e.g. "Message" on a pending
   // membership request) — opens a conversation with that member even if
@@ -269,8 +271,8 @@ export function ChatClient({
       // BottomNav (md:hidden), so no offset is needed there. Uses dvh (not
       // vh) so the fixed header/input bar don't drift when a mobile
       // browser's address bar shows/hides and changes the visual viewport.
-      <div className="flex flex-col h-[calc(100dvh-64px-80px)] md:h-[calc(100dvh-64px)] bg-background">
-        <div className="flex items-center justify-between gap-2 px-4 py-3 bg-white shadow-sm border-b border-surface-container z-10 sticky top-0 flex-shrink-0">
+      <div className="fixed inset-x-0 top-16 bottom-20 md:bottom-0 md:left-60 z-20 flex flex-col bg-background overflow-hidden">
+        <div className="flex items-center justify-between gap-2 px-4 py-3 bg-white shadow-sm border-b border-surface-container z-10 flex-shrink-0">
           <div className="flex items-center gap-3 min-w-0">
             {isAdmin ? (
               <button
@@ -315,7 +317,7 @@ export function ChatClient({
           </Link>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-4 flex flex-col gap-4 min-h-0">
+        <div className="flex-1 overflow-y-auto overscroll-contain p-4 flex flex-col gap-4 min-h-0">
           {feed.map((item) => {
             const mine = item.senderId === currentUserId;
             return (
@@ -338,7 +340,7 @@ export function ChatClient({
           <div ref={feedEndRef} />
         </div>
 
-        <div className="bg-white p-3 border-t border-surface-container shadow-[0px_-4px_20px_rgba(30,41,59,0.05)] sticky bottom-0 z-10 w-full flex-shrink-0">
+        <div className="bg-white p-3 border-t border-surface-container shadow-[0px_-4px_20px_rgba(30,41,59,0.05)] z-10 w-full flex-shrink-0">
           {sendError && <p className="font-label-sm text-label-sm text-error mb-2 px-1">{sendError}</p>}
           {sendInfo && <p className="font-label-sm text-label-sm text-on-surface-variant mb-2 px-1">{sendInfo}</p>}
           <div className="flex items-end gap-2">

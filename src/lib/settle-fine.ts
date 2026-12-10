@@ -196,10 +196,11 @@ export async function creditLateBeneficiaryWithHalfFine(params: {
     if (targetUser && split.toDelayedBeneficiary > 0) {
       const benLang = targetUser.preferredLang === "en" ? "en" : "fr";
       const dueDateLabel = benLang === "fr" ? dueDateFormattedFr : dueDateFormattedEn;
+      const pctDisplay = Math.round(beneficiaryPct);
       const notifMsg =
         benLang === "fr"
-          ? `🌿 Bonne nouvelle ! Vous avez reçu une indemnité de retard de ${formatXAF(split.toDelayedBeneficiary)} payée par ${params.finePayerName} disponible sur votre Portefeuille DIVA Asso suite au retard sur votre tour de cotisation du ${dueDateLabel} (« ${params.sessionTitle} »).`
-          : `🌿 Great news! You received a late fine compensation of ${formatXAF(split.toDelayedBeneficiary)} paid by ${params.finePayerName} in your DIVA Asso Wallet for your cotisation turn on ${dueDateLabel} (« ${params.sessionTitle} »).`;
+          ? `🌿 Bonne nouvelle ! Votre Portefeuille a été rechargé automatiquement de +${formatXAF(split.toDelayedBeneficiary)} (indemnité de retard de ${pctDisplay} % payée par ${params.finePayerName}) suite au retard sur votre tour de cotisation du ${dueDateLabel} (« ${params.sessionTitle} »).`
+          : `🌿 Great news! Your Wallet has been automatically credited with +${formatXAF(split.toDelayedBeneficiary)} (${pctDisplay}% late fine compensation paid by ${params.finePayerName}) for your cotisation turn on ${dueDateLabel} (« ${params.sessionTitle} »).`;
 
       await scheduleInAppNotifications({
         tontineSessionId: params.tontineSessionId,

@@ -145,6 +145,7 @@ describe("wallet-to-wallet transfer routes", () => {
       id: "sender-1",
       name: "Valentine",
       email: "val@example.com",
+      phone: "699111111",
       memberCode: "DIVA-0001",
       isBanned: false,
       preferredLang: "fr",
@@ -157,6 +158,7 @@ describe("wallet-to-wallet transfer routes", () => {
       id: "recv-2",
       name: "Ariane",
       email: "ariane@example.com",
+      phone: "677222222",
       memberCode: "DIVA-0002",
       isBanned: false,
       preferredLang: "fr",
@@ -189,11 +191,21 @@ describe("wallet-to-wallet transfer routes", () => {
     expect(json.newBalance).toBe(10000);
     expect(debitWalletTxMock).toHaveBeenCalledWith(
       expect.anything(),
-      expect.objectContaining({ userId: "sender-1", amount: 5000, type: "TRANSFER_OUT" }),
+      expect.objectContaining({
+        userId: "sender-1",
+        amount: 5000,
+        type: "TRANSFER_OUT",
+        metadata: expect.objectContaining({ phone: "677222222", recipientPhone: "677222222" }),
+      }),
     );
     expect(creditWalletTxMock).toHaveBeenCalledWith(
       expect.anything(),
-      expect.objectContaining({ userId: "recv-2", amount: 5000, type: "TRANSFER_IN" }),
+      expect.objectContaining({
+        userId: "recv-2",
+        amount: 5000,
+        type: "TRANSFER_IN",
+        metadata: expect.objectContaining({ phone: "699111111", senderPhone: "699111111" }),
+      }),
     );
 
     expect(sendEmailSafeMock).toHaveBeenCalledTimes(2);

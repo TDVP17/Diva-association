@@ -24,6 +24,8 @@ interface WalletOperation {
   status?: string;
   beneficiaryName?: string | null;
   payerPhone?: string | null;
+  phoneLabel?: string | null;
+  paymentChannel?: string | null;
   txRef?: string | null;
   receiptPdfUrl?: string | null;
   balanceBefore?: number | null;
@@ -707,6 +709,8 @@ export function WalletClient({
           timestamp: Date.now(),
           status: "Validé",
           beneficiaryName: `${recipientPreview.name} (${recipientPreview.memberCode})`,
+          payerPhone: data.recipient?.phone || null,
+          phoneLabel: lang === "en" ? "Recipient phone" : "Tél. destinataire",
           txRef: data.reference || undefined,
           balanceAfter: nextBal,
         },
@@ -748,7 +752,15 @@ export function WalletClient({
             title="Sécurité Code PIN"
           >
             <span className="material-symbols-outlined text-[18px]">pin</span>
-            <span>{hasPin ? "PIN actif" : "Définir PIN"}</span>
+            <span>
+              {hasPin
+                ? lang === "fr"
+                  ? "PIN actif"
+                  : "PIN active"
+                : lang === "fr"
+                  ? "Définir PIN"
+                  : "Set PIN"}
+            </span>
           </button>
         </div>
 
@@ -778,7 +790,7 @@ export function WalletClient({
             </button>
           </div>
 
-          {/* Actions: Recharger + Transférer + Retirer */}
+          {/* Actions: Recharger + Retirer + Transférer */}
           <div className="relative z-10 grid grid-cols-3 gap-2">
             <button
               type="button"
@@ -787,6 +799,14 @@ export function WalletClient({
             >
               <span className="material-symbols-outlined text-[15px] text-emerald-800">add_circle</span>
               <span>{lang === "fr" ? "Recharger" : "Top up"}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setIsWithdrawOpen(true)}
+              className="inline-flex items-center justify-center gap-1 px-2 py-2 rounded-xl bg-emerald-600/40 hover:bg-emerald-600/60 text-white border border-emerald-300/30 font-bold text-[11px] sm:text-xs active:scale-95 transition-all cursor-pointer whitespace-nowrap"
+            >
+              <span className="material-symbols-outlined text-[15px]">payments</span>
+              <span>{lang === "fr" ? "Retirer" : "Withdraw"}</span>
             </button>
             <button
               type="button"
@@ -800,14 +820,6 @@ export function WalletClient({
             >
               <span className="material-symbols-outlined text-[15px]">swap_horiz</span>
               <span>{lang === "fr" ? "Transférer" : "Transfer"}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setIsWithdrawOpen(true)}
-              className="inline-flex items-center justify-center gap-1 px-2 py-2 rounded-xl bg-emerald-600/40 hover:bg-emerald-600/60 text-white border border-emerald-300/30 font-bold text-[11px] sm:text-xs active:scale-95 transition-all cursor-pointer whitespace-nowrap"
-            >
-              <span className="material-symbols-outlined text-[15px]">payments</span>
-              <span>{lang === "fr" ? "Retirer" : "Withdraw"}</span>
             </button>
           </div>
         </div>
@@ -899,7 +911,7 @@ export function WalletClient({
           <div className="flex items-center gap-2">
             <span className="material-symbols-outlined text-emerald-800 text-xl">receipt_long</span>
             <h2 className="text-sm sm:text-base font-bold text-slate-900">
-              {lang === "fr" ? "Historique des transactions" : "Transaction History"}
+              {lang === "fr" ? "Historiques" : "History"}
             </h2>
           </div>
           <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
@@ -1010,28 +1022,47 @@ export function WalletClient({
                     <div className="px-3.5 pb-3.5 pt-2 border-t border-slate-200/70 bg-white flex flex-col gap-2.5 animate-in fade-in duration-150">
                       <div className="text-xs text-slate-700 flex flex-col gap-1.5 bg-slate-50 p-2.5 rounded-xl border border-slate-100">
                         <div className="flex items-start justify-between gap-2">
-                          <span className="text-[11px] font-bold text-slate-500">Raison :</span>
+                          <span className="text-[11px] font-bold text-slate-500">
+                            {lang === "fr" ? "Raison :" : "Details:"}
+                          </span>
                           <span className="font-semibold text-slate-900 text-right">{op.subtitle}</span>
                         </div>
 
                         {op.beneficiaryName && (
                           <div className="flex items-start justify-between gap-2">
-                            <span className="text-[11px] font-bold text-slate-500">Nom(s) :</span>
+                            <span className="text-[11px] font-bold text-slate-500">
+                              {lang === "fr" ? "Nom(s) :" : "Name(s):"}
+                            </span>
                             <span className="font-semibold text-slate-900 text-right">{op.beneficiaryName}</span>
+                          </div>
+                        )}
+
+                        {op.paymentChannel && (
+                          <div className="flex items-start justify-between gap-2">
+                            <span className="text-[11px] font-bold text-slate-500">
+                              {lang === "fr" ? "Mode :" : "Method:"}
+                            </span>
+                            <span className="font-semibold text-emerald-800 text-right">{op.paymentChannel}</span>
                           </div>
                         )}
 
                         {op.payerPhone && (
                           <div className="flex items-start justify-between gap-2">
                             <span className="text-[11px] font-bold text-slate-500">
-                              {lang === "fr" ? "N° de paiement :" : "Payer phone:"}
+                              {op.phoneLabel
+                                ? `${op.phoneLabel} :`
+                                : lang === "fr"
+                                  ? "N° de paiement :"
+                                  : "Payment phone:"}
                             </span>
                             <span className="font-mono text-slate-900 text-right">{op.payerPhone}</span>
                           </div>
                         )}
 
                         <div className="flex items-start justify-between gap-2">
-                          <span className="text-[11px] font-bold text-slate-500">Date & heure :</span>
+                          <span className="text-[11px] font-bold text-slate-500">
+                            {lang === "fr" ? "Date & heure :" : "Date & time:"}
+                          </span>
                           <span className="text-slate-900 text-right">{op.date}</span>
                         </div>
 
@@ -1047,7 +1078,9 @@ export function WalletClient({
                         )}
 
                         <div className="flex items-start justify-between gap-2 pt-1 border-t border-slate-200/60">
-                          <span className="text-[11px] font-bold text-slate-500">Réf. transaction :</span>
+                          <span className="text-[11px] font-bold text-slate-500">
+                            {lang === "fr" ? "Réf. transaction :" : "Transaction ref:"}
+                          </span>
                           <span className="font-mono text-[11px] text-slate-600 truncate max-w-[200px]">
                             #{op.txRef || op.id}
                           </span>
@@ -1068,6 +1101,8 @@ export function WalletClient({
                             status: op.status,
                             beneficiaryName: op.beneficiaryName,
                             payerPhone: op.payerPhone,
+                            phoneLabel: op.phoneLabel,
+                            paymentChannel: op.paymentChannel,
                             txRef: op.txRef,
                             balanceAfter: op.balanceAfter,
                             lang,
@@ -1077,8 +1112,8 @@ export function WalletClient({
                         <button
                           type="button"
                           onClick={handleShareOperation}
-                          aria-label="Partager"
-                          title="Partager"
+                          aria-label={lang === "fr" ? "Partager" : "Share"}
+                          title={lang === "fr" ? "Partager" : "Share"}
                           className="w-8 h-8 rounded-xl bg-slate-900 hover:bg-slate-800 text-white flex items-center justify-center transition-all active:scale-95 shadow-xs cursor-pointer"
                         >
                           <span className="material-symbols-outlined text-[18px]">share</span>

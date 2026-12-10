@@ -31,7 +31,7 @@ export default async function WalletPage() {
     operatorConfig,
     activeLoanRow,
   ] = await Promise.all([
-    getUserWalletData(userId),
+    getUserWalletData(userId, { lang }),
     prisma.user.findUnique({
       where: { id: userId },
       select: { walletPinHash: true, phoneChangedAt: true, stars: true },

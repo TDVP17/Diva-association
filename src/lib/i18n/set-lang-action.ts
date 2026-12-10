@@ -1,6 +1,7 @@
 "use server";
 
 import { cookies } from "next/headers";
+import { revalidatePath } from "next/cache";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { LANG_COOKIE } from "./get-lang";
@@ -27,4 +28,6 @@ export async function setLangAction(lang: Lang): Promise<void> {
       data: { preferredLang: lang },
     });
   }
+
+  revalidatePath("/", "layout");
 }

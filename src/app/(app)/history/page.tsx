@@ -30,6 +30,8 @@ interface Row {
   status: string;
   payerName?: string | null;
   payerPhone?: string | null;
+  phoneLabel?: string | null;
+  paymentChannel?: string | null;
   txRef?: string | null;
   receiptPdfUrl?: string | null;
   refundReason?: string | null;
@@ -247,7 +249,14 @@ export default async function HistoryPage() {
       fineAmount: fineAmount > 0 ? fineAmount : undefined,
       status: first.status,
       payerName: first.paidByUserName ?? user?.name ?? null,
-      payerPhone: first.payerPhone,
+      payerPhone: first.payerPhone === "DIVA_WALLET" ? null : first.payerPhone,
+      phoneLabel: first.payerPhone === "DIVA_WALLET" ? null : t("payerPhoneLabel"),
+      paymentChannel:
+        first.payerPhone === "DIVA_WALLET"
+          ? lang === "en"
+            ? "Wallet"
+            : "Portefeuille"
+          : null,
       txRef: first.fapshiTxRef,
       receiptPdfUrl,
     });
@@ -356,7 +365,14 @@ export default async function HistoryPage() {
       fineAmount: fineAmount > 0 ? fineAmount : undefined,
       status: first.status,
       payerName: user?.name ?? t("youLabel"),
-      payerPhone: first.payerPhone,
+      payerPhone: first.payerPhone === "DIVA_WALLET" ? null : first.payerPhone,
+      phoneLabel: first.payerPhone === "DIVA_WALLET" ? null : t("payerPhoneLabel"),
+      paymentChannel:
+        first.payerPhone === "DIVA_WALLET"
+          ? lang === "en"
+            ? "Wallet"
+            : "Portefeuille"
+          : null,
       txRef: first.fapshiTxRef,
       receiptPdfUrl,
     });
@@ -414,7 +430,14 @@ export default async function HistoryPage() {
       fineAmount: deductedAmount > 0 ? deductedAmount : undefined,
       status: p.status,
       payerName: "DIVA Asso (Cagnotte)",
-      payerPhone: p.payoutPhone,
+      payerPhone: p.payoutPhone === "DIVA_WALLET" ? null : p.payoutPhone,
+      phoneLabel: p.payoutPhone === "DIVA_WALLET" ? null : lang === "en" ? "Payout phone" : "Tél. de réception",
+      paymentChannel:
+        p.payoutPhone === "DIVA_WALLET"
+          ? lang === "en"
+            ? "Wallet"
+            : "Portefeuille"
+          : null,
       txRef: p.fapshiTransId,
       receiptPdfUrl: `/api/payouts/${p.id}/receipt`,
     });
@@ -492,6 +515,45 @@ export default async function HistoryPage() {
             ? meta.accountName
             : user?.name ?? "—";
 
+    const resolvedTxPhone =
+      tx.type === "TRANSFER_OUT"
+        ? typeof meta.recipientPhone === "string"
+          ? meta.recipientPhone
+          : typeof meta.phone === "string"
+            ? meta.phone
+            : null
+        : tx.type === "TRANSFER_IN"
+          ? typeof meta.senderPhone === "string"
+            ? meta.senderPhone
+            : typeof meta.phone === "string"
+              ? meta.phone
+              : null
+          : tx.type === "PAYOUT"
+            ? null
+            : typeof meta.phone === "string"
+              ? meta.phone
+              : null;
+
+    const resolvedTxPhoneLabel =
+      tx.type === "TRANSFER_OUT"
+        ? lang === "en"
+          ? "Recipient phone"
+          : "Tél. destinataire"
+        : tx.type === "TRANSFER_IN"
+          ? lang === "en"
+            ? "Sender phone"
+            : "Tél. expéditeur"
+          : lang === "en"
+            ? "Payment phone"
+            : "Tél. de paiement";
+
+    const resolvedTxChannel =
+      tx.type === "PAYOUT"
+        ? lang === "en"
+          ? "Wallet"
+          : "Portefeuille"
+        : null;
+
     rows.push({
       kind: isCredit ? "wallet_in" : "wallet_out",
       id: tx.id,
@@ -502,7 +564,9 @@ export default async function HistoryPage() {
       reason: tx.description || labelByType,
       totalAmount: Number(tx.amount),
       status: "PAID",
-      payerPhone: typeof meta.phone === "string" ? meta.phone : null,
+      payerPhone: resolvedTxPhone,
+      phoneLabel: resolvedTxPhone ? resolvedTxPhoneLabel : null,
+      paymentChannel: resolvedTxChannel,
       txRef: tx.reference || tx.fapshiTxRef || tx.id,
       receiptPdfUrl: null,
       balanceAfter: balAfter,
@@ -726,12 +790,23 @@ export default async function HistoryPage() {
                     </div>
                   )}
 
-                  {/* Payer phone */}
+                  {/* Payment channel (Wallet) */}
+                  {r.paymentChannel && (
+                    <div className="flex items-center gap-1.5">
+                      <span className="material-symbols-outlined text-[16px] text-primary">account_balance_wallet</span>
+                      <span>
+                        <strong className="text-on-surface">{lang === "fr" ? "Mode :" : "Method:"}</strong>{" "}
+                        {r.paymentChannel}
+                      </span>
+                    </div>
+                  )}
+
+                  {/* Payer / Counterparty phone */}
                   {r.payerPhone && (
                     <div className="flex items-center gap-1.5">
                       <span className="material-symbols-outlined text-[16px] text-primary">smartphone</span>
                       <span>
-                        <strong className="text-on-surface">{t("payerPhoneLabel")} :</strong> {r.payerPhone}
+                        <strong className="text-on-surface">{r.phoneLabel || t("payerPhoneLabel")} :</strong> {r.payerPhone}
                       </span>
                     </div>
                   )}
@@ -781,6 +856,8 @@ export default async function HistoryPage() {
                         status: lang === "fr" ? "Validé" : "Confirmed",
                         beneficiaryName: r.beneficiaryName,
                         payerPhone: r.payerPhone,
+                        phoneLabel: r.phoneLabel,
+                        paymentChannel: r.paymentChannel,
                         txRef: r.txRef || r.id,
                         balanceAfter: r.balanceAfter ?? null,
                         lang,
@@ -828,6 +905,8 @@ export default async function HistoryPage() {
                         status: lang === "fr" ? "Validé" : "Confirmed",
                         beneficiaryName: r.beneficiaryName,
                         payerPhone: r.payerPhone,
+                        phoneLabel: r.phoneLabel,
+                        paymentChannel: r.paymentChannel,
                         txRef: r.txRef || r.id,
                         balanceAfter: r.balanceAfter ?? null,
                         lang,

@@ -12,6 +12,8 @@ export interface ReceiptImagePayload {
   status?: string;
   beneficiaryName?: string | null;
   payerPhone?: string | null;
+  phoneLabel?: string | null;
+  paymentChannel?: string | null;
   txRef?: string | null;
   balanceAfter?: number | null;
   lang?: Lang;
@@ -133,9 +135,15 @@ export async function downloadWalletReceiptImage(
       value: op.beneficiaryName,
     });
   }
+  if (op.paymentChannel) {
+    rows.push({
+      label: lang === "fr" ? "Mode" : "Method",
+      value: op.paymentChannel,
+    });
+  }
   if (op.payerPhone) {
     rows.push({
-      label: lang === "fr" ? "Téléphone" : "Phone",
+      label: op.phoneLabel || (lang === "fr" ? "Téléphone" : "Phone"),
       value: op.payerPhone,
     });
   }

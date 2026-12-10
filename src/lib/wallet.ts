@@ -28,6 +28,8 @@ export interface WalletOperation {
   status: string;
   beneficiaryName?: string | null;
   payerPhone?: string | null;
+  phoneLabel?: string | null;
+  paymentChannel?: string | null;
   txRef?: string | null;
   receiptPdfUrl?: string | null;
   balanceBefore?: number | null;
@@ -86,7 +88,11 @@ export async function getUserWalletFeeRate(userId: string): Promise<{
  * Transactions are limited to 30 days (1 month) for members; older records
  * are archived for the member but remain permanently stored for admins.
  */
-export async function getUserWalletData(userId: string, options?: { includeAllForAdmin?: boolean }) {
+export async function getUserWalletData(
+  userId: string,
+  options?: { includeAllForAdmin?: boolean; lang?: "fr" | "en" },
+) {
+  const lang = options?.lang === "en" ? "en" : "fr";
   const user = await prisma.user.findUnique({
     where: { id: userId },
     select: {
@@ -208,18 +214,18 @@ export async function getUserWalletData(userId: string, options?: { includeAllFo
   ]);
 
   const formatDateTime = (d: Date) => {
-    const dateStr = d.toLocaleDateString("fr-FR", {
+    const dateStr = d.toLocaleDateString(lang === "en" ? "en-GB" : "fr-FR", {
       day: "numeric",
       month: "short",
       year: "numeric",
       timeZone: "Africa/Douala",
     });
-    const timeStr = d.toLocaleTimeString("fr-FR", {
+    const timeStr = d.toLocaleTimeString(lang === "en" ? "en-GB" : "fr-FR", {
       hour: "2-digit",
       minute: "2-digit",
       timeZone: "Africa/Douala",
     });
-    return `${dateStr} à ${timeStr}`;
+    return lang === "en" ? `${dateStr} at ${timeStr}` : `${dateStr} à ${timeStr}`;
   };
 
   const operations: WalletOperation[] = [];
@@ -248,7 +254,38 @@ export async function getUserWalletData(userId: string, options?: { includeAllFo
     if (typeof meta.payoutId === "string") {
       handledPayoutIds.add(meta.payoutId);
     }
-    const metaPhone = typeof meta.phone === "string" ? meta.phone : user.phone;
+    const metaPhone = typeof meta.phone === "string" ? meta.phone : null;
+    const metaRecipientPhone = typeof meta.recipientPhone === "string" ? meta.recipientPhone : null;
+    const metaSenderPhone = typeof meta.senderPhone === "string" ? meta.senderPhone : null;
+    const resolvedPhone =
+      tx.type === "TRANSFER_OUT"
+        ? metaRecipientPhone || metaPhone
+        : tx.type === "TRANSFER_IN"
+          ? metaSenderPhone || metaPhone
+          : tx.type === "CONTRIBUTION" || tx.type === "PAYOUT"
+            ? null
+            : metaPhone;
+
+    const resolvedPhoneLabel =
+      tx.type === "TRANSFER_OUT"
+        ? lang === "en"
+          ? "Recipient phone"
+          : "Tél. destinataire"
+        : tx.type === "TRANSFER_IN"
+          ? lang === "en"
+            ? "Sender phone"
+            : "Tél. expéditeur"
+          : lang === "en"
+            ? "Payment phone"
+            : "Tél. de paiement";
+
+    const resolvedChannel =
+      tx.type === "CONTRIBUTION" || tx.type === "PAYOUT"
+        ? lang === "en"
+          ? "Wallet"
+          : "Portefeuille"
+        : null;
+
     const metaBeneficiary =
       tx.type === "TRANSFER_OUT" && typeof meta.recipientName === "string"
         ? `${meta.recipientName}${typeof meta.recipientCode === "string" ? ` (${meta.recipientCode})` : ""}`
@@ -264,34 +301,61 @@ export async function getUserWalletData(userId: string, options?: { includeAllFo
       direction: isCredit ? "IN" : "OUT",
       title:
         tx.type === "DEPOSIT"
-          ? "Recharge portefeuille"
+          ? lang === "en"
+            ? "Wallet top-up"
+            : "Recharge portefeuille"
           : tx.type === "PAYOUT"
-            ? "Cagnotte / Indemnité reçue"
+            ? lang === "en"
+              ? "Pot / Indemnity received"
+              : "Cagnotte / Indemnité reçue"
             : tx.type === "WITHDRAWAL"
-              ? "Retrait effectué"
+              ? lang === "en"
+                ? "Withdrawal completed"
+                : "Retrait effectué"
               : tx.type === "TRANSFER_IN"
-                ? "Transfert reçu"
+                ? lang === "en"
+                  ? "Transfer received"
+                  : "Transfert reçu"
                 : tx.type === "TRANSFER_OUT"
-                  ? "Transfert envoyé"
+                  ? lang === "en"
+                    ? "Transfer sent"
+                    : "Transfert envoyé"
                   : tx.type === "REFUND"
-                    ? "Remboursement reçu"
+                    ? lang === "en"
+                      ? "Refund received"
+                      : "Remboursement reçu"
                     : tx.type === "LOAN_DISBURSEMENT"
-                      ? "Prêt d'urgence reçu"
+                      ? lang === "en"
+                        ? "Emergency loan received"
+                        : "Prêt d'urgence reçu"
                       : tx.type === "LOAN_REPAYMENT"
-                        ? "Remboursement prêt"
+                        ? lang === "en"
+                          ? "Loan repayment"
+                          : "Remboursement prêt"
                         : tx.type === "CONTRIBUTION"
-                          ? "Cotisation versée via portefeuille"
-                          : "Opération portefeuille",
-      subtitle: tx.description || "Opération Portefeuille",
+                          ? lang === "en"
+                            ? "Contribution paid via Wallet"
+                            : "Cotisation payée depuis le Portefeuille"
+                          : lang === "en"
+                            ? "Wallet operation"
+                            : "Opération portefeuille",
+      subtitle: tx.description || (lang === "en" ? "Wallet Operation" : "Opération Portefeuille"),
       amount: Number(tx.amount),
       formattedAmount: `${isCredit ? "+" : "-"} ${formatXAF(Number(tx.amount))}`,
       fee: Number(tx.fee || 0),
       date: formatDateTime(tx.createdAt),
       timestamp: tx.createdAt.getTime(),
       rawDate: tx.createdAt,
-      status: tx.status === "COMPLETED" || tx.status === "SUCCESSFUL" || tx.status === "PAID" ? "Validé" : tx.status,
+      status:
+        tx.status === "COMPLETED" || tx.status === "SUCCESSFUL" || tx.status === "PAID"
+          ? lang === "en"
+            ? "Confirmed"
+            : "Validé"
+          : tx.status,
       beneficiaryName: metaBeneficiary || user.name,
-      payerPhone: metaPhone,
+      payerPhone: resolvedPhone,
+      phoneLabel: resolvedPhone ? resolvedPhoneLabel : null,
+      paymentChannel: resolvedChannel,
       txRef: tx.reference || tx.fapshiTxRef || tx.id,
       receiptPdfUrl: null,
       balanceBefore: balBefore,
@@ -312,25 +376,26 @@ export async function getUserWalletData(userId: string, options?: { includeAllFo
     const beneficiaryUserName = c.membershipSlot?.membership?.user?.name;
     const beneficiary = beneficiaryUserName
       ? `${c.membershipSlot?.beneficiaryName || ""} (${beneficiaryUserName})`
-      : c.membershipSlot?.beneficiaryName || "Proche";
+      : c.membershipSlot?.beneficiaryName || (lang === "en" ? "Relative" : "Proche");
     const dateToUse = c.paidAt || c.createdAt;
-    const phoneWhoPaid = c.payerPhone || c.bulkPayment?.payerPhone || c.paidByUser?.phone || user.phone;
+    const phoneWhoPaid = c.payerPhone || c.bulkPayment?.payerPhone || c.paidByUser?.phone || null;
 
     operations.push({
       id: `rel-contrib-${c.id}`,
       type: "RELATIVE_CONTRIBUTION",
       direction: "OUT",
-      title: "Cotisation pour un proche",
-      subtitle: `Cotisation pour un proche — ${sessionTitle} (${beneficiary})`,
+      title: lang === "en" ? "Contribution for a relative" : "Cotisation pour un proche",
+      subtitle: `${lang === "en" ? "Contribution for a relative" : "Cotisation pour un proche"} — ${sessionTitle} (${beneficiary})`,
       amount: Number(c.amountPaid),
       formattedAmount: `- ${formatXAF(Number(c.amountPaid))}`,
       fee: Number(c.feePaid || 0),
       date: formatDateTime(dateToUse),
       timestamp: dateToUse.getTime(),
       rawDate: dateToUse,
-      status: "Validé",
+      status: lang === "en" ? "Confirmed" : "Validé",
       beneficiaryName: beneficiary,
       payerPhone: phoneWhoPaid,
+      phoneLabel: lang === "en" ? "Payment phone" : "Tél. de paiement",
       txRef: c.fapshiTxRef || c.id,
       receiptPdfUrl: c.bulkPaymentId
         ? `/api/files/receipts/${user.id}/bulk-${c.bulkPaymentId}-payer.pdf`
@@ -353,23 +418,24 @@ export async function getUserWalletData(userId: string, options?: { includeAllFo
       c.membershipSlot.membership.tontineSession.type;
     const beneficiary = c.membershipSlot.beneficiaryName;
     const dateToUse = c.paidAt || c.createdAt;
-    const phoneWhoPaid = c.payerPhone || c.bulkPayment?.payerPhone || c.paidByUser?.phone || user.phone;
+    const phoneWhoPaid = c.payerPhone || c.bulkPayment?.payerPhone || c.paidByUser?.phone || null;
 
     operations.push({
       id: `own-contrib-${c.id}`,
       type: "CONTRIBUTION",
       direction: "OUT",
-      title: "Cotisation tontine",
-      subtitle: `Cotisation — ${sessionTitle} (${beneficiary})`,
+      title: lang === "en" ? "Tontine contribution" : "Cotisation tontine",
+      subtitle: `${lang === "en" ? "Contribution" : "Cotisation"} — ${sessionTitle} (${beneficiary})`,
       amount: Number(c.amountPaid),
       formattedAmount: `- ${formatXAF(Number(c.amountPaid))}`,
       fee: Number(c.feePaid || 0),
       date: formatDateTime(dateToUse),
       timestamp: dateToUse.getTime(),
       rawDate: dateToUse,
-      status: "Validé",
+      status: lang === "en" ? "Confirmed" : "Validé",
       beneficiaryName: beneficiary,
       payerPhone: phoneWhoPaid,
+      phoneLabel: lang === "en" ? "Payment phone" : "Tél. de paiement",
       txRef: c.fapshiTxRef || c.id,
       receiptPdfUrl: c.bulkPaymentId
         ? `/api/files/receipts/${user.id}/bulk-${c.bulkPaymentId}-owner.pdf`
@@ -399,17 +465,18 @@ export async function getUserWalletData(userId: string, options?: { includeAllFo
       id: `payout-${p.id}`,
       type: "PAYOUT",
       direction: "IN",
-      title: "Gain de tontine reçu",
-      subtitle: `Cagnotte tontine — ${sessionTitle} (${beneficiary})`,
+      title: lang === "en" ? "Payout received" : "Gain de tontine reçu",
+      subtitle: `${lang === "en" ? "Tontine pot" : "Cagnotte tontine"} — ${sessionTitle} (${beneficiary})`,
       amount: payoutAmt,
       formattedAmount: `+ ${formatXAF(payoutAmt)}`,
       fee: 0,
       date: formatDateTime(dateToUse),
       timestamp: dateToUse.getTime(),
       rawDate: dateToUse,
-      status: "Validé",
+      status: lang === "en" ? "Confirmed" : "Validé",
       beneficiaryName: beneficiary,
-      payerPhone: user.phone,
+      payerPhone: p.payoutPhone || null,
+      phoneLabel: lang === "en" ? "Payout phone" : "Tél. de réception",
       txRef: p.fapshiTransId || p.id,
       receiptPdfUrl: `/api/payouts/${p.id}/receipt`,
     });

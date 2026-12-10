@@ -3,6 +3,9 @@ import { getLang } from "@/lib/i18n/get-lang";
 import { requirePresident } from "@/lib/require-admin";
 import { getRevenueAnalytics } from "@/lib/analytics";
 import { formatXAF } from "@/lib/format-currency";
+import { AdminFinesCard } from "./admin-fines-card";
+
+export const dynamic = "force-dynamic";
 
 export default async function AdminAnalyticsPage() {
   const president = await requirePresident();
@@ -260,10 +263,12 @@ export default async function AdminAnalyticsPage() {
 
       {/* ── SECTION 4 : AMENDES & PAIEMENTS GLOBAUX ── */}
       <section className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-4">
-          <p className="text-xs font-bold text-slate-500 uppercase">{lang === "fr" ? "Amendes collectées" : "Fines Collected"}</p>
-          <p className="text-xl font-bold text-slate-900 mt-1">{formatXAF(data.totalFines)}</p>
-        </div>
+        <AdminFinesCard
+          adminFinesShare={data.adminFinesShare}
+          totalGrossFines={data.totalFines}
+          fineDetails={data.fineDetails}
+          lang={lang}
+        />
         <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-4">
           <p className="text-xs font-bold text-slate-500 uppercase">{lang === "fr" ? "Amendes impayées" : "Unpaid Fines"}</p>
           <p className="text-xl font-bold text-red-600 mt-1">{formatXAF(data.totalUnpaidFines)}</p>

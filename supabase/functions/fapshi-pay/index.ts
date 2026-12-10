@@ -152,11 +152,10 @@ function renderReceiptBrandedEmailHtml(params: {
         <tr>
           <td style="padding: 22px 24px 26px; background: linear-gradient(180deg, #025b34 0%, #003528 100%); border-top: 2px solid #efc25b; text-align: center; color: #d1fae5;">
             <p style="font-size: 12px; color: #ffffff; margin: 0 0 6px 0; font-weight: 600;">
-              ${
-                params.lang === "en"
-                  ? "Secure management of tontines, contributions, and guaranteed loans"
-                  : "Plateforme sécurisée de gestion des tontines, cotisations et prêts"
-              }
+              ${params.lang === "en"
+      ? "Secure management of tontines, contributions, and guaranteed loans"
+      : "Plateforme sécurisée de gestion des tontines, cotisations et prêts"
+    }
             </p>
             <p style="font-size: 11px; color: #efc25b; margin: 0; font-weight: 600;">
               © ${new Date().getFullYear()} DIVA Asso • <a href="https://divaasso.com" style="color: #efc25b; text-decoration: underline;">divaasso.com</a> • Cameroun
@@ -204,17 +203,15 @@ function buildPaymentReceiptEmailHtml(
     data.items.length === 1
       ? escapeHtml(data.items[0].beneficiaryName)
       : data.items
-          .map(
-            (item) =>
-              `<div style="padding: 3px 0; line-height: 1.4; display: flex; justify-content: space-between; gap: 12px; text-align: left;"><span>• ${escapeHtml(item.beneficiaryName)}${
-                showSessionInline && item.sessionLabel
-                  ? ` <span style="font-weight: 400; color: #64748b; font-size: 12px;">(${escapeHtml(item.sessionLabel)})</span>`
-                  : ""
-              }</span>${
-                item.amount !== undefined ? `<strong style="color: #003528; text-align: right; white-space: nowrap;">${formatXAF(item.amount)}</strong>` : ""
-              }</div>`,
-          )
-          .join("");
+        .map(
+          (item) =>
+            `<div style="padding: 3px 0; line-height: 1.4; display: flex; justify-content: space-between; gap: 12px; text-align: left;"><span>• ${escapeHtml(item.beneficiaryName)}${showSessionInline && item.sessionLabel
+              ? ` <span style="font-weight: 400; color: #64748b; font-size: 12px;">(${escapeHtml(item.sessionLabel)})</span>`
+              : ""
+            }</span>${item.amount !== undefined ? `<strong style="color: #003528; text-align: right; white-space: nowrap;">${formatXAF(item.amount)}</strong>` : ""
+            }</div>`,
+        )
+        .join("");
 
   const forBase = isEn ? "Contributed for" : "Contribution pour";
   const forLabel = data.items.length > 1 ? `${forBase} (${data.items.length})` : forBase;
@@ -1107,7 +1104,7 @@ async function initiateSlotPaymentCore(
   if (
     existing?.status === "PENDING" &&
     Date.now() - parseUtcDate(existing.updatedAt).getTime() <
-      SLOT_IN_FLIGHT_WINDOW_MS
+    SLOT_IN_FLIGHT_WINDOW_MS
   ) {
     return jsonResponse(
       {
@@ -1163,23 +1160,23 @@ async function initiateSlotPaymentCore(
 
     const result = params.useCheckout
       ? await initiateHostedPayment({
-          amount: providerFee.totalCharged,
-          userId: slot.membership.userId,
-          externalId: contributionId,
-          message: fapshiMessage,
-          redirectUrl,
-        })
+        amount: providerFee.totalCharged,
+        userId: slot.membership.userId,
+        externalId: contributionId,
+        message: fapshiMessage,
+        redirectUrl,
+      })
       : await initiateDirectPayment({
-          amount: providerFee.totalCharged,
-          phone: normalizedPhone,
-          userId: slot.membership.userId,
-          externalId: contributionId,
-          message: fapshiMessage,
-          medium: detectedProvider
-            ? fapshiMediumFor(detectedProvider)
-            : undefined,
-          redirectUrl,
-        });
+        amount: providerFee.totalCharged,
+        phone: normalizedPhone,
+        userId: slot.membership.userId,
+        externalId: contributionId,
+        message: fapshiMessage,
+        medium: detectedProvider
+          ? fapshiMediumFor(detectedProvider)
+          : undefined,
+        redirectUrl,
+      });
 
     const attemptIso = new Date().toISOString();
     await Promise.all([
@@ -1230,10 +1227,10 @@ async function validateBulkSlots(
   isRelative?: boolean,
 ): Promise<
   | {
-      ok: true;
-      slots: SlotWithSession[];
-      isRelativePayment: boolean;
-    }
+    ok: true;
+    slots: SlotWithSession[];
+    isRelativePayment: boolean;
+  }
   | { ok: false; status: number; error: string }
 > {
   const uniqueIds = [...new Set(membershipSlotIds)].sort();
@@ -1472,7 +1469,7 @@ async function handleBulkInitiate(
     if (
       existing?.status === "PENDING" &&
       Date.now() - parseUtcDate(existing.updatedAt).getTime() <
-        BULK_OR_FINE_IN_FLIGHT_WINDOW_MS
+      BULK_OR_FINE_IN_FLIGHT_WINDOW_MS
     ) {
       return jsonResponse(
         { error: `A payment is already in progress for ${slot.beneficiaryName}` },
@@ -1553,23 +1550,23 @@ async function handleBulkInitiate(
     const detectedProvider = detectMobileMoneyProvider(normalizedPhone);
     const result = options?.useCheckout
       ? await initiateHostedPayment({
-          amount: combinedFee.totalCharged,
-          userId,
-          externalId: bulkPaymentId,
-          message: fapshiMsg,
-          redirectUrl,
-        })
+        amount: combinedFee.totalCharged,
+        userId,
+        externalId: bulkPaymentId,
+        message: fapshiMsg,
+        redirectUrl,
+      })
       : await initiateDirectPayment({
-          amount: combinedFee.totalCharged,
-          phone: normalizedPhone,
-          userId,
-          externalId: bulkPaymentId,
-          message: fapshiMsg,
-          medium: detectedProvider
-            ? fapshiMediumFor(detectedProvider)
-            : undefined,
-          redirectUrl,
-        });
+        amount: combinedFee.totalCharged,
+        phone: normalizedPhone,
+        userId,
+        externalId: bulkPaymentId,
+        message: fapshiMsg,
+        medium: detectedProvider
+          ? fapshiMediumFor(detectedProvider)
+          : undefined,
+        redirectUrl,
+      });
 
     const attemptIso = new Date().toISOString();
     await Promise.all([
@@ -1733,7 +1730,7 @@ async function handleFineInitiate(
     (fine.status === "PENDING" || fine.status === "UNPAID") &&
     fine.fapshiTxRef &&
     Date.now() - parseUtcDate(fine.updatedAt).getTime() <
-      BULK_OR_FINE_IN_FLIGHT_WINDOW_MS
+    BULK_OR_FINE_IN_FLIGHT_WINDOW_MS
   ) {
     return jsonResponse(
       {
@@ -2867,8 +2864,8 @@ async function creditLateBeneficiaryWithHalfFineEdge(
         const dueDateLabel = benLang === "fr" ? dueDateFormattedFr : dueDateFormattedEn;
         const notifMsg =
           benLang === "fr"
-            ? `🌿 Bonne nouvelle ! Vous avez reçu une indemnité de retard de ${formatXAF(toDelayedBeneficiary)} payée par ${params.finePayerName} disponible sur votre Portefeuille suite au retard sur votre tour de cotisation du ${dueDateLabel} (« ${params.sessionTitle} »).`
-            : `🌿 Great news! You received a late fine compensation of ${formatXAF(toDelayedBeneficiary)} paid by ${params.finePayerName} in your Wallet for your cotisation turn on ${dueDateLabel} (« ${params.sessionTitle} »).`;
+            ? `🌿 Bonne nouvelle ! Votre Portefeuille a été rechargé automatiquement de +${formatXAF(toDelayedBeneficiary)} (indemnité de retard de ${clampedPct} % payée par ${params.finePayerName}) suite au retard sur votre tour de cotisation du ${dueDateLabel} (« ${params.sessionTitle} »).`
+            : `🌿 Great news! Your Wallet has been automatically credited with +${formatXAF(toDelayedBeneficiary)} (${clampedPct}% late fine compensation paid by ${params.finePayerName}) for your cotisation turn on ${dueDateLabel} (« ${params.sessionTitle} »).`;
 
         await insertInAppNotifications(supabase, {
           tontineSessionId: params.tontineSessionId,
@@ -3595,14 +3592,14 @@ async function handleFailedOrExpired(
           },
           ...(typed.paidByUserId && typed.paidByUserId !== m.userId
             ? [
-                {
-                  userId: typed.paidByUserId,
-                  message: `Votre tentative de cotisation de ${amountLabel} pour ${sessionLabel} n'a pas abouti. Veuillez réessayer.`,
-                  messageKey: "paymentFailedNotifMessage",
-                  messageVars: { amount: amountLabel, session: sessionLabel },
-                  actionUrl: "/contribute-for-relative",
-                },
-              ]
+              {
+                userId: typed.paidByUserId,
+                message: `Votre tentative de cotisation de ${amountLabel} pour ${sessionLabel} n'a pas abouti. Veuillez réessayer.`,
+                messageKey: "paymentFailedNotifMessage",
+                messageVars: { amount: amountLabel, session: sessionLabel },
+                actionUrl: "/contribute-for-relative",
+              },
+            ]
             : []),
         ],
       });
@@ -3905,8 +3902,8 @@ Deno.serve(async (req: Request) => {
       case "bulk": {
         const rawIds = Array.isArray(body.membershipSlotIds)
           ? body.membershipSlotIds.filter(
-              (x): x is string => typeof x === "string" && x.trim().length > 0,
-            )
+            (x): x is string => typeof x === "string" && x.trim().length > 0,
+          )
           : [];
         const phone = typeof body.phone === "string" ? body.phone.trim() : "";
         if (rawIds.length === 0 || !phone) {
@@ -3922,8 +3919,8 @@ Deno.serve(async (req: Request) => {
       case "bulk-quote": {
         const rawIds = Array.isArray(body.membershipSlotIds)
           ? body.membershipSlotIds.filter(
-              (x): x is string => typeof x === "string" && x.trim().length > 0,
-            )
+            (x): x is string => typeof x === "string" && x.trim().length > 0,
+          )
           : [];
         if (rawIds.length === 0) {
           return jsonResponse({ error: "Invalid request body" }, 400);
