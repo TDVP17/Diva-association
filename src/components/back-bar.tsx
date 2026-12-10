@@ -3,7 +3,7 @@
 import { useRouter, usePathname } from "next/navigation";
 import { translate, type Lang } from "@/lib/i18n/translations";
 
-const MEMBER_ROOTS = new Set(["/dashboard", "/sessions", "/chat", "/profile"]);
+const MEMBER_ROOTS = new Set(["/dashboard", "/sessions", "/chat", "/profile", "/wallet"]);
 const ADMIN_ROOTS = new Set([
   "/admin",
   "/admin/notifications",

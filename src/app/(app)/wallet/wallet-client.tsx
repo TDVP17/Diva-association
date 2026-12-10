@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { type Lang } from "@/lib/i18n/translations";
 import { formatXAF } from "@/lib/format-currency";
 import { LoadingSpinner } from "@/components/loading-spinner";
@@ -119,6 +119,7 @@ export function WalletClient({
   const [isBalanceHidden, setIsBalanceHidden] = useState(true);
   const [isExpanded, setIsExpanded] = useState(false);
   const [expandedTxId, setExpandedTxId] = useState<string | null>(null);
+  const router = useRouter();
   const searchParams = useSearchParams();
   const initialAction = searchParams.get("action");
 
@@ -733,97 +734,113 @@ export function WalletClient({
   }
 
   return (
-    <div className="flex flex-col gap-5 max-w-xl mx-auto w-full pb-24 px-4 sm:px-0">
-      {/* ── En-tête fixe en dur (« Mon Portefeuille » en vert ne bouge pas au scroll) ── */}
-      <div className="sticky top-0 z-20 bg-slate-50/95 backdrop-blur-md pt-2 pb-3 -mx-4 px-4 sm:-mx-0 sm:px-0 flex flex-col gap-3 border-b border-slate-200/50 shadow-2xs">
-        <div className="flex items-center justify-between">
+    <div className="fixed inset-x-0 top-16 bottom-20 md:bottom-0 md:left-60 z-20 flex flex-col bg-slate-50 overflow-hidden">
+      {/* ── En-tête statique fixe (Retour + Mon Portefeuille + Carte Solde) ── */}
+      <div className="flex-shrink-0 bg-slate-50/95 backdrop-blur-md border-b border-slate-200/70 shadow-2xs px-4 pt-2.5 pb-3.5">
+        <div className="max-w-xl mx-auto w-full flex flex-col gap-2.5">
           <div>
-            <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">
-              {lang === "fr" ? "Mon portefeuille" : "My Wallet"}
-            </h1>
-            <p className="text-[11px] sm:text-xs font-bold text-slate-500 uppercase tracking-wider mt-0.5">
-              {lang === "fr" ? "Vue générale de vos finances" : "General overview of your finances"}
-            </p>
+            <button
+              type="button"
+              onClick={() => router.back()}
+              className="inline-flex items-center gap-1 font-label-md text-label-md text-on-surface-variant hover:text-primary transition-colors -ml-1 px-1 py-0.5 rounded cursor-pointer"
+            >
+              <span className="material-symbols-outlined text-[20px]">arrow_back</span>
+              <span>{lang === "fr" ? "Retour" : "Back"}</span>
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={() => setIsPinOpen(true)}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-2xl bg-emerald-50 text-emerald-900 border border-emerald-200/80 text-xs font-bold hover:bg-emerald-100 transition-colors cursor-pointer"
-            title="Sécurité Code PIN"
-          >
-            <span className="material-symbols-outlined text-[18px]">pin</span>
-            <span>
-              {hasPin
-                ? lang === "fr"
-                  ? "PIN actif"
-                  : "PIN active"
-                : lang === "fr"
-                  ? "Définir PIN"
-                  : "Set PIN"}
-            </span>
-          </button>
-        </div>
-
-        {/* ── Carte principale du solde (Vert Foncé DIVA Asso) ── */}
-        <div className="bg-[#0b3d2e] rounded-2xl p-4 sm:p-5 text-white shadow-lg relative overflow-hidden flex flex-col gap-3 border border-emerald-900/40">
-          <div className="absolute -right-8 -top-8 w-28 h-28 rounded-full bg-emerald-500/10 blur-xl pointer-events-none" />
-          <div className="absolute -left-8 -bottom-8 w-24 h-24 rounded-full bg-emerald-400/10 blur-lg pointer-events-none" />
-
-          <div className="flex items-center justify-between relative z-10">
+          <div className="flex items-center justify-between">
             <div>
-              <span className="text-[11px] sm:text-xs font-medium text-emerald-200/90 tracking-wide block">
-                {lang === "fr" ? "Solde disponible" : "Available balance"}
-              </span>
-              <p className="text-2xl sm:text-3xl font-extrabold tracking-tight mt-0.5">
-                {isBalanceHidden ? "•••••• FCFA" : formatXAF(balance)}
+              <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">
+                {lang === "fr" ? "Mon portefeuille" : "My Wallet"}
+              </h1>
+              <p className="text-[11px] sm:text-xs font-bold text-slate-500 uppercase tracking-wider mt-0.5">
+                {lang === "fr" ? "Vue générale de vos finances" : "General overview of your finances"}
               </p>
             </div>
             <button
               type="button"
-              onClick={() => setIsBalanceHidden((prev) => !prev)}
-              className="p-1.5 rounded-full hover:bg-white/10 text-emerald-200 transition-colors cursor-pointer self-start"
-              title={isBalanceHidden ? "Afficher le solde" : "Masquer le solde"}
+              onClick={() => setIsPinOpen(true)}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-2xl bg-emerald-50 text-emerald-900 border border-emerald-200/80 text-xs font-bold hover:bg-emerald-100 transition-colors cursor-pointer"
+              title="Sécurité Code PIN"
             >
-              <span className="material-symbols-outlined text-[20px]">
-                {isBalanceHidden ? "visibility_off" : "visibility"}
+              <span className="material-symbols-outlined text-[18px]">pin</span>
+              <span>
+                {hasPin
+                  ? lang === "fr"
+                    ? "PIN actif"
+                    : "PIN active"
+                  : lang === "fr"
+                    ? "Définir PIN"
+                    : "Set PIN"}
               </span>
             </button>
           </div>
 
-          {/* Actions: Recharger + Retirer + Transférer */}
-          <div className="relative z-10 grid grid-cols-3 gap-2">
-            <button
-              type="button"
-              onClick={() => setIsTopUpOpen(true)}
-              className="inline-flex items-center justify-center gap-1 px-2 py-2 rounded-xl bg-white text-emerald-950 font-bold text-[11px] sm:text-xs hover:bg-emerald-50 active:scale-95 transition-all shadow-sm cursor-pointer whitespace-nowrap"
-            >
-              <span className="material-symbols-outlined text-[15px] text-emerald-800">add_circle</span>
-              <span>{lang === "fr" ? "Recharger" : "Top up"}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setIsWithdrawOpen(true)}
-              className="inline-flex items-center justify-center gap-1 px-2 py-2 rounded-xl bg-emerald-600/40 hover:bg-emerald-600/60 text-white border border-emerald-300/30 font-bold text-[11px] sm:text-xs active:scale-95 transition-all cursor-pointer whitespace-nowrap"
-            >
-              <span className="material-symbols-outlined text-[15px]">payments</span>
-              <span>{lang === "fr" ? "Retirer" : "Withdraw"}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setTransferError(null);
-                setTransferSuccess(null);
-                setLookupError(null);
-                setIsTransferOpen(true);
-              }}
-              className="inline-flex items-center justify-center gap-1 px-2 py-2 rounded-xl bg-amber-300/95 hover:bg-amber-300 text-emerald-950 font-bold text-[11px] sm:text-xs active:scale-95 transition-all shadow-sm cursor-pointer whitespace-nowrap"
-            >
-              <span className="material-symbols-outlined text-[15px]">swap_horiz</span>
-              <span>{lang === "fr" ? "Transférer" : "Transfer"}</span>
-            </button>
+          {/* ── Carte principale du solde (Vert Foncé DIVA Asso) ── */}
+          <div className="bg-[#0b3d2e] rounded-2xl p-4 sm:p-5 text-white shadow-lg relative overflow-hidden flex flex-col gap-3 border border-emerald-900/40">
+            <div className="absolute -right-8 -top-8 w-28 h-28 rounded-full bg-emerald-500/10 blur-xl pointer-events-none" />
+            <div className="absolute -left-8 -bottom-8 w-24 h-24 rounded-full bg-emerald-400/10 blur-lg pointer-events-none" />
+
+            <div className="flex items-center justify-between relative z-10">
+              <div>
+                <span className="text-[11px] sm:text-xs font-medium text-emerald-200/90 tracking-wide block">
+                  {lang === "fr" ? "Solde disponible" : "Available balance"}
+                </span>
+                <p className="text-2xl sm:text-3xl font-extrabold tracking-tight mt-0.5">
+                  {isBalanceHidden ? "•••••• FCFA" : formatXAF(balance)}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsBalanceHidden((prev) => !prev)}
+                className="p-1.5 rounded-full hover:bg-white/10 text-emerald-200 transition-colors cursor-pointer self-start"
+                title={isBalanceHidden ? "Afficher le solde" : "Masquer le solde"}
+              >
+                <span className="material-symbols-outlined text-[20px]">
+                  {isBalanceHidden ? "visibility_off" : "visibility"}
+                </span>
+              </button>
+            </div>
+
+            {/* Actions: Recharger + Retirer + Transférer */}
+            <div className="relative z-10 grid grid-cols-3 gap-2">
+              <button
+                type="button"
+                onClick={() => setIsTopUpOpen(true)}
+                className="inline-flex items-center justify-center gap-1 px-2 py-2 rounded-xl bg-white text-emerald-950 font-bold text-[11px] sm:text-xs hover:bg-emerald-50 active:scale-95 transition-all shadow-sm cursor-pointer whitespace-nowrap"
+              >
+                <span className="material-symbols-outlined text-[15px] text-emerald-800">add_circle</span>
+                <span>{lang === "fr" ? "Recharger" : "Top up"}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setIsWithdrawOpen(true)}
+                className="inline-flex items-center justify-center gap-1 px-2 py-2 rounded-xl bg-emerald-600/40 hover:bg-emerald-600/60 text-white border border-emerald-300/30 font-bold text-[11px] sm:text-xs active:scale-95 transition-all cursor-pointer whitespace-nowrap"
+              >
+                <span className="material-symbols-outlined text-[15px]">payments</span>
+                <span>{lang === "fr" ? "Retirer" : "Withdraw"}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setTransferError(null);
+                  setTransferSuccess(null);
+                  setLookupError(null);
+                  setIsTransferOpen(true);
+                }}
+                className="inline-flex items-center justify-center gap-1 px-2 py-2 rounded-xl bg-amber-300/95 hover:bg-amber-300 text-emerald-950 font-bold text-[11px] sm:text-xs active:scale-95 transition-all shadow-sm cursor-pointer whitespace-nowrap"
+              >
+                <span className="material-symbols-outlined text-[15px]">swap_horiz</span>
+                <span>{lang === "fr" ? "Transférer" : "Transfer"}</span>
+              </button>
+            </div>
           </div>
         </div>
       </div>
+
+      {/* ── Zone scrollable uniquement (Historiques & Prêts) ── */}
+      <div className="flex-1 overflow-y-auto overscroll-contain min-h-0 px-4 pt-4 pb-8">
+        <div className="max-w-xl mx-auto w-full flex flex-col gap-5">
 
       {/* ── Retraits en attente de validation Admin ── */}
       {withdrawals.some((w) => w.status === "PENDING_ADMIN") && (
@@ -1191,6 +1208,8 @@ export function WalletClient({
         </div>
         <span className="material-symbols-outlined text-slate-400">chevron_right</span>
       </Link>
+        </div>
+      </div>
 
       {/* ── MODALE 1 : Recharger mon portefeuille ── */}
       {isTopUpOpen && (
