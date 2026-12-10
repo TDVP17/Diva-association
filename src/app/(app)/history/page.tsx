@@ -5,6 +5,7 @@ import { getLang, getTranslator } from "@/lib/i18n/get-lang";
 import { formatXAF } from "@/lib/format-currency";
 import { TONTINE_TYPE_LABELS } from "@/lib/tontine-labels";
 import { normalizeCameroonPhone } from "@/lib/fapshi";
+import { WalletReceiptDownloadButton } from "@/components/wallet-receipt-download-button";
 
 interface Row {
   kind:
@@ -766,9 +767,25 @@ export default async function HistoryPage() {
                   </p>
                 )}
 
-                {/* Download PDF & WhatsApp share */}
-                {r.receiptPdfUrl && (
+                {/* Download image receipt & optional PDF/WhatsApp */}
+                {r.receiptPdfUrl ? (
                   <div className="mt-3 pt-2.5 border-t border-surface-variant flex items-center justify-end gap-2 flex-wrap">
+                    <WalletReceiptDownloadButton
+                      receipt={{
+                        id: r.id,
+                        direction: isPayout || isRefunded ? "IN" : "OUT",
+                        title: r.sessionLabel,
+                        subtitle: r.reason,
+                        formattedAmount: `${isPayout || isRefunded ? "+" : "-"} ${formatXAF(r.totalAmount)}`,
+                        date: `${r.date.toLocaleDateString(lang === "fr" ? "fr-FR" : "en-GB", { timeZone: "Africa/Douala", day: "numeric", month: "short", year: "numeric" })} ${r.date.toLocaleTimeString("fr-FR", { timeZone: "Africa/Douala", hour: "2-digit", minute: "2-digit" })}`,
+                        status: lang === "fr" ? "Validé" : "Confirmed",
+                        beneficiaryName: r.beneficiaryName,
+                        payerPhone: r.payerPhone,
+                        txRef: r.txRef || r.id,
+                        balanceAfter: r.balanceAfter ?? null,
+                        lang,
+                      }}
+                    />
                     <a
                       href={r.receiptPdfUrl.startsWith("/") ? r.receiptPdfUrl : `/api/files/${r.receiptPdfUrl}`}
                       target="_blank"
@@ -797,6 +814,25 @@ export default async function HistoryPage() {
                       <span className="material-symbols-outlined text-[16px]">share</span>
                       <span>WhatsApp</span>
                     </a>
+                  </div>
+                ) : (
+                  <div className="mt-3 pt-2.5 border-t border-surface-variant flex items-center justify-end gap-2">
+                    <WalletReceiptDownloadButton
+                      receipt={{
+                        id: r.id,
+                        direction: isPayout || isRefunded ? "IN" : "OUT",
+                        title: r.sessionLabel,
+                        subtitle: r.reason,
+                        formattedAmount: `${isPayout || isRefunded ? "+" : "-"} ${formatXAF(r.totalAmount)}`,
+                        date: `${r.date.toLocaleDateString(lang === "fr" ? "fr-FR" : "en-GB", { timeZone: "Africa/Douala", day: "numeric", month: "short", year: "numeric" })} ${r.date.toLocaleTimeString("fr-FR", { timeZone: "Africa/Douala", hour: "2-digit", minute: "2-digit" })}`,
+                        status: lang === "fr" ? "Validé" : "Confirmed",
+                        beneficiaryName: r.beneficiaryName,
+                        payerPhone: r.payerPhone,
+                        txRef: r.txRef || r.id,
+                        balanceAfter: r.balanceAfter ?? null,
+                        lang,
+                      }}
+                    />
                   </div>
                 )}
               </div>

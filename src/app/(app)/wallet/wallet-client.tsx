@@ -8,6 +8,7 @@ import { formatXAF } from "@/lib/format-currency";
 import { LoadingSpinner } from "@/components/loading-spinner";
 import { getOperatorInfo, detectMobileMoneyProvider } from "@/lib/mobile-money-provider";
 import { OperatorBadge } from "@/components/operator-badge";
+import { WalletReceiptDownloadButton } from "@/components/wallet-receipt-download-button";
 
 interface WalletOperation {
   id: string;
@@ -1055,18 +1056,23 @@ export function WalletClient({
 
                       {/* ── Boutons d'actions avec UNIQUEMENT des icônes ── */}
                       <div className="flex items-center justify-end gap-2 pt-1">
-                        {receiptWithLang && (
-                          <a
-                            href={receiptWithLang}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            aria-label={lang === "fr" ? "Télécharger le reçu" : "Download receipt"}
-                            title={lang === "fr" ? "Télécharger le reçu" : "Download receipt"}
-                            className="w-8 h-8 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white flex items-center justify-center transition-all active:scale-95 shadow-xs cursor-pointer"
-                          >
-                            <span className="material-symbols-outlined text-[18px]">download</span>
-                          </a>
-                        )}
+                        <WalletReceiptDownloadButton
+                          receipt={{
+                            id: op.id,
+                            direction: op.direction,
+                            title: op.title,
+                            subtitle: op.subtitle,
+                            formattedAmount: op.formattedAmount,
+                            fee: op.fee,
+                            date: op.date,
+                            status: op.status,
+                            beneficiaryName: op.beneficiaryName,
+                            payerPhone: op.payerPhone,
+                            txRef: op.txRef,
+                            balanceAfter: op.balanceAfter,
+                            lang,
+                          }}
+                        />
 
                         <button
                           type="button"
