@@ -30,7 +30,7 @@ function DashboardCard({ href, icon, iconImage, title, body, count, stat }: Dash
       <div className="flex items-center justify-between">
         {iconImage ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={iconImage} alt="" className="w-7 h-7 object-contain" />
+          <img src={iconImage} alt="" className="w-8 h-8 object-contain" />
         ) : (
           <span className="material-symbols-outlined text-primary text-3xl">{icon}</span>
         )}
@@ -140,7 +140,7 @@ export function AdminDashboardClient({ lang }: { lang: Lang }) {
         <DashboardCard
           href="/admin/support"
           icon="support_agent"
-          iconImage="/icons/support-client.png"
+          iconImage="/icons/support-client.png?v=2"
           title={t("messages")}
           body={lang === "fr" ? "Messages et questions des membres en attente de réponse." : "Member messages awaiting admin response."}
           count={supportCount}

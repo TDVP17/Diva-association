@@ -285,7 +285,7 @@ export function QuickSearch({
                         >
                           {item.id === "chat" ? (
                             // eslint-disable-next-line @next/next/no-img-element
-                            <img src="/icons/support-client.png" alt="" className="w-5 h-5 object-contain" />
+                            <img src="/icons/support-client.png?v=2" alt="" className="w-6 h-6 object-contain" />
                           ) : (
                             <span className="material-symbols-outlined text-[20px]">{item.icon}</span>
                           )}

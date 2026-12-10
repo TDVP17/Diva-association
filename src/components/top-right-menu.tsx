@@ -67,7 +67,7 @@ export function TopRightMenu({
                 <span className="flex items-center gap-3">
                   {item.iconImage ? (
                     // eslint-disable-next-line @next/next/no-img-element
-                    <img src={item.iconImage} alt="" className="w-5 h-5 object-contain flex-shrink-0" />
+                    <img src={item.iconImage} alt="" className="w-6 h-6 -mx-0.5 object-contain flex-shrink-0" />
                   ) : (
                     <span className="material-symbols-outlined text-on-surface-variant text-[20px]">{item.icon}</span>
                   )}

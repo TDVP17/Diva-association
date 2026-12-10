@@ -38,7 +38,7 @@ export async function TopAppBar({
       href: "/chat",
       label: t("customerSupport"),
       icon: "chat",
-      iconImage: "/icons/support-client.png",
+      iconImage: "/icons/support-client.png?v=2",
       badge: unreadMessages || undefined,
     },
   ];

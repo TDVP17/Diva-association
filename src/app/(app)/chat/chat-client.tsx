@@ -65,9 +65,7 @@ export function ChatClient({
   const [sendInfo, setSendInfo] = useState<string | null>(null);
   const feedEndRef = useRef<HTMLDivElement>(null);
   const activeIdRef = useRef<string | null>(null);
-  useEffect(() => {
-    activeIdRef.current = active?.id ?? null;
-  }, [active?.id]);
+  activeIdRef.current = active?.id ?? null;
 
   // Deep link from elsewhere in the admin area (e.g. "Message" on a pending
   // membership request) — opens a conversation with that member even if
@@ -295,7 +293,7 @@ export function ChatClient({
             <div className="w-10 h-10 rounded-full bg-white border border-emerald-200/60 shadow-2xs flex items-center justify-center font-title-md text-title-md overflow-hidden flex-shrink-0 p-1">
               {!isAdmin ? (
                 // eslint-disable-next-line @next/next/no-img-element
-                <img src="/icons/support-client.png" alt={t("customerSupport")} className="w-full h-full object-contain" />
+                <img src="/icons/support-client.png?v=2" alt={t("customerSupport")} className="w-full h-full object-contain" />
               ) : active.avatar ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img src={active.avatar} alt={active.name} className="w-full h-full object-cover" />
@@ -413,49 +411,49 @@ export function ChatClient({
           </div>
         ) : (
           list.map((contact) => {
-          const unread = contact.unreadCount > 0;
-          return (
-            <button
-              key={contact.id}
-              onClick={() => setActive(contact)}
-              className="w-full flex items-center gap-4 bg-white p-4 rounded-xl shadow-[0px_4px_20px_rgba(30,41,59,0.05)] border-b border-surface-container active:scale-[0.98] transition-transform text-left"
-            >
-              <div className="w-12 h-12 rounded-full bg-surface-container-high text-primary flex items-center justify-center font-title-md font-bold overflow-hidden flex-shrink-0">
-                {contact.avatar ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={contact.avatar} alt={contact.name} className="w-full h-full object-cover" />
-                ) : (
-                  initials(contact.name)
-                )}
-              </div>
-              <div className="flex-1 min-w-0">
-                <div className="flex justify-between items-baseline mb-1">
-                  <h3
-                    className={`font-title-md text-title-md text-on-surface truncate ${unread ? "font-bold" : "font-semibold"}`}
-                  >
-                    {contact.name}
-                  </h3>
-                  {contact.lastMessageAt && (
-                    <span className="font-label-sm text-label-sm text-outline flex-shrink-0 ml-2">
-                      {formatMessageDate(new Date(contact.lastMessageAt), lang)}
-                    </span>
+            const unread = contact.unreadCount > 0;
+            return (
+              <button
+                key={contact.id}
+                onClick={() => setActive(contact)}
+                className="w-full flex items-center gap-4 bg-white p-4 rounded-xl shadow-[0px_4px_20px_rgba(30,41,59,0.05)] border-b border-surface-container active:scale-[0.98] transition-transform text-left"
+              >
+                <div className="w-12 h-12 rounded-full bg-surface-container-high text-primary flex items-center justify-center font-title-md font-bold overflow-hidden flex-shrink-0">
+                  {contact.avatar ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={contact.avatar} alt={contact.name} className="w-full h-full object-cover" />
+                  ) : (
+                    initials(contact.name)
                   )}
                 </div>
-                <div className="flex justify-between items-center gap-2">
-                  <p
-                    className={`font-body-md text-body-md truncate ${unread ? "text-on-surface font-semibold" : "text-on-surface-variant"}`}
-                  >
-                    {contact.lastMessagePreview ?? t("sayHello")}
-                  </p>
-                  {unread && (
-                    <span className="inline-flex items-center justify-center min-w-[22px] h-[22px] px-1.5 rounded-full bg-error text-on-error font-label-sm text-label-sm flex-shrink-0">
-                      {contact.unreadCount}
-                    </span>
-                  )}
+                <div className="flex-1 min-w-0">
+                  <div className="flex justify-between items-baseline mb-1">
+                    <h3
+                      className={`font-title-md text-title-md text-on-surface truncate ${unread ? "font-bold" : "font-semibold"}`}
+                    >
+                      {contact.name}
+                    </h3>
+                    {contact.lastMessageAt && (
+                      <span className="font-label-sm text-label-sm text-outline flex-shrink-0 ml-2">
+                        {formatMessageDate(new Date(contact.lastMessageAt), lang)}
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex justify-between items-center gap-2">
+                    <p
+                      className={`font-body-md text-body-md truncate ${unread ? "text-on-surface font-semibold" : "text-on-surface-variant"}`}
+                    >
+                      {contact.lastMessagePreview ?? t("sayHello")}
+                    </p>
+                    {unread && (
+                      <span className="inline-flex items-center justify-center min-w-[22px] h-[22px] px-1.5 rounded-full bg-error text-on-error font-label-sm text-label-sm flex-shrink-0">
+                        {contact.unreadCount}
+                      </span>
+                    )}
+                  </div>
                 </div>
-              </div>
-            </button>
-          );
+              </button>
+            );
           })
         )}
       </div>

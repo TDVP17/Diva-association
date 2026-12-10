@@ -84,7 +84,7 @@ export async function AdminTopBar({
           className="relative w-10 h-10 flex items-center justify-center rounded-full hover:bg-white/10 transition-colors"
         >
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/icons/support-client.png" alt={t("messages")} className="w-6 h-6 object-contain" />
+          <img src="/icons/support-client.png?v=2" alt={t("messages")} className="w-7 h-7 object-contain" />
           {unreadMessages > 0 && (
             <span className="absolute top-1 right-1 min-w-[18px] h-[18px] px-1 bg-error text-on-error rounded-full font-label-sm text-[10px] font-bold flex items-center justify-center leading-none">
               {unreadMessages}

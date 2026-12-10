@@ -50,7 +50,7 @@ export function AdminBottomNav({
             <div className="relative inline-flex items-center justify-center">
               {item.href === "/admin/support" ? (
                 // eslint-disable-next-line @next/next/no-img-element
-                <img src="/icons/support-client.png" alt="" className="w-6 h-6 object-contain mb-1" />
+                <img src="/icons/support-client.png?v=2" alt="" className="w-6 h-6 object-contain mb-1" />
               ) : (
                 <span
                   className="material-symbols-outlined mb-1"

@@ -86,7 +86,7 @@ export function AdminSidebar({
             <div className="flex items-center gap-3 min-w-0">
               {item.href === "/admin/support" ? (
                 // eslint-disable-next-line @next/next/no-img-element
-                <img src="/icons/support-client.png" alt="" className="w-6 h-6 object-contain flex-shrink-0" />
+                <img src="/icons/support-client.png?v=2" alt="" className="w-7 h-7 object-contain flex-shrink-0" />
               ) : (
                 <span className="material-symbols-outlined flex-shrink-0">{item.icon}</span>
               )}
