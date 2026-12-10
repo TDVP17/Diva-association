@@ -81,58 +81,58 @@ export function CotisationHeroCard({
       : null;
 
   return (
-    <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#064e3b] via-[#064e3b] to-[#032e23] p-5 sm:p-6 text-white shadow-xl shadow-emerald-950/20 border border-emerald-500/20">
+    <section className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-[#064e3b] via-[#064e3b] to-[#032e23] p-3.5 sm:p-4 text-white shadow-lg shadow-emerald-950/15 border border-emerald-500/20">
       {/* Background glow decoration */}
-      <div className="absolute -right-12 -top-12 w-44 h-44 rounded-full bg-emerald-400/10 blur-2xl pointer-events-none" />
+      <div className="absolute -right-12 -top-12 w-36 h-36 rounded-full bg-emerald-400/10 blur-2xl pointer-events-none" />
 
       {/* Top Header Row */}
-      <div className="flex items-center justify-between gap-3 relative z-10">
-        <h1 className="text-base sm:text-lg font-bold text-white tracking-wide truncate flex-1 drop-shadow-xs">
+      <div className="flex items-center justify-between gap-2 relative z-10">
+        <h1 className="text-sm sm:text-base font-bold text-white tracking-tight truncate flex-1">
           {title}
         </h1>
-        <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-900/80 border border-emerald-400/30 text-emerald-300 font-semibold text-xs shadow-xs flex-shrink-0">
-          <span className={`w-2 h-2 rounded-full ${isStatusActive ? "bg-emerald-400 animate-pulse" : "bg-amber-400"}`} />
+        <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-900/80 border border-emerald-400/30 text-emerald-300 font-semibold text-[11px] flex-shrink-0">
+          <span className={`w-1.5 h-1.5 rounded-full ${isStatusActive ? "bg-emerald-400 animate-pulse" : "bg-amber-400"}`} />
           <span>{statusLabel}</span>
         </div>
       </div>
 
-      {/* Prominent Amount & Admin Fee */}
-      <div className="mt-3.5 mb-2 flex items-baseline flex-wrap gap-x-2.5 gap-y-1 relative z-10">
-        <div className="flex items-baseline flex-wrap gap-x-1.5 gap-y-0.5">
-          <span className="text-3xl sm:text-4xl font-black text-white tracking-tight drop-shadow-xs">
+      {/* Compact Amount & Admin Fee */}
+      <div className="mt-1.5 mb-1.5 flex items-baseline flex-wrap gap-x-2 gap-y-0.5 relative z-10">
+        <div className="flex items-baseline flex-wrap gap-x-1.5">
+          <span className="text-xl sm:text-2xl font-black text-white tracking-tight tabular-nums">
             {formatXAF(amount)}
           </span>
           {fee > 0 && (
             <span
               title={lang === "fr" ? `+ ${new Intl.NumberFormat("fr-FR").format(fee)} FCFA de frais` : `+ ${new Intl.NumberFormat("fr-FR").format(fee)} FCFA fee`}
-              className="text-sm sm:text-base font-bold text-emerald-300 drop-shadow-xs"
+              className="text-xs sm:text-sm font-bold text-emerald-300"
             >
               +{new Intl.NumberFormat("fr-FR").format(fee)}
             </span>
           )}
-          <span className="text-sm sm:text-base font-medium text-emerald-200/90 ml-1">
+          <span className="text-xs sm:text-sm font-medium text-emerald-200/90">
             {frequencySuffix}
           </span>
         </div>
       </div>
 
-      {/* Dates: Début (toujours visible) & Fin (visible UNIQUEMENT quand le tirage a été fait) */}
+      {/* Dates: Début & Fin side-by-side on one compact line */}
       {startDateLabel && (
-        <div className="relative z-10 mb-3 flex items-center gap-2 text-xs text-emerald-200/90 flex-wrap">
-          <div className="flex items-center gap-1 bg-emerald-950/60 px-2.5 py-1 rounded-lg border border-emerald-500/20">
-            <span className="material-symbols-outlined text-[14px] text-emerald-300">event</span>
+        <div className="relative z-10 mb-2 flex items-center gap-1.5 text-[11px] text-emerald-200/95 flex-wrap">
+          <div className="inline-flex items-center gap-1 bg-emerald-950/60 px-2 py-0.5 rounded-md border border-emerald-500/20">
+            <span className="material-symbols-outlined text-[12px] text-emerald-300">event</span>
             <span>
               {t("startsOnPrefix")}{" "}
-              <strong className="text-white font-bold">{startDateLabel}</strong>
+              <strong className="text-white font-semibold">{startDateLabel}</strong>
             </span>
           </div>
 
           {endDateLabel && (
-            <div className="flex items-center gap-1 bg-emerald-950/60 px-2.5 py-1 rounded-lg border border-emerald-500/20 animate-in fade-in duration-300">
-              <span className="material-symbols-outlined text-[14px] text-amber-300">event_available</span>
+            <div className="inline-flex items-center gap-1 bg-emerald-950/60 px-2 py-0.5 rounded-md border border-emerald-500/20">
+              <span className="material-symbols-outlined text-[12px] text-amber-300">event_available</span>
               <span>
                 {t("endsOnPrefix")}{" "}
-                <strong className="text-white font-bold">{endDateLabel}</strong>
+                <strong className="text-white font-semibold">{endDateLabel}</strong>
               </span>
             </div>
           )}
@@ -141,7 +141,7 @@ export function CotisationHeroCard({
 
       {/* Modern Progress Bar */}
       <div className="relative z-10 w-full">
-        <div className="w-full h-2.5 bg-[#022c22] rounded-full overflow-hidden p-0.5 shadow-inner">
+        <div className="w-full h-1.5 bg-[#022c22] rounded-full overflow-hidden">
           <div
             className="h-full rounded-full bg-gradient-to-r from-amber-400 via-lime-400 to-emerald-400 transition-all duration-700 ease-out"
             style={{ width: `${Math.min(100, Math.max(3, progressPct))}%` }}
@@ -150,14 +150,14 @@ export function CotisationHeroCard({
       </div>
 
       {/* Bottom Stats */}
-      <div className="mt-2.5 flex items-center justify-between text-xs relative z-10">
+      <div className="mt-1.5 flex items-center justify-between text-[11px] relative z-10">
         <span className="font-semibold text-emerald-100/90">
           {t("slotsContributedCount", {
             paid: String(paidCount),
             total: String(totalSlots),
           })}
         </span>
-        <span className="font-extrabold text-emerald-100">
+        <span className="font-bold text-emerald-100 tabular-nums">
           {t("potLabel")} : {formatXAF(totalPotAmount)}
         </span>
       </div>

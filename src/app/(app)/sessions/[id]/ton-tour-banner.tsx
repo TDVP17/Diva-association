@@ -62,16 +62,16 @@ export function TonTourBanner({
             router.push(`/sessions/${tontineSessionId}/draw`);
           }
         }}
-        className="bg-white rounded-2xl p-3.5 sm:p-4 shadow-sm border border-slate-100 flex items-center gap-3.5 my-3.5 cursor-pointer hover:bg-slate-50/80 active:scale-[0.99] transition-all select-none"
+        className="bg-white rounded-2xl p-2.5 sm:p-3 shadow-sm border border-slate-100 flex items-center gap-2.5 my-2 cursor-pointer hover:bg-slate-50/80 active:scale-[0.99] transition-all select-none"
       >
-        <div className="w-12 h-12 rounded-full bg-amber-100/90 flex items-center justify-center flex-shrink-0 text-2xl shadow-xs transition-transform hover:scale-110">
+        <div className="w-9 h-9 rounded-full bg-amber-100/90 flex items-center justify-center flex-shrink-0 text-lg shadow-xs">
           🎲
         </div>
         <div className="min-w-0 flex-1">
-          <p className="font-extrabold text-slate-900 text-sm sm:text-base leading-snug truncate">
+          <p className="font-bold text-slate-900 text-xs sm:text-sm leading-snug truncate">
             {headline}
           </p>
-          <p className="text-xs text-slate-500 font-medium truncate mt-0.5">
+          <p className="text-[11px] text-slate-500 font-medium truncate mt-0.5">
             {subtitle}
           </p>
         </div>
@@ -146,7 +146,7 @@ export function TonTourBanner({
       : `Payout order: ${mySlots.length} registered parts`;
 
     return (
-      <div className="bg-white rounded-2xl p-3.5 sm:p-4 shadow-sm border border-slate-100 my-3.5 select-none transition-all">
+      <div className="bg-white rounded-2xl p-2.5 sm:p-3 shadow-sm border border-slate-100 my-2 select-none transition-all">
         <div
           onClick={() => {
             playCelebrationSound();
@@ -160,20 +160,20 @@ export function TonTourBanner({
               setExpanded((prev) => !prev);
             }
           }}
-          className="flex items-center gap-3.5 cursor-pointer hover:bg-slate-50/60 rounded-xl transition-colors"
+          className="flex items-center gap-2.5 cursor-pointer hover:bg-slate-50/60 rounded-xl transition-colors"
         >
-          <div className="w-12 h-12 rounded-full bg-amber-100/90 flex items-center justify-center flex-shrink-0 text-2xl shadow-xs transition-transform hover:scale-110">
+          <div className="w-9 h-9 rounded-full bg-amber-100/90 flex items-center justify-center flex-shrink-0 text-lg shadow-xs">
             🎉
           </div>
           <div className="min-w-0 flex-1">
-            <p className="font-extrabold text-slate-900 text-sm sm:text-base leading-snug truncate">
+            <p className="font-bold text-slate-900 text-xs sm:text-sm leading-snug truncate">
               {headline}
             </p>
-            <p className="text-xs text-slate-500 font-medium truncate mt-0.5">
+            <p className="text-[11px] text-slate-500 font-medium truncate mt-0.5">
               {subtitle}
             </p>
           </div>
-          <span className="flex-shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200/80 text-xs font-semibold transition-colors">
+          <span className="flex-shrink-0 inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200/80 text-[11px] font-semibold transition-colors">
             <span>
               {expanded
                 ? lang === "fr"
@@ -183,7 +183,7 @@ export function TonTourBanner({
                 ? `Tours bouffe (${mySlots.length})`
                 : `Turns (${mySlots.length})`}
             </span>
-            <span className="material-symbols-outlined text-[16px]">
+            <span className="material-symbols-outlined text-[15px]">
               {expanded ? "expand_less" : "expand_more"}
             </span>
           </span>
@@ -320,26 +320,26 @@ export function TonTourBanner({
       onKeyDown={(e) => {
         if (e.key === "Enter" || e.key === " ") handleClick();
       }}
-      className="bg-white rounded-2xl p-3.5 sm:p-4 shadow-sm border border-slate-100 flex items-center gap-3.5 my-3.5 cursor-pointer hover:bg-slate-50/80 active:scale-[0.99] transition-all select-none"
+      className="bg-white rounded-2xl p-2.5 sm:p-3 shadow-sm border border-slate-100 flex items-center gap-2.5 my-2 cursor-pointer hover:bg-slate-50/80 active:scale-[0.99] transition-all select-none"
     >
-      <div className="w-12 h-12 rounded-full bg-amber-100/90 flex items-center justify-center flex-shrink-0 text-2xl shadow-xs transition-transform hover:scale-110">
+      <div className="w-9 h-9 rounded-full bg-amber-100/90 flex items-center justify-center flex-shrink-0 text-lg shadow-xs">
         🎉
       </div>
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-1.5 flex-wrap">
           {mySlots.length === 1 && mySlots[0]?.isPaidOut && (
-            <span className="material-symbols-outlined text-[16px] text-emerald-700">check_circle</span>
+            <span className="material-symbols-outlined text-[15px] text-emerald-700">check_circle</span>
           )}
-          <p className="font-extrabold text-slate-900 text-sm sm:text-base leading-snug truncate">
+          <p className="font-bold text-slate-900 text-xs sm:text-sm leading-snug truncate">
             {headline}
           </p>
           {mySlots.length === 1 && mySlots[0]?.isPaidOut && (
-            <span className="inline-flex items-center gap-0.5 text-[10px] px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300 font-bold">
+            <span className="inline-flex items-center gap-0.5 text-[10px] px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300 font-bold">
               {lang === "fr" ? "Bouffé ✓" : "Paid out ✓"}
             </span>
           )}
         </div>
-        <p className="text-xs text-slate-500 font-medium truncate mt-0.5">
+        <p className="text-[11px] text-slate-500 font-medium truncate mt-0.5">
           {subtitle}
         </p>
       </div>

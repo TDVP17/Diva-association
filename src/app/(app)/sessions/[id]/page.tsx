@@ -738,31 +738,31 @@ export default async function SessionDetailPage({
   return (
     <main className="fixed inset-x-0 top-16 bottom-20 md:bottom-0 md:left-60 z-20 flex flex-col bg-background overflow-hidden">
       {/* Static Header Block (Back button, Hero Card, Description, TonTourBanner) */}
-      <div className="flex-shrink-0 bg-background/95 backdrop-blur-md border-b border-outline-variant/40 px-container-padding pt-2 pb-2 max-h-[64dvh] md:max-h-[60dvh] overflow-y-auto overscroll-contain">
+      <div className="flex-shrink-0 bg-background/95 backdrop-blur-md border-b border-outline-variant/40 px-container-padding pt-1.5 pb-1.5 max-h-[56dvh] md:max-h-[54dvh] overflow-y-auto overscroll-contain">
         <div className="max-w-3xl lg:max-w-5xl mx-auto w-full">
           <SessionBackButton lang={lang} />
 
           {/* Bannière Espace Gestionnaire (Cotisation privée) */}
           {tontineSession.isPrivate && tontineSession.creatorId === userId && (
-            <div className="bg-gradient-to-r from-emerald-950 via-emerald-900 to-[#003528] text-white p-3.5 sm:p-4 rounded-2xl shadow-lg border border-[#efc25b]/40 mb-3 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2.5">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-[#efc25b]/20 flex items-center justify-center text-[#efc25b] shrink-0 font-bold text-lg border border-[#efc25b]/30">
+            <div className="bg-gradient-to-r from-emerald-950 via-emerald-900 to-[#003528] text-white p-2.5 sm:p-3 rounded-xl shadow-md border border-[#efc25b]/40 mb-2 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-lg bg-[#efc25b]/20 flex items-center justify-center text-[#efc25b] shrink-0 font-bold text-base border border-[#efc25b]/30">
                   👑
                 </div>
                 <div>
-                  <p className="text-[11px] uppercase tracking-wider font-bold text-[#efc25b]">
+                  <p className="text-[10px] uppercase tracking-wider font-bold text-[#efc25b]">
                     {lang === "fr" ? "Cotisation privée · Espace Gestionnaire" : "Private Tontine · Manager Space"}
                   </p>
-                  <p className="text-xs sm:text-sm font-bold text-white mt-0.5">
+                  <p className="text-xs font-bold text-white">
                     {lang === "fr" ? "Vous êtes le gestionnaire de cette cotisation" : "You are the manager of this tontine"}
                   </p>
                 </div>
               </div>
               <Link
                 href={`/private-tontines?manage=${tontineSession.id}`}
-                className="inline-flex items-center gap-2 px-4 py-2 bg-[#efc25b] hover:bg-[#d4a838] text-[#003528] rounded-xl font-bold text-xs shadow-md transition-all shrink-0 cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#efc25b] hover:bg-[#d4a838] text-[#003528] rounded-lg font-bold text-[11px] shadow-sm transition-all shrink-0 cursor-pointer"
               >
-                <span className="material-symbols-outlined text-[16px]">tune</span>
+                <span className="material-symbols-outlined text-[15px]">tune</span>
                 <span>{lang === "fr" ? "Gérer la cotisation" : "Manage tontine"}</span>
               </Link>
             </div>
@@ -785,12 +785,12 @@ export default async function SessionDetailPage({
           />
 
           {tontineSession.description && (
-            <details className="mt-2 max-w-xl mx-auto w-full px-1">
-              <summary className="cursor-pointer inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200/80 font-medium text-xs hover:bg-emerald-100 transition-colors shadow-2xs list-none [&::-webkit-details-marker]:hidden">
-                <span className="text-[13px]">✨</span>
+            <details className="mt-1.5 max-w-xl mx-auto w-full">
+              <summary className="cursor-pointer inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200/80 font-medium text-[11px] hover:bg-emerald-100 transition-colors shadow-2xs list-none [&::-webkit-details-marker]:hidden">
+                <span className="text-[12px]">✨</span>
                 <span>{t("seeDescription")}</span>
               </summary>
-              <p className="font-body-sm text-xs text-on-surface-variant mt-2 whitespace-pre-line leading-relaxed bg-surface-container-low/80 p-3 rounded-xl border border-surface-variant">
+              <p className="font-body-sm text-xs text-on-surface-variant mt-1.5 whitespace-pre-line leading-relaxed bg-surface-container-low/80 p-2.5 rounded-xl border border-surface-variant">
                 {tontineSession.description}
               </p>
             </details>

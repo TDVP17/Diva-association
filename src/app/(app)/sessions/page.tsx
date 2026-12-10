@@ -26,12 +26,34 @@ const TONTINE_LABELS: Record<string, string> = {
   QUARTERLY_25: "Every 3 Months (25th)",
 };
 
-const STATUS_STYLES: Record<string, string> = {
-  DRAFT: "bg-surface-container-high text-on-surface-variant",
-  DRAWING: "bg-secondary-fixed-dim/20 text-on-secondary-fixed-variant",
-  ACTIVE: "bg-primary/10 text-primary",
-  CLOSED: "bg-surface-container-high text-on-surface-variant",
+const STATUS_PILL_STYLES: Record<string, string> = {
+  DRAFT: "bg-slate-100 border-slate-200 text-slate-700",
+  DRAWING: "bg-amber-50 border-amber-200/70 text-amber-800",
+  ACTIVE: "bg-emerald-50 border-emerald-200/70 text-emerald-700",
+  CLOSED: "bg-slate-100 border-slate-200 text-slate-600",
 };
+
+const STATUS_DOT_STYLES: Record<string, string> = {
+  DRAFT: "bg-slate-400",
+  DRAWING: "bg-amber-500",
+  ACTIVE: "bg-emerald-500",
+  CLOSED: "bg-slate-400",
+};
+
+const MINI_AVATAR_COLORS = [
+  "bg-emerald-100 text-emerald-700",
+  "bg-amber-100 text-amber-700",
+  "bg-slate-800 text-white",
+  "bg-emerald-600 text-white",
+];
+
+function getMemberInitials(name?: string | null): string {
+  const clean = (name || "").trim();
+  if (!clean) return "M";
+  const parts = clean.split(/\s+/);
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0] ?? ""}${parts[parts.length - 1][0] ?? ""}`.toUpperCase();
+}
 
 export default async function SessionsPage() {
   const session = await auth();
@@ -112,8 +134,18 @@ export default async function SessionsPage() {
         select: {
           status: true,
           slotCount: true,
+          user: { select: { name: true } },
           slots: { select: { id: true } },
         },
+      },
+      payouts: {
+        where: {
+          OR: [
+            { releasedAt: { not: null } },
+            { status: { in: ["CONFIRMED", "RELEASED"] } },
+          ],
+        },
+        select: { id: true },
       },
     },
     orderBy: { startDate: "asc" },
@@ -147,6 +179,15 @@ export default async function SessionsPage() {
     const totalSlots = approvedSlotsCount > 0
       ? approvedSlotsCount
       : (s.maxSlots ? Number(s.maxSlots) : (s.validatedMembersCount || 1));
+    const releasedPayoutsCount = s.payouts?.length ?? 0;
+    const progressPct = totalSlots > 0
+      ? Math.min(100, Math.round((releasedPayoutsCount / totalSlots) * 100))
+      : 0;
+    const avatarNames = approvedMemberships
+      .slice(0, 3)
+      .map((m) => m.user?.name)
+      .filter((n): n is string => Boolean(n));
+
     return {
       id: s.id,
       title: s.title || TONTINE_LABELS[s.type] || s.type,
@@ -154,6 +195,8 @@ export default async function SessionsPage() {
       startDate: s.startDate,
       membersCount,
       totalSlots,
+      progressPct,
+      avatarNames,
       amount: Number(s.amount),
       fee: Number(s.fee),
       isFull,
@@ -168,275 +211,427 @@ export default async function SessionsPage() {
   const finesCheck = await checkUserFinesForJoining(session.user.id);
 
   return (
-    <main className="px-container-padding py-stack-gap-lg max-w-3xl lg:max-w-6xl mx-auto w-full flex flex-col gap-section-margin">
+    <main className="px-4 pt-4 pb-24 max-w-3xl lg:max-w-5xl mx-auto w-full flex flex-col gap-5">
+      {/* Page Header & 2-Column Balanced Action Row */}
       <section>
-        <div className="sticky top-16 z-30 bg-background py-2 -mx-container-padding px-container-padding mb-stack-gap-md flex items-center justify-between gap-2 flex-wrap">
-          <h2 className="font-title-md text-title-md text-primary">{t("mySessions")}</h2>
-          <div className="flex items-center gap-2">
-            <Link
-              href="/private-tontines"
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-50 border border-amber-300/80 text-amber-900 font-label-sm text-label-sm font-semibold hover:bg-amber-100 transition-colors flex-shrink-0"
-            >
-              <span className="material-symbols-outlined text-[16px]">lock</span>
-              {lang === "fr" ? "Créer ma cotisation" : "Create My Cotisation"}
-            </Link>
-            {myCotisations.length > 0 && (
-              <Link
-                href="/global-payment"
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-primary/10 text-primary font-label-sm text-label-sm hover:bg-primary/20 transition-colors flex-shrink-0"
-              >
-                <span className="material-symbols-outlined text-[16px]">account_balance_wallet</span>
-                {t("globalPaymentNavLabel")}
-              </Link>
-            )}
-          </div>
+        <div className="mb-3">
+          <h1 className="font-extrabold text-xl sm:text-2xl tracking-tight text-slate-900">
+            {t("mySessions")}
+          </h1>
         </div>
+        <div className={myCotisations.length > 0 ? "grid grid-cols-2 gap-2.5" : "flex"}>
+          <Link
+            href="/private-tontines"
+            className="flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 text-white font-semibold text-xs shadow-sm hover:from-amber-600 hover:to-amber-700 active:scale-[0.98] transition"
+          >
+            <span className="material-symbols-outlined text-[16px] shrink-0">add</span>
+            <span className="truncate">
+              {lang === "fr" ? "Créer ma cotisation" : "Create Cotisation"}
+            </span>
+          </Link>
+          {myCotisations.length > 0 && (
+            <Link
+              href="/global-payment"
+              className="flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-slate-900 text-white font-semibold text-xs shadow-sm hover:bg-slate-800 active:scale-[0.98] transition"
+            >
+              <span className="material-symbols-outlined text-[16px] text-emerald-400 shrink-0">
+                account_balance_wallet
+              </span>
+              <span className="truncate">{t("globalPaymentNavLabel")}</span>
+            </Link>
+          )}
+        </div>
+      </section>
+
+      {/* Section 1: Mes cotisations */}
+      <section>
         {myCotisations.length === 0 ? (
-          <div className="bg-white rounded-xl p-8 text-center shadow-[0px_4px_20px_rgba(30,41,59,0.05)] border border-surface-variant flex flex-col items-center gap-stack-gap-sm">
-            <span className="material-symbols-outlined text-outline text-[40px]">group_add</span>
-            <p className="font-body-md text-body-md text-on-surface-variant">{t("notJoinedYet")}</p>
+          <div className="bg-white rounded-2xl p-6 text-center shadow-sm border border-slate-200/90 flex flex-col items-center gap-2">
+            <span className="material-symbols-outlined text-slate-400 text-[34px]">group_add</span>
+            <p className="text-xs sm:text-sm text-slate-500 font-medium">{t("notJoinedYet")}</p>
           </div>
         ) : (
-          <div className="flex flex-col gap-stack-gap-md lg:grid lg:grid-cols-2 xl:grid-cols-3 lg:gap-stack-gap-md">
-            {myCotisations.map((m) => (
-              <SessionCardLink
-                key={m.id}
-                href={`/sessions/${m.tontineSession.id}`}
-                className="group relative bg-white rounded-2xl p-3.5 sm:p-4 shadow-sm border-2 border-emerald-900/20 hover:border-emerald-700 flex items-center justify-between transition-all duration-150 active:scale-[0.98] active:bg-emerald-50/80 active:border-emerald-700 active:shadow-inner"
-              >
-                <div>
-                  <h3 className="text-sm font-semibold text-on-surface group-hover:text-primary transition-colors">
-                    {m.tontineSession.title || TONTINE_LABELS[m.tontineSession.type]}
-                  </h3>
-                  {m.tontineSession.description && (
-                    <DescriptionPill
-                      description={m.tontineSession.description}
-                      label={t("seeDescription")}
-                    />
-                  )}
-                  <p className="text-xs text-on-surface-variant mt-0.5">
-                    {m.status === "APPROVED"
-                      ? m.slotCount === null
-                        ? t("selectSlotsToStart")
-                        : `${m.slots.length} ${t("slotsRegistered")}`
-                      : m.status === "PENDING"
-                        ? t("awaitingApproval")
-                        : m.status === "BANNED"
-                          ? (lang === "fr" ? "Accès banni" : "Access banned")
-                          : (lang === "fr" ? "Demande refusée (cliquez pour redemander)" : "Rejected (tap to re-apply)")}
-                  </p>
-                  {(() => {
-                    const fallback = getTontineConfig(m.tontineSession.type);
-                    const fAmount = m.tontineSession.fineAmountPerPeriod
-                      ? Number(m.tontineSession.fineAmountPerPeriod)
-                      : (fallback?.fineAmountPerPeriod ?? 500);
-                    const fInterval = m.tontineSession.fineIntervalHours ?? fallback?.fineIntervalHours ?? 24;
-                    const lTime = m.tontineSession.limitTime || "18:30";
-                    return (
-                      <FineRulePill
-                        fineAmount={fAmount}
-                        fineIntervalHours={fInterval}
-                        limitTime={lTime}
-                        lang={lang}
-                      />
-                    );
-                  })()}
-                </div>
-                <div className="relative z-10 flex items-center gap-1 flex-shrink-0">
-                  {(() => {
-                    const allSlots = m.tontineSession.memberships?.flatMap((mem) => mem.slots) ?? [];
-                    const isDrawDone =
-                      m.tontineSession.status === "ACTIVE" ||
-                      (allSlots.length > 0 && allSlots.every((s) => s.officialPosition !== null));
-                    const effectiveStatus = isDrawDone ? "ACTIVE" : m.tontineSession.status;
+          <div className="flex flex-col gap-3 lg:grid lg:grid-cols-2 xl:grid-cols-3 lg:gap-3.5">
+            {myCotisations.map((m) => {
+              const allSlots = m.tontineSession.memberships?.flatMap((mem) => mem.slots) ?? [];
+              const isDrawDone =
+                m.tontineSession.status === "ACTIVE" ||
+                (allSlots.length > 0 && allSlots.every((s) => s.officialPosition !== null));
+              const effectiveStatus = isDrawDone ? "ACTIVE" : m.tontineSession.status;
 
-                    return (
+              const fallback = getTontineConfig(m.tontineSession.type);
+              const fAmount = m.tontineSession.fineAmountPerPeriod
+                ? Number(m.tontineSession.fineAmountPerPeriod)
+                : (fallback?.fineAmountPerPeriod ?? 500);
+              const fInterval = m.tontineSession.fineIntervalHours ?? fallback?.fineIntervalHours ?? 24;
+              const lTime = m.tontineSession.limitTime || "18:30";
+
+              const slotSubtitle =
+                m.status === "APPROVED"
+                  ? m.slotCount === null
+                    ? t("selectSlotsToStart")
+                    : `${m.slots.length} ${t("slotsRegistered")}`
+                  : m.status === "PENDING"
+                    ? t("awaitingApproval")
+                    : m.status === "BANNED"
+                      ? (lang === "fr" ? "Accès banni" : "Access banned")
+                      : (lang === "fr" ? "Demande refusée" : "Rejected");
+
+              return (
+                <SessionCardLink
+                  key={m.id}
+                  href={`/sessions/${m.tontineSession.id}`}
+                  className="group relative overflow-hidden bg-white rounded-2xl border border-slate-200/90 shadow-sm hover:border-emerald-300/80 p-3.5 transition-all duration-150 active:scale-[0.99] flex flex-col justify-between"
+                >
+                  {/* Subtle top gradient accent bar */}
+                  <div className="absolute top-0 inset-x-0 h-1 bg-gradient-to-r from-emerald-500 via-teal-500 to-amber-400" />
+
+                  {/* Top Row: Calendar Badge + Title + Status Pill */}
+                  <div className="flex items-start justify-between gap-2.5 pt-0.5">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="w-9 h-9 rounded-xl bg-emerald-50 border border-emerald-100 text-emerald-600 flex items-center justify-center shrink-0">
+                        <span className="material-symbols-outlined text-[18px]">calendar_month</span>
+                      </div>
+                      <div className="min-w-0">
+                        <h2 className="font-bold text-sm text-slate-900 leading-tight truncate group-hover:text-emerald-700 transition-colors">
+                          {m.tontineSession.title || TONTINE_LABELS[m.tontineSession.type]}
+                        </h2>
+                        <p className="text-[11px] font-medium text-slate-500 mt-0.5 truncate">
+                          {slotSubtitle}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-1 shrink-0">
                       <span
-                        className={`text-[11px] font-semibold px-2 py-0.5 rounded pointer-events-none ${STATUS_STYLES[effectiveStatus]}`}
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border text-[10px] font-semibold pointer-events-none ${
+                          STATUS_PILL_STYLES[effectiveStatus] ?? STATUS_PILL_STYLES.DRAFT
+                        }`}
                       >
+                        <span
+                          className={`w-1.5 h-1.5 rounded-full ${
+                            STATUS_DOT_STYLES[effectiveStatus] ?? STATUS_DOT_STYLES.DRAFT
+                          }`}
+                        />
                         {t(sessionStatusKey(effectiveStatus))}
                       </span>
-                    );
-                  })()}
-                  {m.tontineSession.status === "CLOSED" && (
-                    <HideClosedSessionButton membershipId={m.id} lang={lang} />
-                  )}
-                </div>
-              </SessionCardLink>
-            ))}
+                      {m.tontineSession.status === "CLOSED" && (
+                        <HideClosedSessionButton membershipId={m.id} lang={lang} />
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Subtle Divider */}
+                  <div className="my-2.5 border-t border-slate-100" />
+
+                  {/* Bottom Row: Compact Fines Pill + Description Link */}
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <FineRulePill
+                      fineAmount={fAmount}
+                      fineIntervalHours={fInterval}
+                      limitTime={lTime}
+                      lang={lang}
+                      compact
+                    />
+                    {m.tontineSession.description && (
+                      <DescriptionPill
+                        description={m.tontineSession.description}
+                        label={t("seeDescription")}
+                        variant="link"
+                        showArrow
+                      />
+                    )}
+                  </div>
+                </SessionCardLink>
+              );
+            })}
           </div>
         )}
       </section>
 
+      {/* Section 2: Cotisations disponibles */}
       <section>
-        <h2 className="font-title-md text-title-md text-primary mb-stack-gap-md">{t("openCotisations")}</h2>
+        <div className="flex items-center justify-between mb-2.5">
+          <h2 className="font-bold text-sm sm:text-base text-slate-900">{t("openCotisations")}</h2>
+        </div>
+
         {!finesCheck.canJoin && (
-          <div className="mb-stack-gap-md bg-amber-500/10 border border-amber-500/30 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex items-start gap-2.5">
-              <span className="material-symbols-outlined text-amber-700 text-2xl flex-shrink-0 mt-0.5">warning</span>
+          <div className="mb-3 bg-amber-50/90 border border-amber-300/80 rounded-2xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+            <div className="flex items-start gap-2">
+              <span className="material-symbols-outlined text-amber-700 text-xl flex-shrink-0 mt-0.5">warning</span>
               <div>
-                <p className="font-label-md text-label-md font-bold text-amber-900">
+                <p className="text-xs font-bold text-amber-900">
                   {lang === "fr" ? "Amendes impayées à régulariser" : "Outstanding Fines to Settle"}
                 </p>
-                <p className="font-body-sm text-body-sm text-amber-800">
+                <p className="text-[11px] text-amber-800 leading-relaxed">
                   {lang === "fr"
-                    ? `Vous avez des amendes impayées (${formatXAF(finesCheck.totalUnpaidAmount)}). Selon les règles de l'association, toutes vos amendes doivent être impérativement soldées avant de pouvoir intégrer une nouvelle cotisation.`
-                    : `You have unpaid fines (${formatXAF(finesCheck.totalUnpaidAmount)}). All fines must be settled before joining a new cotisation.`}
+                    ? `Vous avez des amendes impayées (${formatXAF(finesCheck.totalUnpaidAmount)}). Régularisez vos amendes avant d'intégrer une nouvelle cotisation.`
+                    : `You have unpaid fines (${formatXAF(finesCheck.totalUnpaidAmount)}). Settle all fines before joining a new cotisation.`}
                 </p>
               </div>
             </div>
             <Link
               href="/fines"
-              className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-label-sm text-label-sm transition-colors flex-shrink-0 shadow-sm"
+              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold transition-colors flex-shrink-0 shadow-xs"
             >
-              <span className="material-symbols-outlined text-[16px]">payments</span>
+              <span className="material-symbols-outlined text-[15px]">payments</span>
               {lang === "fr" ? "Régulariser mes amendes" : "Settle My Fines"}
             </Link>
           </div>
         )}
+
         {browsable.length === 0 ? (
-          <div className="bg-white rounded-xl p-8 text-center shadow-[0px_4px_20px_rgba(30,41,59,0.05)] border border-surface-variant flex flex-col items-center gap-stack-gap-sm">
-            <span className="material-symbols-outlined text-outline text-[40px]">event_busy</span>
-            <p className="font-body-md text-body-md text-on-surface-variant">{t("noOpenCotisations")}</p>
+          <div className="bg-white rounded-2xl p-6 text-center shadow-sm border border-slate-200/90 flex flex-col items-center gap-2">
+            <span className="material-symbols-outlined text-slate-400 text-[34px]">event_busy</span>
+            <p className="text-xs sm:text-sm text-slate-500 font-medium">{t("noOpenCotisations")}</p>
           </div>
         ) : (
-          <div className="flex flex-col gap-stack-gap-md lg:grid lg:grid-cols-2 xl:grid-cols-3 lg:gap-stack-gap-md">
-            {browsable.map((s) => (
-              <SessionCardLink
-                key={s.id}
-                href={`/sessions/${s.id}`}
-                className="group relative bg-white rounded-2xl p-3.5 sm:p-4 shadow-sm border-2 border-emerald-900/20 hover:border-emerald-700 flex items-center justify-between transition-all duration-150 active:scale-[0.98] active:bg-emerald-50/80 active:border-emerald-700 active:shadow-inner"
-              >
-                <div>
-                  <h3 className="text-sm font-semibold text-on-surface group-hover:text-primary transition-colors">
-                    {s.title || TONTINE_LABELS[s.type]}
-                  </h3>
-                  {s.description && (
-                    <DescriptionPill
-                      description={s.description}
-                      label={t("seeDescription")}
+          <div className="flex flex-col gap-3 lg:grid lg:grid-cols-2 xl:grid-cols-3 lg:gap-3.5">
+            {browsable.map((s) => {
+              const approvedMemberships = s.memberships.filter((m) => m.status === "APPROVED");
+              const approvedDbCount = approvedMemberships.length;
+              const membersCount = approvedDbCount > 0 ? approvedDbCount : (s.validatedMembersCount ?? 0);
+              const avatarNames = approvedMemberships
+                .slice(0, 2)
+                .map((m) => m.user?.name)
+                .filter((n): n is string => Boolean(n));
+              const fallback = getTontineConfig(s.type);
+              const fAmount = s.fineAmountPerPeriod
+                ? Number(s.fineAmountPerPeriod)
+                : (fallback?.fineAmountPerPeriod ?? 500);
+              const fInterval = s.fineIntervalHours ?? fallback?.fineIntervalHours ?? 24;
+              const lTime = s.limitTime || "18:30";
+
+              return (
+                <SessionCardLink
+                  key={s.id}
+                  href={`/sessions/${s.id}`}
+                  className="group relative bg-white rounded-2xl border border-slate-200/90 shadow-sm hover:border-slate-300 p-3.5 space-y-2.5 transition-all duration-150 active:scale-[0.99]"
+                >
+                  {/* Card Header */}
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <h3 className="font-bold text-sm sm:text-base text-slate-900 group-hover:text-emerald-700 transition-colors truncate">
+                        {s.title || TONTINE_LABELS[s.type]}
+                      </h3>
+                      {s.description && (
+                        <DescriptionPill
+                          description={s.description}
+                          label={t("seeDescription")}
+                          variant="link"
+                        />
+                      )}
+                    </div>
+                    <span className="w-7 h-7 rounded-full bg-slate-50 flex items-center justify-center text-slate-400 group-hover:text-slate-600 shrink-0">
+                      <span className="material-symbols-outlined text-[18px]">chevron_right</span>
+                    </span>
+                  </div>
+
+                  {/* Members & Start Date */}
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
+                    <div className="flex items-center gap-2">
+                      {membersCount > 0 && (
+                        <div className="flex -space-x-1.5">
+                          {(avatarNames.length > 0 ? avatarNames : ["A", "B"].slice(0, Math.min(2, membersCount))).map(
+                            (name, idx) => (
+                              <span
+                                key={`${s.id}-av-${idx}`}
+                                className={`w-6 h-6 rounded-full font-bold text-[10px] flex items-center justify-center ring-2 ring-white ${
+                                  MINI_AVATAR_COLORS[idx % MINI_AVATAR_COLORS.length]
+                                }`}
+                              >
+                                {getMemberInitials(name)}
+                              </span>
+                            ),
+                          )}
+                          {membersCount > 2 && (
+                            <span className="w-6 h-6 rounded-full bg-slate-200 text-slate-700 font-bold text-[9px] flex items-center justify-center ring-2 ring-white">
+                              +{membersCount - 2}
+                            </span>
+                          )}
+                        </div>
+                      )}
+                      {membersCount > 0 && (
+                        <span className="text-xs font-medium text-slate-700">
+                          {t("validatedMembersCount", { count: String(membersCount) })}
+                        </span>
+                      )}
+                    </div>
+                    <div className="inline-flex items-center gap-1 text-[11px] text-slate-500">
+                      <span className="material-symbols-outlined text-[14px] text-slate-400">calendar_month</span>
+                      <span>
+                        {t("startsOn")}{" "}
+                        {s.startDate.toLocaleDateString(lang === "fr" ? "fr-FR" : "en-US", {
+                          day: "numeric",
+                          month: "short",
+                          year: "numeric",
+                        })}
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Financial Display Box */}
+                  <div className="bg-slate-50/80 rounded-xl p-2.5 sm:p-3 border border-slate-100 flex items-center justify-between gap-2 flex-wrap">
+                    <div>
+                      <span className="font-extrabold text-lg text-slate-900 tabular-nums block leading-tight">
+                        {formatXAF(Number(s.amount))}
+                      </span>
+                      <span className="block text-[11px] font-medium text-slate-500 mt-0.5">
+                        {t("plusFeeSuffix", { fee: formatXAF(Number(s.fee)) })}
+                      </span>
+                    </div>
+                    <FineRulePill
+                      fineAmount={fAmount}
+                      fineIntervalHours={fInterval}
+                      limitTime={lTime}
+                      lang={lang}
+                      compact
                     />
-                  )}
-                  <p className="text-xs text-on-surface-variant mt-0.5">
-                    {t("startsOn")} {s.startDate.toLocaleDateString(lang === "fr" ? "fr-FR" : "en-US", { day: "numeric", month: "short", year: "numeric" })}
-                  </p>
-                  {(() => {
-                    const approvedMemberships = s.memberships.filter((m) => m.status === "APPROVED");
-                    const approvedDbCount = approvedMemberships.length;
-                    const membersCount = approvedDbCount > 0 ? approvedDbCount : (s.validatedMembersCount ?? 0);
-                    return (
-                      <>
-                        {membersCount > 0 && (
-                          <p className="text-xs text-primary mt-0.5">
-                            {t("validatedMembersCount", {
-                              count: String(membersCount),
-                            })}
-                          </p>
-                        )}
-                        <p className="text-xs text-on-surface-variant mt-1 flex items-center gap-1 flex-wrap">
-                          <span className="font-numeric-data text-on-surface font-semibold">{formatXAF(Number(s.amount))}</span>
-                          <span>{t("plusFeeSuffix", { fee: formatXAF(Number(s.fee)) })}</span>
-                        </p>
-                        {(() => {
-                          const fallback = getTontineConfig(s.type);
-                          const fAmount = s.fineAmountPerPeriod
-                            ? Number(s.fineAmountPerPeriod)
-                            : (fallback?.fineAmountPerPeriod ?? 500);
-                          const fInterval = s.fineIntervalHours ?? fallback?.fineIntervalHours ?? 24;
-                          const lTime = s.limitTime || "18:30";
-                          return (
-                            <FineRulePill
-                              fineAmount={fAmount}
-                              fineIntervalHours={fInterval}
-                              limitTime={lTime}
-                              lang={lang}
-                            />
-                          );
-                        })()}
-                      </>
-                    );
-                  })()}
-                </div>
-                <span className="material-symbols-outlined text-outline text-[20px]">chevron_right</span>
-              </SessionCardLink>
-            ))}
+                  </div>
+                </SessionCardLink>
+              );
+            })}
           </div>
         )}
       </section>
 
+      {/* Section 3: Cotisations en cours */}
       <section>
-        <h2 className="font-title-md text-title-md text-primary mb-stack-gap-md">{t("activeCotisations")}</h2>
+        <div className="flex items-center justify-between mb-2.5">
+          <h2 className="font-bold text-sm sm:text-base text-slate-900">{t("activeCotisations")}</h2>
+        </div>
+
         {activeCotisationsList.length === 0 ? (
-          <div className="bg-white rounded-xl p-8 border border-surface-variant text-center">
-            <p className="font-label-sm text-label-sm text-on-surface-variant">
-              {t("noActiveCotisations")}
-            </p>
+          <div className="bg-white rounded-2xl p-6 border border-slate-200/90 text-center">
+            <p className="text-xs text-slate-500 font-medium">{t("noActiveCotisations")}</p>
           </div>
         ) : (
-          <div className="flex flex-col gap-stack-gap-md lg:grid lg:grid-cols-2 xl:grid-cols-3 lg:gap-stack-gap-md">
-            {activeCotisationsList.map((c) => (
-              <SessionCardLink
-                key={c.id}
-                href={`/sessions/${c.id}`}
-                className="group relative bg-white rounded-2xl p-3.5 sm:p-4 shadow-sm border-2 border-emerald-900/20 hover:border-emerald-700 flex items-center justify-between transition-all duration-150 active:scale-[0.98] active:bg-emerald-50/80 active:border-emerald-700 active:shadow-inner h-full"
-              >
-                <div>
-                  <h3 className="text-sm font-semibold text-on-surface group-hover:text-primary transition-colors">
-                    {c.title}
-                  </h3>
-                  {c.description && (
-                    <DescriptionPill
-                      description={c.description}
-                      label={t("seeDescription")}
-                    />
-                  )}
-                  <p className="text-xs text-on-surface-variant mt-0.5">
-                    {t("startsOn")}{" "}
-                    {c.startDate.toLocaleDateString(lang === "fr" ? "fr-FR" : "en-US", {
-                      day: "numeric",
-                      month: "short",
-                      year: "numeric",
-                    })}
-                  </p>
-                  <p className="text-xs text-primary mt-0.5">
-                    {t("validatedMembersCount", { count: String(c.membersCount) })}
-                  </p>
-                  <p className="text-xs text-on-surface-variant mt-1 flex items-center gap-1 flex-wrap">
-                    <span className="font-numeric-data text-on-surface font-semibold">{formatXAF(c.amount)}</span>
-                    <span>{t("plusFeeSuffix", { fee: formatXAF(c.fee) })}</span>
-                  </p>
-                  {(() => {
-                    const pot = Math.round(c.totalSlots * (c.amount + 0.25 * (c.fee ?? 0)));
-                    return (
+          <div className="flex flex-col gap-3 lg:grid lg:grid-cols-2 xl:grid-cols-3 lg:gap-3.5">
+            {activeCotisationsList.map((c) => {
+              const fallback = getTontineConfig(c.type);
+              const fAmount = c.fineAmountPerPeriod ?? fallback?.fineAmountPerPeriod ?? 500;
+              const fInterval = c.fineIntervalHours ?? fallback?.fineIntervalHours ?? 24;
+              const lTime = c.limitTime || "18:30";
+              const pot = Math.round(c.totalSlots * (c.amount + 0.25 * (c.fee ?? 0)));
+
+              return (
+                <SessionCardLink
+                  key={c.id}
+                  href={`/sessions/${c.id}`}
+                  className="group relative bg-white rounded-2xl border border-slate-200/90 shadow-sm hover:border-slate-300 p-3.5 space-y-2.5 transition-all duration-150 active:scale-[0.99] h-full flex flex-col justify-between"
+                >
+                  <div className="space-y-2.5">
+                    {/* Card Header */}
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <h3 className="font-bold text-sm sm:text-base text-slate-900 group-hover:text-emerald-700 transition-colors truncate">
+                          {c.title}
+                        </h3>
+                        {c.description && (
+                          <DescriptionPill
+                            description={c.description}
+                            label={t("seeDescription")}
+                            variant="link"
+                          />
+                        )}
+                      </div>
+                      <span
+                        className={`px-2.5 py-0.5 rounded-full text-white text-[10px] font-bold tracking-wider uppercase shrink-0 ${
+                          c.isActive ? "bg-emerald-600" : "bg-red-600"
+                        }`}
+                      >
+                        {c.isActive ? t("tagActiveStatus") : (c.isFull ? t("tagFullStatus") : t("tagActiveStatus"))}
+                      </span>
+                    </div>
+
+                    {/* Members & Start Date */}
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
+                      <div className="flex items-center gap-2">
+                        {c.membersCount > 0 && (
+                          <div className="flex -space-x-1.5">
+                            {(c.avatarNames.length > 0
+                              ? c.avatarNames
+                              : ["A", "B", "C"].slice(0, Math.min(3, c.membersCount))
+                            ).map((name, idx) => (
+                              <span
+                                key={`${c.id}-av-${idx}`}
+                                className={`w-6 h-6 rounded-full font-bold text-[10px] flex items-center justify-center ring-2 ring-white ${
+                                  MINI_AVATAR_COLORS[(idx + 2) % MINI_AVATAR_COLORS.length]
+                                }`}
+                              >
+                                {getMemberInitials(name)}
+                              </span>
+                            ))}
+                            {c.membersCount > 3 && (
+                              <span className="w-6 h-6 rounded-full bg-slate-200 text-slate-700 font-bold text-[9px] flex items-center justify-center ring-2 ring-white">
+                                +{c.membersCount - 3}
+                              </span>
+                            )}
+                          </div>
+                        )}
+                        <span className="text-xs font-medium text-slate-700">
+                          {t("validatedMembersCount", { count: String(c.membersCount) })}
+                        </span>
+                      </div>
+                      <div className="inline-flex items-center gap-1 text-[11px] text-slate-500">
+                        <span className="material-symbols-outlined text-[14px] text-slate-400">calendar_month</span>
+                        <span>
+                          {t("startsOn")}{" "}
+                          {c.startDate.toLocaleDateString(lang === "fr" ? "fr-FR" : "en-US", {
+                            day: "numeric",
+                            month: "short",
+                            year: "numeric",
+                          })}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Financial Display + Cycle Progress Box */}
+                  <div className="bg-slate-50/80 rounded-xl p-2.5 sm:p-3 border border-slate-100 space-y-2">
+                    <div className="flex items-baseline justify-between gap-2">
+                      <span className="font-extrabold text-lg text-slate-900 tabular-nums">
+                        {formatXAF(c.amount)}
+                      </span>
+                      <span className="text-[11px] font-medium text-slate-500">
+                        {t("plusFeeSuffix", { fee: formatXAF(c.fee) })}
+                      </span>
+                    </div>
+
+                    {/* Subtle Cycle Progress Bar */}
+                    <div>
+                      <div className="flex items-center justify-between text-[11px] font-medium text-slate-500 mb-1">
+                        <span>{lang === "fr" ? "Progression du cycle" : "Cycle progress"}</span>
+                        <span className="text-emerald-600 font-semibold tabular-nums">
+                          {c.progressPct}%
+                        </span>
+                      </div>
+                      <div className="w-full h-1.5 bg-slate-200 rounded-full overflow-hidden">
+                        <div
+                          className="h-full bg-gradient-to-r from-emerald-500 to-teal-500 rounded-full"
+                          style={{ width: `${Math.max(4, c.progressPct)}%` }}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-1.5 flex-wrap pt-0.5">
                       <PotAmountBadge potAmount={pot} label={t("totalPotToEat")} />
-                    );
-                  })()}
-                  <p className="text-xs text-red-600 font-semibold mt-1.5 flex items-center gap-1">
-                    <span className="material-symbols-outlined text-[15px]">block</span>
-                    {t("newMemberNotAllowed")}
-                  </p>
-                  {(() => {
-                    const fallback = getTontineConfig(c.type);
-                    const fAmount = c.fineAmountPerPeriod ?? fallback?.fineAmountPerPeriod ?? 500;
-                    const fInterval = c.fineIntervalHours ?? fallback?.fineIntervalHours ?? 24;
-                    const lTime = c.limitTime || "18:30";
-                    return (
                       <FineRulePill
                         fineAmount={fAmount}
                         fineIntervalHours={fInterval}
                         limitTime={lTime}
                         lang={lang}
+                        compact
                       />
-                    );
-                  })()}
-                </div>
-                <div className="flex flex-col items-end gap-1 flex-shrink-0">
-                  <span className={`text-[11px] font-bold tracking-wide uppercase px-2 py-0.5 rounded shadow-sm ${c.isActive ? "bg-emerald-600 text-white" : "bg-red-600 text-white"}`}>
-                    {c.isActive ? t("tagActiveStatus") : (c.isFull ? t("tagFullStatus") : t("tagActiveStatus"))}
-                  </span>
-                </div>
-              </SessionCardLink>
-            ))}
+                    </div>
+                    <p className="text-[11px] text-red-600 font-semibold flex items-center gap-1">
+                      <span className="material-symbols-outlined text-[14px]">block</span>
+                      <span>{t("newMemberNotAllowed")}</span>
+                    </p>
+                  </div>
+                </SessionCardLink>
+              );
+            })}
           </div>
         )}
       </section>

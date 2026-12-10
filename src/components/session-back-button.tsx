@@ -11,13 +11,13 @@ export function SessionBackButton({ lang }: { lang: Lang }) {
   const router = useRouter();
 
   return (
-    <div className="pb-1.5">
+    <div className="pb-1">
       <button
         type="button"
         onClick={() => router.back()}
-        className="inline-flex items-center gap-1 font-label-md text-label-md text-on-surface-variant hover:text-primary transition-colors -ml-1 px-1 py-1 rounded cursor-pointer"
+        className="inline-flex items-center gap-1 font-label-md text-xs text-on-surface-variant hover:text-primary transition-colors -ml-1 px-1 py-0.5 rounded cursor-pointer"
       >
-        <span className="material-symbols-outlined text-[20px]">arrow_back</span>
+        <span className="material-symbols-outlined text-[18px]">arrow_back</span>
         {translate(lang, "goBack")}
       </button>
     </div>
