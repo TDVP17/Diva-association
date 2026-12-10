@@ -15,6 +15,8 @@ export function DashboardClient({
   accessDeniedError?: boolean;
 }) {
   const { member, wallet, statistics, nextContribution, sessions, recentTransactions, loan, notifications } = data;
+  const isFr = lang === "fr";
+  const locale = isFr ? "fr-FR" : "en-US";
 
   return (
     <div className="flex flex-col gap-5 max-w-xl mx-auto w-full pb-6">
@@ -39,11 +41,11 @@ export function DashboardClient({
       <div className="flex items-center justify-between gap-3 pt-1">
         <div className="min-w-0">
           <h1 className="text-lg sm:text-xl font-extrabold text-[#003528] tracking-tight flex items-center gap-1.5">
-            <span>Coucou mon Asso</span>
+            <span>{isFr ? "Coucou mon Asso" : "Hello my Asso"}</span>
             <span className="text-xl">🌿</span>
           </h1>
           <p className="text-[11px] font-bold text-[#025b34] mt-0.5">
-            Votre espace solidaire &amp; financier sécurisé
+            {isFr ? "Votre espace solidaire & financier sécurisé" : "Your trusted community savings & finance hub"}
           </p>
         </div>
 
@@ -51,7 +53,7 @@ export function DashboardClient({
         <Link
           href="/loans"
           className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#efc25b]/20 border border-[#efc25b] hover:bg-[#efc25b]/30 transition-colors flex-shrink-0 shadow-2xs"
-          title="Score de Confiance DIVA Asso"
+          title={isFr ? "Score de Confiance DIVA Asso" : "DIVA Asso Trust Score"}
         >
           <span className="material-symbols-outlined text-[#efc25b] text-[18px]">star</span>
           <span className="text-xs font-black text-[#003528]">{member.stars}/5</span>
@@ -62,7 +64,7 @@ export function DashboardClient({
       <div>
         <h2 className="text-xs font-extrabold uppercase tracking-wider text-[#025b34] mb-2.5 px-0.5 flex items-center gap-1">
           <span className="material-symbols-outlined text-[15px] text-[#efc25b]">bolt</span>
-          <span>Actions rapides</span>
+          <span>{isFr ? "Actions rapides" : "Quick Actions"}</span>
         </h2>
         <div className="grid grid-cols-4 gap-2 sm:gap-2.5">
           {/* Action 1: Créer cotisation privée */}
@@ -73,8 +75,8 @@ export function DashboardClient({
             <div className="w-10 h-10 rounded-xl bg-[#efc25b]/25 text-[#003528] flex items-center justify-center mb-1.5 group-hover:scale-105 transition-transform">
               <span className="material-symbols-outlined text-[20px]">add_moderator</span>
             </div>
-            <span className="text-[11px] font-extrabold text-slate-800 line-clamp-1">Créer</span>
-            <span className="text-[9px] text-[#025b34] font-semibold">Cotis. privée</span>
+            <span className="text-[11px] font-extrabold text-slate-800 line-clamp-1">{isFr ? "Créer" : "Create"}</span>
+            <span className="text-[9px] text-[#025b34] font-semibold">{isFr ? "Cotis. privée" : "Private pool"}</span>
           </Link>
 
           {/* Action 2: Cotiser */}
@@ -85,8 +87,8 @@ export function DashboardClient({
             <div className="w-10 h-10 rounded-xl bg-[#025b34] text-white flex items-center justify-center mb-1.5 group-hover:scale-105 transition-transform shadow-xs">
               <span className="material-symbols-outlined text-[20px]">payments</span>
             </div>
-            <span className="text-[11px] font-extrabold text-slate-800 line-clamp-1">Cotiser</span>
-            <span className="text-[9px] text-[#025b34] font-semibold">Session</span>
+            <span className="text-[11px] font-extrabold text-slate-800 line-clamp-1">{isFr ? "Cotiser" : "Pay"}</span>
+            <span className="text-[9px] text-[#025b34] font-semibold">{isFr ? "Session" : "Contribution"}</span>
           </Link>
 
           {/* Action 3: Découvrir cotisations publiques */}
@@ -97,8 +99,8 @@ export function DashboardClient({
             <div className="w-10 h-10 rounded-xl bg-[#003528]/10 text-[#003528] flex items-center justify-center mb-1.5 group-hover:scale-105 transition-transform">
               <span className="material-symbols-outlined text-[20px]">explore</span>
             </div>
-            <span className="text-[11px] font-extrabold text-slate-800 line-clamp-1">Découvrir</span>
-            <span className="text-[9px] text-slate-500 font-medium">Publiques</span>
+            <span className="text-[11px] font-extrabold text-slate-800 line-clamp-1">{isFr ? "Découvrir" : "Explore"}</span>
+            <span className="text-[9px] text-slate-500 font-medium">{isFr ? "Publiques" : "Public pools"}</span>
           </Link>
 
           {/* Action 4: Portefeuille */}
@@ -109,8 +111,8 @@ export function DashboardClient({
             <div className="w-10 h-10 rounded-xl bg-[#003528] text-[#efc25b] flex items-center justify-center mb-1.5 group-hover:scale-105 transition-transform shadow-xs">
               <span className="material-symbols-outlined text-[20px]">account_balance_wallet</span>
             </div>
-            <span className="text-[11px] font-extrabold text-slate-800 line-clamp-1">Portefeuille</span>
-            <span className="text-[9px] text-[#025b34] font-bold">Finances</span>
+            <span className="text-[11px] font-extrabold text-slate-800 line-clamp-1">{isFr ? "Portefeuille" : "Wallet"}</span>
+            <span className="text-[9px] text-[#025b34] font-bold">{isFr ? "Finances" : "Finances"}</span>
           </Link>
         </div>
       </div>
@@ -123,7 +125,7 @@ export function DashboardClient({
         >
           <div className="flex items-center justify-between">
             <span className="text-[10px] font-bold uppercase tracking-wider text-[#025b34]">
-              Tontines actives
+              {isFr ? "Tontines actives" : "Active tontines"}
             </span>
             <span className="material-symbols-outlined text-[#025b34] group-hover:translate-x-0.5 text-sm transition-transform">
               arrow_forward
@@ -133,7 +135,7 @@ export function DashboardClient({
             {statistics.activeSessionsCount}
           </span>
           <span className="text-[10px] text-[#025b34] font-extrabold">
-            {statistics.activeSessionsCount > 0 ? "Inscrit" : "Aucune"}
+            {statistics.activeSessionsCount > 0 ? (isFr ? "Inscrit" : "Enrolled") : (isFr ? "Aucune" : "None")}
           </span>
         </Link>
 
@@ -143,7 +145,7 @@ export function DashboardClient({
         >
           <div className="flex items-center justify-between">
             <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
-              Amendes impayées
+              {isFr ? "Amendes impayées" : "Unpaid fines"}
             </span>
             <span className="material-symbols-outlined text-slate-400 group-hover:text-amber-700 text-sm transition-colors">
               arrow_forward
@@ -157,7 +159,9 @@ export function DashboardClient({
             {statistics.unpaidFinesCount}
           </span>
           <span className="text-[10px] text-slate-500 font-semibold">
-            {statistics.unpaidFinesCount > 0 ? "À régulariser" : "Impeccable ✨"}
+            {statistics.unpaidFinesCount > 0
+              ? (isFr ? "À régulariser" : "Action required")
+              : (isFr ? "Impeccable ✨" : "All clear ✨")}
           </span>
         </Link>
       </div>
@@ -166,7 +170,7 @@ export function DashboardClient({
       <div>
         <div className="flex items-center justify-between mb-2 px-0.5">
           <h2 className="text-xs font-extrabold uppercase tracking-wider text-slate-600">
-            Ma prochaine cotisation
+            {isFr ? "Ma prochaine cotisation" : "My next contribution"}
           </h2>
           {nextContribution && (
             <span
@@ -176,7 +180,9 @@ export function DashboardClient({
                   : "bg-[#025b34]/10 text-[#025b34] border border-[#025b34]/20"
               }`}
             >
-              {nextContribution.isOverdue ? "En retard" : "Échéance à venir"}
+              {nextContribution.isOverdue
+                ? (isFr ? "En retard" : "Overdue")
+                : (isFr ? "Échéance à venir" : "Upcoming due")}
             </span>
           )}
         </div>
@@ -197,12 +203,12 @@ export function DashboardClient({
                   </h3>
                   {nextContribution.isPrivate && (
                     <span className="px-1.5 py-0.5 rounded bg-[#efc25b]/20 text-[#003528] border border-[#efc25b]/60 text-[10px] font-extrabold">
-                      Privée
+                      {isFr ? "Privée" : "Private"}
                     </span>
                   )}
                 </div>
                 <p className="text-xs text-slate-600 mt-0.5">
-                  Nom : <strong>{nextContribution.beneficiaryName}</strong>
+                  {isFr ? "Nom :" : "Name:"} <strong>{nextContribution.beneficiaryName}</strong>
                 </p>
                 <p className="text-xs text-slate-500 mt-1 flex items-center gap-1">
                   <span className="material-symbols-outlined text-[16px] text-[#025b34]">
@@ -214,7 +220,7 @@ export function DashboardClient({
 
               <div className="text-right flex-shrink-0">
                 <span className="text-[10px] font-bold uppercase text-slate-500 block">
-                  Montant
+                  {isFr ? "Montant" : "Amount"}
                 </span>
                 <span className="text-base sm:text-lg font-black text-[#025b34]">
                   {nextContribution.formattedAmount}
@@ -225,14 +231,14 @@ export function DashboardClient({
             <div className="mt-3.5 pt-3 border-t border-slate-200/80 flex items-center justify-between gap-2">
               <span className="text-xs text-slate-500 font-medium">
                 {nextContribution.isOverdue
-                  ? "Veuillez cotiser pour éviter les pénalités de retard."
-                  : "Votre tour de cotisation est programmé."}
+                  ? (isFr ? "Veuillez cotiser pour éviter les pénalités de retard." : "Please pay to avoid late penalties.")
+                  : (isFr ? "Votre tour de cotisation est programmé." : "Your contribution cycle is scheduled.")}
               </span>
               <Link
                 href={`/sessions/${nextContribution.sessionId}`}
                 className="px-4 py-2 rounded-xl bg-gradient-to-r from-[#025b34] to-[#003528] hover:opacity-95 active:scale-95 text-white font-bold text-xs flex items-center gap-1 transition-all shadow-xs border border-[#efc25b]/30 flex-shrink-0"
               >
-                <span>Cotiser</span>
+                <span>{isFr ? "Cotiser" : "Pay now"}</span>
                 <span className="material-symbols-outlined text-[16px]">arrow_forward</span>
               </Link>
             </div>
@@ -242,17 +248,19 @@ export function DashboardClient({
             <div className="relative w-24 h-24 mb-3">
               <Image
                 src="/images/no-upcoming-payment.png"
-                alt="Aucune cotisation prévue"
+                alt={isFr ? "Aucune cotisation prévue" : "No upcoming contribution"}
                 fill
                 sizes="96px"
                 className="object-contain"
               />
             </div>
             <h3 className="font-extrabold text-slate-900 text-sm">
-              Aucune cotisation prévue pour le moment
+              {isFr ? "Aucune cotisation prévue pour le moment" : "No upcoming contributions right now"}
             </h3>
             <p className="text-xs text-slate-500 max-w-xs mt-1">
-              Toutes vos cotisations sont à jour ou vos sessions sont en cours d&apos;organisation.
+              {isFr
+                ? "Toutes vos cotisations sont à jour ou vos sessions sont en cours d'organisation."
+                : "All your contributions are up to date or your sessions are still being scheduled."}
             </p>
           </div>
         )}
@@ -262,13 +270,13 @@ export function DashboardClient({
       <div>
         <div className="flex items-center justify-between mb-2 px-0.5">
           <h2 className="text-xs font-extrabold uppercase tracking-wider text-slate-500">
-            Mes cotisations ({sessions.length})
+            {isFr ? `Mes cotisations (${sessions.length})` : `My tontines (${sessions.length})`}
           </h2>
           <Link
             href="/sessions"
             className="text-xs font-bold text-emerald-700 hover:text-emerald-800 flex items-center gap-0.5"
           >
-            <span>Voir tout</span>
+            <span>{isFr ? "Voir tout" : "See all"}</span>
             <span className="material-symbols-outlined text-[14px]">chevron_right</span>
           </Link>
         </div>
@@ -278,30 +286,32 @@ export function DashboardClient({
             <div className="relative w-28 h-28 mb-3">
               <Image
                 src="/images/empty-tontines.png"
-                alt="Aucune cotisation"
+                alt={isFr ? "Aucune cotisation" : "No tontines"}
                 fill
                 sizes="112px"
                 className="object-contain"
               />
             </div>
             <h3 className="font-extrabold text-slate-900 text-sm">
-              Vous ne participez encore à aucune tontine
+              {isFr ? "Vous ne participez encore à aucune tontine" : "You haven't joined any tontine yet"}
             </h3>
             <p className="text-xs text-slate-500 max-w-xs mt-1 mb-4">
-              Rejoignez une cotisation publique pour épargner en communauté, ou créez votre propre cotisation privée.
+              {isFr
+                ? "Rejoignez une cotisation publique pour épargner en communauté, ou créez votre propre cotisation privée."
+                : "Join a public tontine to save with the community, or create your own private tontine."}
             </p>
             <div className="flex items-center gap-2 flex-wrap justify-center w-full max-w-xs">
               <Link
                 href="/sessions"
                 className="flex-1 py-2 px-3 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs active:scale-95 transition-all text-center"
               >
-                Découvrir les tontines
+                {isFr ? "Découvrir les tontines" : "Explore tontines"}
               </Link>
               <Link
                 href="/private-tontines"
                 className="flex-1 py-2 px-3 rounded-xl bg-amber-50 border border-amber-300 text-amber-950 font-bold text-xs active:scale-95 transition-all text-center"
               >
-                Créer une tontine
+                {isFr ? "Créer une tontine" : "Create a tontine"}
               </Link>
             </div>
           </div>
@@ -320,7 +330,7 @@ export function DashboardClient({
                     </h3>
                     {s.isPrivate && (
                       <span className="px-1.5 py-0.2 rounded bg-amber-100 text-amber-900 text-[9px] font-extrabold">
-                        Privée
+                        {isFr ? "Privée" : "Private"}
                       </span>
                     )}
                   </div>
@@ -331,7 +341,11 @@ export function DashboardClient({
                     <span>•</span>
                     <span className="text-emerald-800 font-semibold">{s.statusLabel}</span>
                     <span>•</span>
-                    <span>{s.userSlotsCount} nom(s)</span>
+                    <span>
+                      {isFr
+                        ? `${s.userSlotsCount} nom(s)`
+                        : `${s.userSlotsCount} ${s.userSlotsCount === 1 ? "slot" : "slots"}`}
+                    </span>
                   </p>
                 </div>
                 <div className="flex items-center gap-1 text-slate-400 group-hover:text-emerald-700 transition-colors">
@@ -352,10 +366,10 @@ export function DashboardClient({
             </div>
             <div>
               <span className="text-[10px] font-extrabold uppercase text-amber-800 block">
-                Prêt en cours
+                {isFr ? "Prêt en cours" : "Active loan"}
               </span>
               <p className="text-sm font-extrabold text-slate-900">
-                Reste dû : {loan.activeLoan.remainingDue.toLocaleString("fr-FR")} FCFA
+                {isFr ? "Reste dû :" : "Balance due:"} {loan.activeLoan.remainingDue.toLocaleString(locale)} FCFA
               </p>
             </div>
           </div>
@@ -363,7 +377,7 @@ export function DashboardClient({
             href="/loans"
             className="py-1.5 px-3 rounded-xl bg-amber-700 hover:bg-amber-800 text-white font-bold text-xs flex items-center gap-1 active:scale-95 transition-all shadow-xs flex-shrink-0"
           >
-            <span>Rembourser</span>
+            <span>{isFr ? "Rembourser" : "Repay"}</span>
             <span className="material-symbols-outlined text-[14px]">arrow_forward</span>
           </Link>
         </div>
@@ -373,10 +387,10 @@ export function DashboardClient({
             <span className="material-symbols-outlined text-emerald-700 text-[22px]">health_and_safety</span>
             <div>
               <p className="text-xs font-bold text-emerald-950">
-                Prêt d&apos;urgence garanti disponible
+                {isFr ? "Prêt d'urgence garanti disponible" : "Secured emergency loan available"}
               </p>
               <p className="text-[11px] text-emerald-700">
-                Plafond disponible jusqu&apos;à {loan.maxAllowed.toLocaleString("fr-FR")} FCFA
+                {isFr ? "Plafond disponible jusqu'à" : "Eligible limit up to"} {loan.maxAllowed.toLocaleString(locale)} FCFA
               </p>
             </div>
           </div>
@@ -384,7 +398,7 @@ export function DashboardClient({
             href="/loans"
             className="py-1.5 px-3 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs active:scale-95 transition-all flex-shrink-0"
           >
-            Vérifier
+            {isFr ? "Vérifier" : "Check"}
           </Link>
         </div>
       ) : null}
@@ -393,13 +407,13 @@ export function DashboardClient({
       <div>
         <div className="flex items-center justify-between mb-2 px-0.5">
           <h2 className="text-xs font-extrabold uppercase tracking-wider text-slate-500">
-            Activités récentes
+            {isFr ? "Activités récentes" : "Recent activity"}
           </h2>
           <Link
             href="/wallet"
             className="text-xs font-bold text-emerald-700 hover:text-emerald-800 flex items-center gap-0.5"
           >
-            <span>Historique</span>
+            <span>{isFr ? "Historique" : "History"}</span>
             <span className="material-symbols-outlined text-[14px]">chevron_right</span>
           </Link>
         </div>
@@ -409,17 +423,19 @@ export function DashboardClient({
             <div className="relative w-24 h-24 mb-3">
               <Image
                 src="/images/empty-wallet.png"
-                alt="Aucune opération"
+                alt={isFr ? "Aucune opération" : "No transactions"}
                 fill
                 sizes="96px"
                 className="object-contain"
               />
             </div>
             <h3 className="font-extrabold text-slate-900 text-sm">
-              Vos dernières opérations apparaîtront ici
+              {isFr ? "Vos dernières opérations apparaîtront ici" : "Your latest transactions will appear here"}
             </h3>
             <p className="text-xs text-slate-500 max-w-xs mt-1">
-              Recharges, versements et retraits s&apos;afficheront dès vos premiers mouvements.
+              {isFr
+                ? "Recharges, versements et retraits s'afficheront dès vos premiers mouvements."
+                : "Top-ups, payouts, and withdrawals will show up after your first operations."}
             </p>
           </div>
         ) : (
@@ -465,7 +481,7 @@ export function DashboardClient({
       {notifications.length > 0 && (
         <div>
           <h2 className="text-xs font-extrabold uppercase tracking-wider text-slate-500 mb-2 px-0.5">
-            Annonces & Notifications
+            {isFr ? "Annonces & Notifications" : "Announcements & Notifications"}
           </h2>
           <div className="flex flex-col gap-2">
             {notifications.map((n) => (

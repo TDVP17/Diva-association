@@ -30,6 +30,7 @@ import { PaymentSuccessBanner } from "./payment-success-banner";
 import { CotisationHeroCard } from "./cotisation-hero-card";
 import { TonTourBanner } from "./ton-tour-banner";
 import { CotisationMembersList } from "./cotisation-members-list";
+import { SessionBackButton } from "@/components/session-back-button";
 import { getDesignatedSlot, assertPriorCyclePaidOut } from "@/lib/round-robin-lock";
 import { maybeAutoCreditPayoutForCycle } from "@/lib/execute-wallet-payout";
 import { sessionStatusKey } from "@/lib/session-status-label";
@@ -622,251 +623,263 @@ export default async function SessionDetailPage({
   const isDraftOrPending = tontineSession.status === "DRAFT" || isPrivatePending;
 
   return (
-    <main className="px-container-padding py-stack-gap-lg max-w-3xl lg:max-w-5xl mx-auto w-full pb-32">
-      {/* Bannière Espace Gestionnaire (Cotisation privée) */}
-      {tontineSession.isPrivate && tontineSession.creatorId === userId && (
-        <div className="bg-gradient-to-r from-emerald-950 via-emerald-900 to-[#003528] text-white p-4 sm:p-5 rounded-2xl shadow-lg border border-[#efc25b]/40 mb-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="w-11 h-11 rounded-xl bg-[#efc25b]/20 flex items-center justify-center text-[#efc25b] shrink-0 font-bold text-xl border border-[#efc25b]/30">
-              👑
+    <main className="fixed inset-x-0 top-16 bottom-20 md:bottom-0 md:left-60 z-20 flex flex-col bg-background overflow-hidden">
+      {/* Static Header Block (Back button, Hero Card, Description, TonTourBanner) */}
+      <div className="flex-shrink-0 bg-background/95 backdrop-blur-md border-b border-outline-variant/40 px-container-padding pt-2 pb-2 max-h-[64dvh] md:max-h-[60dvh] overflow-y-auto overscroll-contain">
+        <div className="max-w-3xl lg:max-w-5xl mx-auto w-full">
+          <SessionBackButton lang={lang} />
+
+          {/* Bannière Espace Gestionnaire (Cotisation privée) */}
+          {tontineSession.isPrivate && tontineSession.creatorId === userId && (
+            <div className="bg-gradient-to-r from-emerald-950 via-emerald-900 to-[#003528] text-white p-3.5 sm:p-4 rounded-2xl shadow-lg border border-[#efc25b]/40 mb-3 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2.5">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-[#efc25b]/20 flex items-center justify-center text-[#efc25b] shrink-0 font-bold text-lg border border-[#efc25b]/30">
+                  👑
+                </div>
+                <div>
+                  <p className="text-[11px] uppercase tracking-wider font-bold text-[#efc25b]">
+                    {lang === "fr" ? "Cotisation privée · Espace Gestionnaire" : "Private Tontine · Manager Space"}
+                  </p>
+                  <p className="text-xs sm:text-sm font-bold text-white mt-0.5">
+                    {lang === "fr" ? "Vous êtes le gestionnaire de cette cotisation" : "You are the manager of this tontine"}
+                  </p>
+                </div>
+              </div>
+              <Link
+                href={`/private-tontines?manage=${tontineSession.id}`}
+                className="inline-flex items-center gap-2 px-4 py-2 bg-[#efc25b] hover:bg-[#d4a838] text-[#003528] rounded-xl font-bold text-xs shadow-md transition-all shrink-0 cursor-pointer"
+              >
+                <span className="material-symbols-outlined text-[16px]">tune</span>
+                <span>{lang === "fr" ? "Gérer la cotisation" : "Manage tontine"}</span>
+              </Link>
             </div>
-            <div>
-              <p className="text-[11px] uppercase tracking-wider font-bold text-[#efc25b]">
-                {lang === "fr" ? "Cotisation privée · Espace Gestionnaire" : "Private Tontine · Manager Space"}
+          )}
+
+          {/* 1. Carte Principale de la Cotisation (Cercle Rouge 1) */}
+          <CotisationHeroCard
+            title={sessionLabel}
+            amount={Number(tontineSession.amount)}
+            fee={Number(tontineSession.fee ?? 0)}
+            frequencyType={tontineSession.type}
+            status={tontineSession.status}
+            paidCount={paidCount}
+            totalSlots={slotCountForPot}
+            totalPotAmount={totalPotAmount}
+            startDate={tontineSession.startDate}
+            endDate={sessionEndDate}
+            isDrawCompleted={isDrawCompleted}
+            lang={lang}
+          />
+
+          {tontineSession.description && (
+            <details className="mt-2 max-w-xl mx-auto w-full px-1">
+              <summary className="cursor-pointer inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200/80 font-medium text-xs hover:bg-emerald-100 transition-colors shadow-2xs list-none [&::-webkit-details-marker]:hidden">
+                <span className="text-[13px]">✨</span>
+                <span>{t("seeDescription")}</span>
+              </summary>
+              <p className="font-body-sm text-xs text-on-surface-variant mt-2 whitespace-pre-line leading-relaxed bg-surface-container-low/80 p-3 rounded-xl border border-surface-variant">
+                {tontineSession.description}
               </p>
-              <p className="text-sm font-bold text-white mt-0.5">
-                {lang === "fr" ? "Vous êtes le gestionnaire de cette cotisation" : "You are the manager of this tontine"}
-              </p>
+            </details>
+          )}
+
+          {/* 2. Bannière Ton tour */}
+          {isDraftOrPending && (
+            <div className="bg-amber-50 border border-amber-200/80 rounded-2xl p-3 my-2 text-center flex items-center justify-center gap-2 text-amber-900 text-xs sm:text-sm font-semibold shadow-2xs">
+              <span className="material-symbols-outlined text-[20px] text-amber-700">hourglass_top</span>
+              <span>
+                {isPrivatePending
+                  ? (lang === "fr" ? "Cette cotisation privée est en attente de validation administrative." : "This private tontine is pending administrative validation.")
+                  : (lang === "fr" ? "Cette cotisation est en phase de préparation. Le tirage au sort n'a pas encore débuté." : "This session is being prepared. Lucky draw has not started yet.")}
+              </span>
             </div>
-          </div>
-          <Link
-            href={`/private-tontines?manage=${tontineSession.id}`}
-            className="inline-flex items-center gap-2 px-5 py-2.5 bg-[#efc25b] hover:bg-[#d4a838] text-[#003528] rounded-xl font-bold text-xs sm:text-sm shadow-md transition-all shrink-0 cursor-pointer"
-          >
-            <span className="material-symbols-outlined text-[18px]">tune</span>
-            <span>{lang === "fr" ? "Gérer la cotisation" : "Manage tontine"}</span>
-          </Link>
+          )}
+
+          {!isSessionFinished && !isDraftOrPending && (() => {
+            const hasUndrawnSlots = myUndrawnSlots.length > 0;
+            const totalSlotsCount = allSlotsFlat.length > 0 ? allSlotsFlat.length : (totalRegisteredSlots || 1);
+            const isAllPaid = paidCount >= totalSlotsCount;
+            const isBeneficiaryTurn =
+              !hasUndrawnSlots && !!myDesignatedSlot && myDesignatedSlot.ballDrawn !== null;
+            const canFillPayoutDetails = isBeneficiaryTurn && isAllPaid;
+
+            return (
+              <>
+                <TonTourBanner
+                  mySlots={mySlots.map((s) => ({
+                    id: s.id,
+                    beneficiaryName: s.beneficiaryName,
+                    officialPosition: s.officialPosition,
+                    ballDrawn: s.ballDrawn,
+                    isPaidOut: tontineSession.payouts.some(
+                      (p) =>
+                        p.membershipSlotId === s.id &&
+                        (p.status === "CONFIRMED" || p.status === "RELEASED"),
+                    ),
+                  }))}
+                  sessionType={tontineSession.type}
+                  startDate={tontineSession.startDate}
+                  tontineSessionId={id}
+                  isBeneficiaryTurn={isBeneficiaryTurn}
+                  designatedSlotId={myDesignatedSlot?.id}
+                  lang={lang}
+                />
+
+                {(tontineSession.status === "DRAWING" || tontineSession.status === "ACTIVE") &&
+                  myUndrawnSlots.length > 0 && (
+                    <Link
+                      href={`/sessions/${id}/draw`}
+                      className="my-2 flex items-center justify-between bg-emerald-700 hover:bg-emerald-800 text-white rounded-2xl p-3.5 shadow-md transition-colors"
+                    >
+                      <span className="font-bold text-sm">{t("drawYourBall")}</span>
+                      <span className="material-symbols-outlined">casino</span>
+                    </Link>
+                  )}
+
+                {/* PayoutTurnPanel renders only once the wallet payout has been credited */}
+                {myActivePayoutClaim &&
+                  (myActivePayoutClaim.status === "CONFIRMED" ||
+                    myActivePayoutClaim.status === "RELEASED") && (
+                  <PayoutTurnPanel
+                    membershipSlotId={myActivePayoutClaim.membershipSlotId}
+                    beneficiaryName={
+                      mySlots.find((s) => s.id === myActivePayoutClaim.membershipSlotId)
+                        ?.beneficiaryName
+                    }
+                    payoutId={myActivePayoutClaim.id}
+                    status={myActivePayoutClaim.status}
+                    lang={lang}
+                  />
+                )}
+              </>
+            );
+          })()}
         </div>
-      )}
+      </div>
 
-      {/* Bannière Cotisation terminée */}
-      {isSessionFinished && (
-        <div className="bg-gradient-to-r from-emerald-950 via-emerald-900 to-teal-950 text-white rounded-2xl p-5 shadow-lg border border-emerald-500/30 mb-5 flex items-start gap-4">
-          <span className="material-symbols-outlined text-amber-300 text-3xl flex-shrink-0 mt-0.5">
-            celebration
-          </span>
-          <div>
-            <h2 className="font-bold text-base text-white">
-              {lang === "fr" ? "Cette session de cotisation est terminée !" : "This cotisation session is finished!"}
-            </h2>
-            <p className="text-xs sm:text-sm text-emerald-100/90 mt-1 leading-relaxed">
-              {lang === "fr"
-                ? "Toutes les dates de ce cycle sont passées. Les cotisations sont désormais closes pour ce cycle. Un nouveau cycle va recommencer d'ici peu ! Vous êtes libre de sortir, d'ajouter des noms ou d'en retirer dans la section « Mes noms enregistrés » ci-dessous."
-                : "All dates for this cycle have completed. Contributions are now closed. A new cycle will restart shortly! You are free to leave, add names, or remove names in the 'My registered names' section below."}
-            </p>
-          </div>
-        </div>
-      )}
+      {/* Scrollable Members & Details Section */}
+      <div className="flex-1 overflow-y-auto overscroll-contain min-h-0 px-container-padding pt-3 pb-8">
+        <div className="max-w-3xl lg:max-w-5xl mx-auto w-full">
+          {/* Bannière Cotisation terminée */}
+          {isSessionFinished && (
+            <div className="bg-gradient-to-r from-emerald-950 via-emerald-900 to-teal-950 text-white rounded-2xl p-5 shadow-lg border border-emerald-500/30 mb-4 flex items-start gap-4">
+              <span className="material-symbols-outlined text-amber-300 text-3xl flex-shrink-0 mt-0.5">
+                celebration
+              </span>
+              <div>
+                <h2 className="font-bold text-base text-white">
+                  {lang === "fr" ? "Cette session de cotisation est terminée !" : "This cotisation session is finished!"}
+                </h2>
+                <p className="text-xs sm:text-sm text-emerald-100/90 mt-1 leading-relaxed">
+                  {lang === "fr"
+                    ? "Toutes les dates de ce cycle sont passées. Les cotisations sont désormais closes pour ce cycle. Un nouveau cycle va recommencer d'ici peu ! Vous êtes libre de sortir, d'ajouter des noms ou d'en retirer dans la section « Mes noms enregistrés » ci-dessous."
+                    : "All dates for this cycle have completed. Contributions are now closed. A new cycle will restart shortly! You are free to leave, add names, or remove names in the 'My registered names' section below."}
+                </p>
+              </div>
+            </div>
+          )}
 
-      {paidContribution && (
-        <PaymentSuccessBanner
-          lang={lang}
-          beneficiaryName={paidContribution.membershipSlot.beneficiaryName}
-          sessionLabel={sessionLabel}
-          amount={
-            Number(paidContribution.amountPaid) + Number(paidContribution.feePaid) + Number(paidContribution.finePaid)
-          }
-          paidByName={paidContribution.paidByUser?.name ?? paidContribution.membershipSlot.membership.user.name}
-          date={(paidContribution.paidAt ?? paidContribution.dueDate).toLocaleDateString("en-GB", {
-            timeZone: "Africa/Douala",
-            day: "numeric",
-            month: "long",
-            year: "numeric",
-          })}
-          time={(paidContribution.paidAt ?? paidContribution.dueDate).toLocaleTimeString("en-GB", {
-            timeZone: "Africa/Douala",
-            hour: "2-digit",
-            minute: "2-digit",
-          })}
-          transRef={paidContribution.fapshiTxRef ?? paidContribution.id}
-          receiptUrl={paidContribution.receiptPdfUrl ? `/api/files/${paidContribution.receiptPdfUrl}` : null}
-        />
-      )}
+          {paidContribution && (
+            <PaymentSuccessBanner
+              lang={lang}
+              beneficiaryName={paidContribution.membershipSlot.beneficiaryName}
+              sessionLabel={sessionLabel}
+              amount={
+                Number(paidContribution.amountPaid) + Number(paidContribution.feePaid) + Number(paidContribution.finePaid)
+              }
+              paidByName={paidContribution.paidByUser?.name ?? paidContribution.membershipSlot.membership.user.name}
+              date={(paidContribution.paidAt ?? paidContribution.dueDate).toLocaleDateString("en-GB", {
+                timeZone: "Africa/Douala",
+                day: "numeric",
+                month: "long",
+                year: "numeric",
+              })}
+              time={(paidContribution.paidAt ?? paidContribution.dueDate).toLocaleTimeString("en-GB", {
+                timeZone: "Africa/Douala",
+                hour: "2-digit",
+                minute: "2-digit",
+              })}
+              transRef={paidContribution.fapshiTxRef ?? paidContribution.id}
+              receiptUrl={paidContribution.receiptPdfUrl ? `/api/files/${paidContribution.receiptPdfUrl}` : null}
+            />
+          )}
 
-      {/* 1. Carte Principale de la Cotisation (Cercle Rouge 1) */}
-      <CotisationHeroCard
-        title={sessionLabel}
-        amount={Number(tontineSession.amount)}
-        fee={Number(tontineSession.fee ?? 0)}
-        frequencyType={tontineSession.type}
-        status={tontineSession.status}
-        paidCount={paidCount}
-        totalSlots={slotCountForPot}
-        totalPotAmount={totalPotAmount}
-        startDate={tontineSession.startDate}
-        endDate={sessionEndDate}
-        isDrawCompleted={isDrawCompleted}
-        lang={lang}
-      />
+          {/* 3. Section Membres avec vérification KYC et boutons de paiement */}
+          <CotisationMembersList
+            members={memberStatusSlots.map((s) => ({
+              id: s.id,
+              beneficiaryName: s.beneficiaryName,
+              isMine: s.isMine,
+              paid: s.paid,
+              hasPendingProof: s.hasPendingProof,
+              paidAtLabel: s.paidAtLabel,
+              paidByRelativeName: s.paidByRelativeName,
+              fineAmount: s.fineAmount,
+              ballDrawn: s.ballDrawn,
+              officialPosition: s.officialPosition,
+              targetDueDate: s.targetDueDate,
+              targetDueDateLabel: s.targetDueDateLabel,
+            }))}
+            myUnpaidSlotIds={mySlots
+              .filter((s) => {
+                const statusSlot = memberStatusSlots.find((m) => m.id === s.id);
+                return !statusSlot?.paid;
+              })
+              .map((s) => s.id)}
+            slotTotal={perSlotTotal}
+            paymentDescription={paymentDescription}
+            sessionTitle={sessionLabel}
+            defaultPhone={myMembership.user.phone}
+            lang={lang}
+            isDraftSession={!isDrawCompleted}
+            isBeneficiaryTurn={isBeneficiaryTurn}
+            lockedReason={
+              isSessionFinished
+                ? (lang === "fr" ? "Cette session de cotisation est terminée pour ce cycle." : "This cotisation session is finished for this cycle.")
+                : !isDrawCompleted
+                ? (lang === "fr"
+                    ? "Impossible de cotiser tant que tous les membres n'ont pas tiré leur boule et que l'ordre de bouffe n'est pas établi."
+                    : "Contributions are locked until all members finish drawing and payout order is established.")
+                : !roundLock.ok && currentBeneficiaryName && !isBeneficiaryTurn
+                ? t("paymentsLockedUntilPayout", { name: currentBeneficiaryName })
+                : undefined
+            }
+          />
 
-      {tontineSession.description && (
-        <details className="mt-2.5 max-w-xl mx-auto w-full px-1">
-          <summary className="cursor-pointer inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200/80 font-medium text-xs hover:bg-emerald-100 transition-colors shadow-2xs list-none [&::-webkit-details-marker]:hidden">
-            <span className="text-[13px]">✨</span>
-            <span>{t("seeDescription")}</span>
-          </summary>
-          <p className="font-body-sm text-xs text-on-surface-variant mt-2 whitespace-pre-line leading-relaxed bg-surface-container-low/80 p-3 rounded-xl border border-surface-variant">
-            {tontineSession.description}
-          </p>
-        </details>
-      )}
+          {/* Sections secondaires pliables : Ordre de bouffe EN PREMIER avant mes noms enregistrés */}
+          <div className="mt-6 flex flex-col gap-3">
+            <PayoutOrderAccordion tontineSessionId={id} lang={lang} />
 
-      {/* 2. Bannière Ton tour */}
-      {isDraftOrPending && (
-        <div className="bg-amber-50 border border-amber-200/80 rounded-2xl p-4 my-3 text-center flex items-center justify-center gap-2 text-amber-900 text-xs sm:text-sm font-semibold shadow-2xs">
-          <span className="material-symbols-outlined text-[20px] text-amber-700">hourglass_top</span>
-          <span>
-            {isPrivatePending
-              ? (lang === "fr" ? "Cette cotisation privée est en attente de validation administrative." : "This private tontine is pending administrative validation.")
-              : (lang === "fr" ? "Cette cotisation est en phase de préparation. Le tirage au sort n'a pas encore débuté." : "This session is being prepared. Lucky draw has not started yet.")}
-          </span>
-        </div>
-      )}
-
-      {!isSessionFinished && !isDraftOrPending && (() => {
-        const hasUndrawnSlots = myUndrawnSlots.length > 0;
-        const totalSlotsCount = allSlotsFlat.length > 0 ? allSlotsFlat.length : (totalRegisteredSlots || 1);
-        const isAllPaid = paidCount >= totalSlotsCount;
-        const isBeneficiaryTurn =
-          !hasUndrawnSlots && !!myDesignatedSlot && myDesignatedSlot.ballDrawn !== null;
-        const canFillPayoutDetails = isBeneficiaryTurn && isAllPaid;
-
-        return (
-          <>
-            <TonTourBanner
-              mySlots={mySlots.map((s) => ({
+            <MemberNamesManager
+              tontineSessionId={id}
+              lang={lang}
+              currentNames={mySlots.map((s) => s.beneficiaryName)}
+              currentSlots={mySlots.map((s) => ({
                 id: s.id,
                 beneficiaryName: s.beneficiaryName,
                 officialPosition: s.officialPosition,
-                ballDrawn: s.ballDrawn,
-                isPaidOut: tontineSession.payouts.some(
-                  (p) =>
-                    p.membershipSlotId === s.id &&
-                    (p.status === "CONFIRMED" || p.status === "RELEASED"),
-                ),
               }))}
-              sessionType={tontineSession.type}
+              sessionStatus={tontineSession.status}
+              maxSlots={tontineSession.maxSlots ? Math.max(Number(tontineSession.maxSlots), 15) : null}
               startDate={tontineSession.startDate}
-              tontineSessionId={id}
-              isBeneficiaryTurn={isBeneficiaryTurn}
-              designatedSlotId={myDesignatedSlot?.id}
-              lang={lang}
+              isFinished={isSessionFinished}
             />
 
-            {(tontineSession.status === "DRAWING" || tontineSession.status === "ACTIVE") &&
-              myUndrawnSlots.length > 0 && (
-                <Link
-                  href={`/sessions/${id}/draw`}
-                  className="my-3 flex items-center justify-between bg-emerald-700 hover:bg-emerald-800 text-white rounded-2xl p-4 shadow-md transition-colors"
-                >
-                  <span className="font-bold text-sm">{t("drawYourBall")}</span>
-                  <span className="material-symbols-outlined">casino</span>
-                </Link>
-              )}
+            <FeesInfoAccordion
+              lang={lang}
+              contributionAmount={Number(tontineSession.amount)}
+              serviceFee={Number(tontineSession.fee)}
+              isPrivate={Boolean(tontineSession.isPrivate)}
+            />
 
-            {/* PayoutTurnPanel renders only once the wallet payout has been credited */}
-            {myActivePayoutClaim &&
-              (myActivePayoutClaim.status === "CONFIRMED" ||
-                myActivePayoutClaim.status === "RELEASED") && (
-              <PayoutTurnPanel
-                membershipSlotId={myActivePayoutClaim.membershipSlotId}
-                beneficiaryName={
-                  mySlots.find((s) => s.id === myActivePayoutClaim.membershipSlotId)
-                    ?.beneficiaryName
-                }
-                payoutId={myActivePayoutClaim.id}
-                status={myActivePayoutClaim.status}
-                lang={lang}
-              />
-            )}
-          </>
-        );
-      })()}
-
-      {/* 3. Section Membres avec vérification KYC et boutons de paiement */}
-      <CotisationMembersList
-        members={memberStatusSlots.map((s) => ({
-          id: s.id,
-          beneficiaryName: s.beneficiaryName,
-          isMine: s.isMine,
-          paid: s.paid,
-          hasPendingProof: s.hasPendingProof,
-          paidAtLabel: s.paidAtLabel,
-          paidByRelativeName: s.paidByRelativeName,
-          fineAmount: s.fineAmount,
-          ballDrawn: s.ballDrawn,
-          officialPosition: s.officialPosition,
-          targetDueDate: s.targetDueDate,
-          targetDueDateLabel: s.targetDueDateLabel,
-        }))}
-        myUnpaidSlotIds={mySlots
-          .filter((s) => {
-            const statusSlot = memberStatusSlots.find((m) => m.id === s.id);
-            return !statusSlot?.paid;
-          })
-          .map((s) => s.id)}
-        slotTotal={perSlotTotal}
-        paymentDescription={paymentDescription}
-        sessionTitle={sessionLabel}
-        defaultPhone={myMembership.user.phone}
-        lang={lang}
-        isDraftSession={!isDrawCompleted}
-        isBeneficiaryTurn={isBeneficiaryTurn}
-        lockedReason={
-          isSessionFinished
-            ? (lang === "fr" ? "Cette session de cotisation est terminée pour ce cycle." : "This cotisation session is finished for this cycle.")
-            : !isDrawCompleted
-            ? (lang === "fr"
-                ? "Impossible de cotiser tant que tous les membres n'ont pas tiré leur boule et que l'ordre de bouffe n'est pas établi."
-                : "Contributions are locked until all members finish drawing and payout order is established.")
-            : !roundLock.ok && currentBeneficiaryName && !isBeneficiaryTurn
-            ? t("paymentsLockedUntilPayout", { name: currentBeneficiaryName })
-            : undefined
-        }
-      />
-
-      {/* Sections secondaires pliables : Ordre de bouffe EN PREMIER avant mes noms enregistrés */}
-      <div className="mt-6 flex flex-col gap-3">
-        <PayoutOrderAccordion tontineSessionId={id} lang={lang} />
-
-        <MemberNamesManager
-          tontineSessionId={id}
-          lang={lang}
-          currentNames={mySlots.map((s) => s.beneficiaryName)}
-          currentSlots={mySlots.map((s) => ({
-            id: s.id,
-            beneficiaryName: s.beneficiaryName,
-            officialPosition: s.officialPosition,
-          }))}
-          sessionStatus={tontineSession.status}
-          maxSlots={tontineSession.maxSlots ? Math.max(Number(tontineSession.maxSlots), 15) : null}
-          startDate={tontineSession.startDate}
-          isFinished={isSessionFinished}
-        />
-
-        <FeesInfoAccordion
-          lang={lang}
-          contributionAmount={Number(tontineSession.amount)}
-          serviceFee={Number(tontineSession.fee)}
-          isPrivate={Boolean(tontineSession.isPrivate)}
-        />
-
-        <FinesInfoAccordion
-          lang={lang}
-          fineAmount={fineAmount}
-          fineIntervalHours={fineIntervalHours}
-          limitTime={limitTime}
-        />
+            <FinesInfoAccordion
+              lang={lang}
+              fineAmount={fineAmount}
+              fineIntervalHours={fineIntervalHours}
+              limitTime={limitTime}
+            />
+          </div>
+        </div>
       </div>
     </main>
   );

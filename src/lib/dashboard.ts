@@ -113,7 +113,7 @@ export async function getDashboardData(userId: string, lang: Lang = "fr"): Promi
           walletBalance: true,
         },
       }),
-      getUserWalletData(userId),
+      getUserWalletData(userId, { lang }),
       prisma.membership.findMany({
         where: {
           userId,
@@ -181,10 +181,10 @@ export async function getDashboardData(userId: string, lang: Lang = "fr"): Promi
     ]);
 
   if (!user) {
-    throw new Error("Membre introuvable");
+    throw new Error(lang === "en" ? "Member not found" : "Membre introuvable");
   }
 
-  const fullName = user.name?.trim() || "Membre";
+  const fullName = user.name?.trim() || (lang === "en" ? "Member" : "Membre");
   const firstName = fullName.split(" ")[0] || fullName;
   const userAvatar = user.avatar ?? user.image ?? null;
 
@@ -218,7 +218,7 @@ export async function getDashboardData(userId: string, lang: Lang = "fr"): Promi
           const isOverdue = dueDateTime < now.getTime();
           upcomingCandidates.push({
             sessionId: session.id,
-            sessionTitle: session.title || TONTINE_TYPE_LABELS[session.type] || "Cotisation",
+            sessionTitle: session.title || TONTINE_TYPE_LABELS[session.type] || (lang === "en" ? "Tontine" : "Cotisation"),
             sessionType: session.type,
             isPrivate: session.isPrivate,
             slotId: slot.id,
@@ -228,7 +228,7 @@ export async function getDashboardData(userId: string, lang: Lang = "fr"): Promi
             totalAmount,
             formattedAmount: formatXAF(totalAmount),
             dueDate: unpaidInfo.dueDate.toISOString(),
-            formattedDueDate: unpaidInfo.dueDate.toLocaleDateString("fr-FR", {
+            formattedDueDate: unpaidInfo.dueDate.toLocaleDateString(lang === "en" ? "en-GB" : "fr-FR", {
               weekday: "long",
               day: "numeric",
               month: "long",
@@ -268,7 +268,7 @@ export async function getDashboardData(userId: string, lang: Lang = "fr"): Promi
 
     return {
       id: session.id,
-      title: session.title || TONTINE_TYPE_LABELS[session.type] || "Cotisation",
+      title: session.title || TONTINE_TYPE_LABELS[session.type] || (lang === "en" ? "Tontine" : "Cotisation"),
       type: session.type,
       isPrivate: session.isPrivate,
       amount,
@@ -319,7 +319,7 @@ export async function getDashboardData(userId: string, lang: Lang = "fr"): Promi
       id: n.id,
       type: n.type,
       message: n.message,
-      date: n.createdAt.toLocaleDateString("fr-FR", {
+      date: n.createdAt.toLocaleDateString(lang === "en" ? "en-GB" : "fr-FR", {
         day: "numeric",
         month: "short",
         hour: "2-digit",

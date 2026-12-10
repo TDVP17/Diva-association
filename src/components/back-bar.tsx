@@ -23,7 +23,9 @@ export function BackBar({ lang, area }: { lang: Lang; area: "member" | "admin" }
   const router = useRouter();
   const roots = area === "admin" ? ADMIN_ROOTS : MEMBER_ROOTS;
 
-  if (roots.has(pathname)) return null;
+  if (roots.has(pathname) || (area === "member" && /^\/sessions\/[^/]+$/.test(pathname))) {
+    return null;
+  }
 
   return (
     <div className="px-container-padding pt-3">
