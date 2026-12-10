@@ -257,11 +257,6 @@ export function DashboardClient({
             <h3 className="font-extrabold text-slate-900 text-sm">
               {isFr ? "Aucune cotisation prévue pour le moment" : "No upcoming contributions right now"}
             </h3>
-            <p className="text-xs text-slate-500 max-w-xs mt-1">
-              {isFr
-                ? "Toutes vos cotisations sont à jour ou vos sessions sont en cours d'organisation."
-                : "All your contributions are up to date or your sessions are still being scheduled."}
-            </p>
           </div>
         )}
       </div>
@@ -292,14 +287,9 @@ export function DashboardClient({
                 className="object-contain"
               />
             </div>
-            <h3 className="font-extrabold text-slate-900 text-sm">
+            <h3 className="font-extrabold text-slate-900 text-sm mb-3.5">
               {isFr ? "Vous ne participez encore à aucune tontine" : "You haven't joined any tontine yet"}
             </h3>
-            <p className="text-xs text-slate-500 max-w-xs mt-1 mb-4">
-              {isFr
-                ? "Rejoignez une cotisation publique pour épargner en communauté, ou créez votre propre cotisation privée."
-                : "Join a public tontine to save with the community, or create your own private tontine."}
-            </p>
             <div className="flex items-center gap-2 flex-wrap justify-center w-full max-w-xs">
               <Link
                 href="/sessions"
@@ -432,11 +422,6 @@ export function DashboardClient({
             <h3 className="font-extrabold text-slate-900 text-sm">
               {isFr ? "Vos dernières opérations apparaîtront ici" : "Your latest transactions will appear here"}
             </h3>
-            <p className="text-xs text-slate-500 max-w-xs mt-1">
-              {isFr
-                ? "Recharges, versements et retraits s'afficheront dès vos premiers mouvements."
-                : "Top-ups, payouts, and withdrawals will show up after your first operations."}
-            </p>
           </div>
         ) : (
           <div className="bg-white rounded-2xl border border-slate-200/80 divide-y divide-slate-100 shadow-2xs overflow-hidden">
