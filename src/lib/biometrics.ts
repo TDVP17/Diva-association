@@ -1,8 +1,13 @@
 /**
- * Client-side WebAuthn Biometric Authentication helper for DIVA Asso.
- * Directly triggers device native biometrics: Face ID, Touch ID, Android Fingerprint.
- * Requires NO PIN code and NO passwords.
+ * Client-side Biometric Authentication helper for DIVA Asso.
+ * Uses native Face ID / Touch ID / Android BiometricPrompt inside the Capacitor
+ * mobile app, and falls back seamlessly to WebAuthn Passkeys on web browsers.
  */
+import {
+  checkNativeBiometric,
+  isNativeApp,
+  verifyNativeBiometric,
+} from "@/lib/native/capacitor-bridge";
 
 export type BiometricType = "face_id" | "touch_id" | "fingerprint";
 
@@ -33,7 +38,12 @@ function base64UrlToUint8Array(base64url: string): Uint8Array {
 }
 
 export async function isPlatformBiometricAvailable(): Promise<boolean> {
-  if (typeof window === "undefined" || !window.PublicKeyCredential) return false;
+  if (typeof window === "undefined") return false;
+  if (isNativeApp()) {
+    const native = await checkNativeBiometric();
+    if (native.available) return true;
+  }
+  if (!window.PublicKeyCredential) return false;
   try {
     if (typeof PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable === "function") {
       return await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable();
@@ -95,7 +105,24 @@ export function touchLastActive() {
  * Register device biometric authenticator (Face ID / Fingerprint) in 1 tap without PIN code.
  */
 export async function registerBiometrics(userName: string = "Membre"): Promise<{ success: boolean; error?: string }> {
-  if (typeof window === "undefined" || !window.PublicKeyCredential) {
+  if (typeof window === "undefined") {
+    return { success: false, error: "La biométrie n'est pas supportée par ce navigateur." };
+  }
+
+  if (isNativeApp()) {
+    const check = await checkNativeBiometric();
+    if (check.available) {
+      const verified = await verifyNativeBiometric("Activer Face ID / Empreinte pour DIVA Asso");
+      if (!verified.success) {
+        return { success: false, error: verified.error || "Scan biométrique annulé." };
+      }
+      localStorage.setItem(STORAGE_ENABLED, "true");
+      setSessionUnlocked(true);
+      return { success: true };
+    }
+  }
+
+  if (!window.PublicKeyCredential) {
     return { success: false, error: "La biométrie n'est pas supportée par ce navigateur." };
   }
 
@@ -157,7 +184,23 @@ export async function registerBiometrics(userName: string = "Membre"): Promise<{
  * Authenticate directly with biometric (Face ID / Fingerprint / Touch ID).
  */
 export async function authenticateWithBiometrics(): Promise<{ success: boolean; error?: string }> {
-  if (typeof window === "undefined" || !window.PublicKeyCredential) {
+  if (typeof window === "undefined") {
+    return { success: false, error: "Biométrie non disponible sur ce navigateur." };
+  }
+
+  if (isNativeApp()) {
+    const check = await checkNativeBiometric();
+    if (check.available) {
+      const verified = await verifyNativeBiometric("Déverrouiller DIVA Asso");
+      if (verified.success) {
+        setSessionUnlocked(true);
+        return { success: true };
+      }
+      return { success: false, error: verified.error || "Scan biométrique annulé ou non reconnu." };
+    }
+  }
+
+  if (!window.PublicKeyCredential) {
     return { success: false, error: "Biométrie non disponible sur ce navigateur." };
   }
 

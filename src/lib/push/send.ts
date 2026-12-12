@@ -1,19 +1,15 @@
 import webpush from "web-push";
 import { prisma } from "@/lib/prisma";
+import { isFcmConfigured, sendFcmNotification } from "@/lib/push/fcm";
 
 let configured = false;
 
-function ensureConfigured(): boolean {
+function ensureWebPushConfigured(): boolean {
   if (configured) return true;
   const publicKey = process.env.VAPID_PUBLIC_KEY;
   const privateKey = process.env.VAPID_PRIVATE_KEY;
   const subject = process.env.VAPID_SUBJECT;
   if (!publicKey || !privateKey || !subject) {
-    console.error(
-      "[push] VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, or VAPID_SUBJECT is not configured — push notifications cannot be sent. " +
-        "Generate a key pair with `npx web-push generate-vapid-keys` and set all three env vars " +
-        "(VAPID_SUBJECT is a mailto: or https: contact URL).",
-    );
     return false;
   }
   webpush.setVapidDetails(subject, publicKey, privateKey);
@@ -26,20 +22,32 @@ export interface PushPayload {
   body: string;
   /** Client-side navigation target on tap — same convention as Notification.actionUrl. */
   url?: string;
-  /** Current unread count at send time, so the service worker can set the app badge directly without a round trip. */
+  /** Current unread count at send time, so the service worker / APNs can set the app badge directly. */
   badgeCount?: number;
 }
 
+function extractNativeFcmToken(endpoint: string): string | null {
+  if (!endpoint.startsWith("fcm:")) return null;
+  const parts = endpoint.split(":");
+  if (parts.length < 3) return null;
+  return parts.slice(2).join(":") || null;
+}
+
 /**
- * Sends one Web Push message to every device this user has subscribed on
- * (a user can have several — phone + desktop). Best-effort per subscription:
- * a dead/expired subscription (410 Gone, or 404) is deleted so it stops
- * being retried, but never fails the batch for the others. Never throws —
- * the caller (the notification cron) always has other channels/rows to
- * process and shouldn't abort over one user's push delivery.
+ * Sends one push message to every device this user has subscribed on:
+ *  - Web Push (PWA / desktop browsers) via VAPID
+ *  - Native iOS (APNs) & Android push via Firebase Cloud Messaging HTTP v1
+ *
+ * Best-effort per subscription: dead/expired subscriptions (410/404 or FCM
+ * UNREGISTERED) are automatically deleted. Never throws.
  */
-export async function sendPushToUser(userId: string, payload: PushPayload): Promise<{ sent: number; failed: number }> {
-  if (!ensureConfigured()) return { sent: 0, failed: 0 };
+export async function sendPushToUser(
+  userId: string,
+  payload: PushPayload,
+): Promise<{ sent: number; failed: number }> {
+  const webPushReady = ensureWebPushConfigured();
+  const fcmReady = isFcmConfigured();
+  if (!webPushReady && !fcmReady) return { sent: 0, failed: 0 };
 
   const subscriptions = await prisma.pushSubscription.findMany({ where: { userId } });
   if (subscriptions.length === 0) return { sent: 0, failed: 0 };
@@ -50,6 +58,27 @@ export async function sendPushToUser(userId: string, payload: PushPayload): Prom
 
   await Promise.all(
     subscriptions.map(async (sub) => {
+      const fcmToken = extractNativeFcmToken(sub.endpoint);
+      if (fcmToken) {
+        if (!fcmReady) return;
+        try {
+          const res = await sendFcmNotification(fcmToken, payload);
+          if (res.ok) {
+            sent++;
+          } else {
+            failed++;
+            if (res.shouldDeleteToken) {
+              await prisma.pushSubscription.delete({ where: { id: sub.id } }).catch(() => {});
+            }
+          }
+        } catch (err) {
+          failed++;
+          console.error(`[push/fcm] delivery failed for subscription ${sub.id}:`, err);
+        }
+        return;
+      }
+
+      if (!webPushReady) return;
       try {
         await webpush.sendNotification(
           { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
@@ -60,9 +89,6 @@ export async function sendPushToUser(userId: string, payload: PushPayload): Prom
         failed++;
         const statusCode = (err as { statusCode?: number }).statusCode;
         if (statusCode === 404 || statusCode === 410) {
-          // The push service says this subscription is gone for good —
-          // stop retrying it. Any other status (network blip, 5xx from the
-          // push service) is left alone for the next notification to retry.
           await prisma.pushSubscription.delete({ where: { id: sub.id } }).catch(() => {});
         } else {
           console.error(`[push] delivery failed for subscription ${sub.id}:`, err);

@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { CredentialsForm } from "./credentials-form";
+import { finalizeSupabaseOAuthAction } from "./actions";
 import { LanguageToggle } from "@/components/language-toggle";
 import {
   clearBrowserSupabaseCookies,
@@ -9,6 +10,11 @@ import {
   syncServerSessionCookies,
   writeBrowserSupabaseCookies,
 } from "@/lib/supabase/client";
+import {
+  isNativeApp,
+  nativeAppleSignIn,
+  nativeGoogleSignIn,
+} from "@/lib/native/capacitor-bridge";
 import { translate, type Lang, type TranslationKey } from "@/lib/i18n/translations";
 
 interface DevUser {
@@ -67,6 +73,14 @@ export function LoginContent({
 }) {
   const t = (key: TranslationKey) => translate(lang, key);
   const [googleLoading, setGoogleLoading] = useState(false);
+  const [appleLoading, setAppleLoading] = useState(false);
+  const isNative = useSyncExternalStore(
+    () => () => {},
+    () => isNativeApp(),
+    () => false,
+  );
+  const showAppleButton =
+    isNative || process.env.NEXT_PUBLIC_APPLE_SIGNIN_ENABLED === "true";
   const [localOAuthError, setLocalOAuthError] = useState<string | undefined>(oauthError);
 
   const isRelativePayCallback =
@@ -137,6 +151,44 @@ export function LoginContent({
         return;
       }
 
+      if (isNativeApp()) {
+        const nativeRes = await nativeGoogleSignIn();
+        if (nativeRes?.cancelled) {
+          setGoogleLoading(false);
+          return;
+        }
+        if (!nativeRes?.idToken) {
+          setLocalOAuthError("Default");
+          setGoogleLoading(false);
+          return;
+        }
+
+        const { data: idData, error: idErr } = await supabase.auth.signInWithIdToken({
+          provider: "google",
+          token: nativeRes.idToken,
+        });
+        if (idErr || !idData?.session?.access_token || !idData?.session?.refresh_token) {
+          console.error("[LoginContent] Native Google signInWithIdToken error:", idErr?.message);
+          setLocalOAuthError("Default");
+          setGoogleLoading(false);
+          return;
+        }
+
+        writeBrowserSupabaseCookies(idData.session);
+        const finalized = await finalizeSupabaseOAuthAction(
+          idData.session.access_token,
+          idData.session.refresh_token,
+          callbackUrl || "/dashboard",
+        );
+        if (finalized.error) {
+          setLocalOAuthError(finalized.error);
+          setGoogleLoading(false);
+          return;
+        }
+        window.location.replace(finalized.redirectTo || "/dashboard");
+        return;
+      }
+
       const redirectTo = `${window.location.origin}/auth/callback?next=${encodeURIComponent(
         callbackUrl || "/dashboard",
       )}`;
@@ -160,6 +212,81 @@ export function LoginContent({
       console.error("[LoginContent] unexpected Google sign-in error:", err);
       setLocalOAuthError("Default");
       setGoogleLoading(false);
+    }
+  }
+
+  async function handleAppleClick(e: React.MouseEvent) {
+    e.preventDefault();
+    setAppleLoading(true);
+    setLocalOAuthError(undefined);
+
+    try {
+      const supabase = getSupabaseBrowserClient();
+      if (!supabase) {
+        setLocalOAuthError("Configuration");
+        setAppleLoading(false);
+        return;
+      }
+
+      if (isNativeApp()) {
+        const nativeRes = await nativeAppleSignIn();
+        if (nativeRes?.cancelled) {
+          setAppleLoading(false);
+          return;
+        }
+        if (!nativeRes?.idToken) {
+          setLocalOAuthError("Default");
+          setAppleLoading(false);
+          return;
+        }
+
+        const { data: idData, error: idErr } = await supabase.auth.signInWithIdToken({
+          provider: "apple",
+          token: nativeRes.idToken,
+          nonce: nativeRes.rawNonce,
+        });
+        if (idErr || !idData?.session?.access_token || !idData?.session?.refresh_token) {
+          console.error("[LoginContent] Native Apple signInWithIdToken error:", idErr?.message);
+          setLocalOAuthError("Default");
+          setAppleLoading(false);
+          return;
+        }
+
+        writeBrowserSupabaseCookies(idData.session);
+        const finalized = await finalizeSupabaseOAuthAction(
+          idData.session.access_token,
+          idData.session.refresh_token,
+          callbackUrl || "/dashboard",
+        );
+        if (finalized.error) {
+          setLocalOAuthError(finalized.error);
+          setAppleLoading(false);
+          return;
+        }
+        window.location.replace(finalized.redirectTo || "/dashboard");
+        return;
+      }
+
+      const redirectTo = `${window.location.origin}/auth/callback?next=${encodeURIComponent(
+        callbackUrl || "/dashboard",
+      )}`;
+
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: "apple",
+        options: {
+          redirectTo,
+        },
+      });
+
+      if (error) {
+        console.error("[LoginContent] Apple signInWithOAuth error:", error.message);
+        setLocalOAuthError("Default");
+        setAppleLoading(false);
+      }
+    } catch (err) {
+      console.error("[LoginContent] unexpected Apple sign-in error:", err);
+      setLocalOAuthError("Default");
+      setAppleLoading(false);
     }
   }
 
@@ -221,11 +348,11 @@ export function LoginContent({
           <div className="flex-grow border-t border-outline-variant" />
         </div>
 
-        <form onSubmit={(e) => e.preventDefault()} className="relative z-10">
+        <form onSubmit={(e) => e.preventDefault()} className="relative z-10 flex flex-col gap-2.5">
           <button
             type="button"
             onClick={handleGoogleClick}
-            disabled={googleLoading}
+            disabled={googleLoading || appleLoading}
             className="w-full flex items-center justify-center gap-stack-gap-sm bg-white border border-outline-variant rounded-lg py-3 px-4 hover:bg-surface-container-low transition-colors active:scale-[0.98] disabled:opacity-60 cursor-pointer"
           >
             {googleLoading ? (
@@ -254,6 +381,26 @@ export function LoginContent({
               {googleLoading ? t("pleaseWait") : t("continueWithGoogle")}
             </span>
           </button>
+
+          {showAppleButton && (
+            <button
+              type="button"
+              onClick={handleAppleClick}
+              disabled={googleLoading || appleLoading}
+              className="w-full flex items-center justify-center gap-stack-gap-sm bg-black text-white rounded-lg py-3 px-4 hover:bg-neutral-900 transition-colors active:scale-[0.98] disabled:opacity-60 cursor-pointer"
+            >
+              {appleLoading ? (
+                <span className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+              ) : (
+                <svg className="w-5 h-5 fill-current" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M16.365 1.43c0 1.14-.493 2.27-1.177 3.08-.744.9-1.99 1.57-2.987 1.57-.12 0-.23-.02-.3-.03-.01-.06-.04-.22-.04-.39 0-1.15.572-2.27 1.206-2.98.804-.94 2.142-1.64 3.248-1.68.03.13.05.28.05.43zm4.565 15.71c-.03.07-.463 1.58-1.518 3.12-.945 1.34-1.94 2.71-3.43 2.71-1.517 0-1.9-.88-3.63-.88-1.698 0-2.302.91-3.67.91-1.377 0-2.332-1.26-3.428-2.8-1.287-1.82-2.323-4.63-2.323-7.28 0-4.28 2.797-6.55 5.552-6.55 1.448 0 2.675.95 3.6.95.865 0 2.222-1.01 3.902-1.01.613 0 2.886.06 4.374 2.19-.13.09-2.383 1.37-2.383 4.19 0 3.26 2.854 4.42 2.955 4.45z" />
+                </svg>
+              )}
+              <span className="font-label-md text-label-md text-white">
+                {appleLoading ? t("pleaseWait") : t("continueWithApple")}
+              </span>
+            </button>
+          )}
         </form>
       </div>
 

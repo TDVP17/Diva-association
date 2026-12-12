@@ -1,8 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { translate, type Lang } from "@/lib/i18n/translations";
 import { urlBase64ToUint8Array } from "@/lib/push/client";
+import { isNativeApp, setupNativePushNotifications } from "@/lib/native/capacitor-bridge";
 
 const DISMISSED_KEY = "diva_push_prompt_dismissed";
 const VAPID_PUBLIC_KEY = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
@@ -18,12 +20,19 @@ const VAPID_PUBLIC_KEY = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
  */
 export function PushPermissionPrompt({ lang }: { lang: Lang }) {
   const t = (key: Parameters<typeof translate>[1]) => translate(lang, key);
+  const router = useRouter();
   const [visible, setVisible] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     const handle = setTimeout(async () => {
+      // Inside Capacitor iOS/Android native shell, register native APNs/FCM push instead of Web Push
+      if (isNativeApp()) {
+        await setupNativePushNotifications((url) => router.push(url));
+        return;
+      }
+
       if (!VAPID_PUBLIC_KEY) return;
       if (!("serviceWorker" in navigator) || !("PushManager" in window)) return;
       if (typeof Notification === "undefined") return;
@@ -63,7 +72,7 @@ export function PushPermissionPrompt({ lang }: { lang: Lang }) {
       setVisible(true);
     }, 500);
     return () => clearTimeout(handle);
-  }, []);
+  }, [router]);
 
   function dismiss() {
     localStorage.setItem(DISMISSED_KEY, "1");

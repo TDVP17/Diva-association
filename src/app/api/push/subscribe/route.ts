@@ -3,7 +3,7 @@ import { z } from "zod";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 
-const bodySchema = z.object({
+const webPushSchema = z.object({
   endpoint: z.string().min(1),
   keys: z.object({
     p256dh: z.string().min(1),
@@ -11,10 +11,16 @@ const bodySchema = z.object({
   }),
 });
 
+const nativePushSchema = z.object({
+  nativeToken: z.string().min(10),
+  platform: z.enum(["ios", "android"]),
+});
+
+const bodySchema = z.union([webPushSchema, nativePushSchema]);
+
 /**
- * Upserts by endpoint (unique) rather than by userId — the same endpoint
- * re-subscribing (e.g. the browser refreshed the subscription) just updates
- * its keys/owner in place instead of accumulating duplicate rows.
+ * Upserts by endpoint (unique) rather than by userId — supports both Web Push
+ * subscriptions and native Capacitor mobile tokens (`fcm:<platform>:<token>`).
  */
 export async function POST(request: Request) {
   const session = await auth();
@@ -27,20 +33,33 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Invalid request body" }, { status: 400 });
   }
 
+  const record =
+    "nativeToken" in parsed.data
+      ? {
+          endpoint: `fcm:${parsed.data.platform}:${parsed.data.nativeToken}`,
+          p256dh: "native-fcm",
+          auth: parsed.data.platform,
+        }
+      : {
+          endpoint: parsed.data.endpoint,
+          p256dh: parsed.data.keys.p256dh,
+          auth: parsed.data.keys.auth,
+        };
+
   try {
     await prisma.pushSubscription.upsert({
-      where: { endpoint: parsed.data.endpoint },
+      where: { endpoint: record.endpoint },
       create: {
         userId: session.user.id,
-        endpoint: parsed.data.endpoint,
-        p256dh: parsed.data.keys.p256dh,
-        auth: parsed.data.keys.auth,
+        endpoint: record.endpoint,
+        p256dh: record.p256dh,
+        auth: record.auth,
         userAgent: request.headers.get("user-agent") ?? undefined,
       },
       update: {
         userId: session.user.id,
-        p256dh: parsed.data.keys.p256dh,
-        auth: parsed.data.keys.auth,
+        p256dh: record.p256dh,
+        auth: record.auth,
         userAgent: request.headers.get("user-agent") ?? undefined,
       },
     });

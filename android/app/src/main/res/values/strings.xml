@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">DIVA Asso</string>
+    <string name="title_activity_main">DIVA Asso</string>
+    <string name="package_name">com.divaasso.app</string>
+    <string name="custom_url_scheme">com.divaasso.app</string>
+</resources>
