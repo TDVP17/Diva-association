@@ -197,51 +197,43 @@ export function DashboardClient({
 
         {nextContribution ? (
           <div
-            className={`rounded-2xl p-4 sm:p-5 border-2 shadow-xs transition-all ${
+            className={`rounded-2xl p-3.5 sm:p-4 border-2 shadow-xs transition-all ${
               nextContribution.isOverdue
                 ? "bg-red-50/60 border-red-300"
                 : "bg-gradient-to-br from-white via-emerald-50/30 to-[#025b34]/5 border-[#025b34]/40"
             }`}
           >
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0">
-                <div className="flex items-center gap-1.5 flex-wrap">
-                  <h3 className="font-extrabold text-[#003528] text-sm sm:text-base">
-                    {nextContribution.sessionTitle}
-                  </h3>
-                  {nextContribution.isPrivate && (
-                    <span className="px-1.5 py-0.5 rounded bg-[#efc25b]/20 text-[#003528] border border-[#efc25b]/60 text-[10px] font-extrabold">
-                      {isFr ? "Privée" : "Private"}
-                    </span>
-                  )}
-                </div>
-                <p className="text-xs text-slate-600 mt-0.5">
-                  {isFr ? "Nom :" : "Name:"} <strong>{nextContribution.beneficiaryName}</strong>
-                </p>
-                <p className="text-xs text-slate-500 mt-1 flex items-center gap-1">
-                  <span className="material-symbols-outlined text-[16px] text-[#025b34]">
-                    event
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <h3 className="font-extrabold text-[#003528] text-sm sm:text-base">
+                  {nextContribution.sessionTitle}
+                </h3>
+                {nextContribution.isPrivate && (
+                  <span className="px-1.5 py-0.5 rounded bg-[#efc25b]/20 text-[#003528] border border-[#efc25b]/60 text-[10px] font-extrabold">
+                    {isFr ? "Privée" : "Private"}
                   </span>
-                  <span>{nextContribution.formattedDueDate}</span>
-                </p>
+                )}
               </div>
+              <p className="text-xs text-slate-600 mt-0.5">
+                {isFr ? "Nom :" : "Name:"} <strong>{nextContribution.beneficiaryName}</strong>
+              </p>
+              <p className="text-xs text-slate-500 mt-1 flex items-center gap-1">
+                <span className="material-symbols-outlined text-[16px] text-[#025b34]">
+                  event
+                </span>
+                <span>{nextContribution.formattedDueDate}</span>
+              </p>
+            </div>
 
-              <div className="text-right flex-shrink-0">
-                <span className="text-[10px] font-bold uppercase text-slate-500 block">
+            <div className="mt-2.5 flex items-end justify-between gap-2">
+              <div className="min-w-0">
+                <span className="text-[10px] font-bold uppercase text-slate-500 block leading-none">
                   {isFr ? "Montant" : "Amount"}
                 </span>
-                <span className="text-base sm:text-lg font-black text-[#025b34]">
+                <span className="text-base sm:text-lg font-black text-[#025b34] leading-tight block mt-0.5">
                   {nextContribution.formattedAmount}
                 </span>
               </div>
-            </div>
-
-            <div className="mt-3.5 pt-3 border-t border-slate-200/80 flex items-center justify-between gap-2">
-              <span className="text-xs text-slate-500 font-medium">
-                {nextContribution.isOverdue
-                  ? (isFr ? "Veuillez cotiser pour éviter les pénalités de retard." : "Please pay to avoid late penalties.")
-                  : (isFr ? "Votre tour de cotisation est programmé." : "Your contribution cycle is scheduled.")}
-              </span>
               <Link
                 href={`/sessions/${nextContribution.sessionId}`}
                 className="px-4 py-2 rounded-xl bg-gradient-to-r from-[#025b34] to-[#003528] hover:opacity-95 active:scale-95 text-white font-bold text-xs flex items-center gap-1 transition-all shadow-xs border border-[#efc25b]/30 flex-shrink-0"
@@ -250,6 +242,14 @@ export function DashboardClient({
                 <span className="material-symbols-outlined text-[16px]">arrow_forward</span>
               </Link>
             </div>
+
+            {nextContribution.isOverdue && (
+              <p className="mt-2 text-[11px] text-red-700 font-medium">
+                {isFr
+                  ? "Veuillez cotiser pour éviter les pénalités de retard."
+                  : "Please pay to avoid late penalties."}
+              </p>
+            )}
           </div>
         ) : (
           <div className="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-2xs text-center flex flex-col items-center">
