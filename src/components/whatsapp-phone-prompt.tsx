@@ -6,8 +6,30 @@ import Link from "next/link";
 import { translate, type Lang } from "@/lib/i18n/translations";
 import { playUiTapSound } from "@/lib/sound-effects";
 
-const SNOOZED_KEY = "diva_whatsapp_phone_prompt_snoozed";
-const OLD_DISMISSED_KEY = "diva_whatsapp_phone_prompt_dismissed";
+const PERMANENT_DISMISS_PREFIX = "diva_whatsapp_prompt_dismissed_v2";
+const DISMISS_EVENT = "diva:whatsapp-prompt-dismissed";
+
+function dismissKey(userEmail: string): string {
+  return `${PERMANENT_DISMISS_PREFIX}:${userEmail.trim().toLowerCase() || "anon"}`;
+}
+
+/** True once the member tapped "Plus tard" / close: never auto-show again on this device. */
+function isPermanentlyDismissed(userEmail: string): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    return localStorage.getItem(dismissKey(userEmail)) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function markPermanentlyDismissed(userEmail: string) {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.setItem(dismissKey(userEmail), "1");
+  } catch {}
+  window.dispatchEvent(new CustomEvent(DISMISS_EVENT));
+}
 
 function WhatsAppIcon({ className = "w-6 h-6" }: { className?: string }) {
   return (
@@ -39,35 +61,17 @@ export function WhatsAppPhonePrompt({
   const [verifying, setVerifying] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (userEmail && !maskedEmail) {
-      setMaskedEmail(userEmail);
-    }
-  }, [userEmail, maskedEmail]);
 
-  // Clean up legacy permanent dismiss so users without phone get prompted when entering app
-  useEffect(() => {
-    if (typeof window !== "undefined") {
-      try {
-        localStorage.removeItem(OLD_DISMISSED_KEY);
-      } catch {}
-    }
-  }, []);
-
-  // Show prompt when entering application if phone is missing and not snoozed this session
+  // Auto-show once when the phone is missing, unless the member already tapped "Plus tard"
   useEffect(() => {
     if (hasPhone) return;
+    if (isPermanentlyDismissed(userEmail)) return;
 
-    if (typeof window !== "undefined") {
-      const isSnoozed = sessionStorage.getItem(SNOOZED_KEY);
-      if (!isSnoozed) {
-        const handle = setTimeout(() => {
-          setVisible(true);
-        }, 400);
-        return () => clearTimeout(handle);
-      }
-    }
-  }, [hasPhone]);
+    const handle = setTimeout(() => {
+      setVisible(true);
+    }, 400);
+    return () => clearTimeout(handle);
+  }, [hasPhone, userEmail]);
 
   // Listen to manual open requests (e.g. from banner or profile link)
   useEffect(() => {
@@ -82,11 +86,7 @@ export function WhatsAppPhonePrompt({
 
   function dismiss() {
     playUiTapSound();
-    if (typeof window !== "undefined") {
-      try {
-        sessionStorage.setItem(SNOOZED_KEY, "1");
-      } catch {}
-    }
+    markPermanentlyDismissed(userEmail);
     setVisible(false);
   }
 
@@ -224,8 +224,8 @@ export function WhatsAppPhonePrompt({
                 mark_email_read
               </span>
               <p className="font-label-sm text-label-sm text-emerald-900 leading-relaxed font-medium">
-                {maskedEmail
-                  ? t("whatsappPromptEmailNotice", { email: maskedEmail })
+                {maskedEmail || userEmail
+                  ? t("whatsappPromptEmailNotice", { email: maskedEmail || userEmail })
                   : t("whatsappPromptEmailNoticeGeneric")}
               </p>
             </div>
@@ -406,13 +406,15 @@ export function WhatsAppPhoneBanner({
 }) {
   const t = (key: Parameters<typeof translate>[1], vars?: Record<string, string>) =>
     translate(lang, key, vars);
-  const [dismissed, setDismissed] = useState(false);
+  // Hidden by default until we confirm on the client that the member never dismissed it
+  const [dismissed, setDismissed] = useState(true);
 
   useEffect(() => {
-    if (typeof window !== "undefined") {
-      setDismissed(sessionStorage.getItem("diva_whatsapp_banner_hidden") === "1");
-    }
-  }, []);
+    const sync = () => setDismissed(isPermanentlyDismissed(userEmail));
+    sync();
+    window.addEventListener(DISMISS_EVENT, sync);
+    return () => window.removeEventListener(DISMISS_EVENT, sync);
+  }, [userEmail]);
 
   if (hasPhone || dismissed) return null;
 
@@ -422,11 +424,7 @@ export function WhatsAppPhoneBanner({
   }
 
   function handleHide() {
-    if (typeof window !== "undefined") {
-      try {
-        sessionStorage.setItem("diva_whatsapp_banner_hidden", "1");
-      } catch {}
-    }
+    markPermanentlyDismissed(userEmail);
     setDismissed(true);
   }
 

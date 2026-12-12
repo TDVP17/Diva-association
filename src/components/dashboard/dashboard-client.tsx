@@ -62,7 +62,7 @@ export function DashboardClient({
 
       {/* ── 2. ACTIONS RAPIDES (Quick Access 4 Grids) ── */}
       <div>
-        <h2 className="text-[11px] font-extrabold uppercase tracking-wider text-slate-600 mb-3 px-0.5 flex items-center gap-1.5">
+        <h2 className="text-[11px] font-extrabold uppercase tracking-wider text-slate-600 mb-2 px-0.5 flex items-center gap-1.5">
           <span className="material-symbols-outlined text-[15px] text-amber-500">bolt</span>
           <span>{isFr ? "Actions rapides" : "Quick Actions"}</span>
         </h2>
@@ -70,13 +70,13 @@ export function DashboardClient({
           {/* Action 1: Créer cotisation privée */}
           <Link
             href="/private-tontines"
-            className="flex flex-col items-center justify-start pt-3.5 pb-3 px-1.5 rounded-2xl bg-white border border-slate-100 hover:border-amber-300/70 active:scale-95 transition-all text-center group shadow-[0_2px_10px_rgba(15,23,42,0.04)]"
+            className="flex flex-col items-center justify-start pt-2.5 pb-2 px-1 rounded-2xl bg-white border border-slate-100 hover:border-amber-300/70 active:scale-95 transition-all text-center group shadow-[0_2px_10px_rgba(15,23,42,0.04)]"
           >
-            <div className="w-11 h-11 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center mb-2.5 group-hover:scale-105 transition-transform">
-              <span className="material-symbols-outlined text-[21px]">add</span>
+            <div className="w-8 h-8 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center mb-1.5 group-hover:scale-105 transition-transform">
+              <span className="material-symbols-outlined text-[18px]">add</span>
             </div>
             <span className="text-[11px] font-bold text-slate-900 leading-tight">{isFr ? "Créer" : "Create"}</span>
-            <span className="text-[9.5px] leading-tight text-slate-500 font-medium mt-0.5">
+            <span className="text-[9px] leading-tight whitespace-nowrap max-w-full truncate text-slate-500 font-medium">
               {isFr ? "Cotis. privée" : "Private pool"}
             </span>
           </Link>
@@ -84,13 +84,13 @@ export function DashboardClient({
           {/* Action 2: Cotiser */}
           <Link
             href="/sessions"
-            className="flex flex-col items-center justify-start pt-3.5 pb-3 px-1.5 rounded-2xl bg-[#026943] hover:bg-[#025b34] border border-[#026943] active:scale-95 transition-all text-center group shadow-[0_6px_16px_rgba(2,91,52,0.22)]"
+            className="flex flex-col items-center justify-start pt-2.5 pb-2 px-1 rounded-2xl bg-[#026943] hover:bg-[#025b34] border border-[#026943] active:scale-95 transition-all text-center group shadow-[0_6px_16px_rgba(2,91,52,0.22)]"
           >
-            <div className="w-11 h-11 rounded-xl bg-white/15 text-white flex items-center justify-center mb-2.5 group-hover:scale-105 transition-transform">
-              <span className="material-symbols-outlined text-[21px]">payments</span>
+            <div className="w-8 h-8 rounded-lg bg-white/15 text-white flex items-center justify-center mb-1.5 group-hover:scale-105 transition-transform">
+              <span className="material-symbols-outlined text-[18px]">payments</span>
             </div>
             <span className="text-[11px] font-bold text-white leading-tight">{isFr ? "Cotiser" : "Pay"}</span>
-            <span className="text-[9.5px] leading-tight text-emerald-100/90 font-medium mt-0.5">
+            <span className="text-[9px] leading-tight whitespace-nowrap max-w-full truncate text-emerald-100/90 font-medium">
               {isFr ? "Session" : "Contribution"}
             </span>
           </Link>
@@ -98,13 +98,13 @@ export function DashboardClient({
           {/* Action 3: Découvrir cotisations publiques */}
           <Link
             href="/sessions"
-            className="flex flex-col items-center justify-start pt-3.5 pb-3 px-1.5 rounded-2xl bg-white border border-slate-100 hover:border-slate-300 active:scale-95 transition-all text-center group shadow-[0_2px_10px_rgba(15,23,42,0.04)]"
+            className="flex flex-col items-center justify-start pt-2.5 pb-2 px-1 rounded-2xl bg-white border border-slate-100 hover:border-slate-300 active:scale-95 transition-all text-center group shadow-[0_2px_10px_rgba(15,23,42,0.04)]"
           >
-            <div className="w-11 h-11 rounded-xl bg-slate-100/90 text-slate-700 flex items-center justify-center mb-2.5 group-hover:scale-105 transition-transform">
-              <span className="material-symbols-outlined text-[21px]">language</span>
+            <div className="w-8 h-8 rounded-lg bg-slate-100/90 text-slate-700 flex items-center justify-center mb-1.5 group-hover:scale-105 transition-transform">
+              <span className="material-symbols-outlined text-[18px]">language</span>
             </div>
             <span className="text-[11px] font-bold text-slate-900 leading-tight">{isFr ? "Découvrir" : "Explore"}</span>
-            <span className="text-[9.5px] leading-tight text-slate-500 font-medium mt-0.5">
+            <span className="text-[9px] leading-tight whitespace-nowrap max-w-full truncate text-slate-500 font-medium">
               {isFr ? "Publiques" : "Public pools"}
             </span>
           </Link>
@@ -112,13 +112,13 @@ export function DashboardClient({
           {/* Action 4: Portefeuille */}
           <Link
             href="/wallet"
-            className="flex flex-col items-center justify-start pt-3.5 pb-3 px-1.5 rounded-2xl bg-white border border-slate-100 hover:border-amber-300/70 active:scale-95 transition-all text-center group shadow-[0_2px_10px_rgba(15,23,42,0.04)]"
+            className="flex flex-col items-center justify-start pt-2.5 pb-2 px-1 rounded-2xl bg-white border border-slate-100 hover:border-amber-300/70 active:scale-95 transition-all text-center group shadow-[0_2px_10px_rgba(15,23,42,0.04)]"
           >
-            <div className="w-11 h-11 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center mb-2.5 group-hover:scale-105 transition-transform">
-              <span className="material-symbols-outlined text-[21px]">credit_card</span>
+            <div className="w-8 h-8 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center mb-1.5 group-hover:scale-105 transition-transform">
+              <span className="material-symbols-outlined text-[18px]">credit_card</span>
             </div>
             <span className="text-[10.5px] sm:text-[11px] font-bold text-slate-900 leading-tight">{isFr ? "Portefeuille" : "Wallet"}</span>
-            <span className="text-[9.5px] leading-tight text-slate-500 font-medium mt-0.5">
+            <span className="text-[9px] leading-tight whitespace-nowrap max-w-full truncate text-slate-500 font-medium">
               {isFr ? "Finances" : "Finances"}
             </span>
           </Link>
