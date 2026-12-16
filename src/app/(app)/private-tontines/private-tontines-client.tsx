@@ -143,11 +143,8 @@ export function PrivateTontinesClient({
   const [guaranteedEngagements, setGuaranteedEngagements] = useState<GuaranteedEngagement[]>(initialGuaranteedEngagements);
   const [activeTab, setActiveTab] = useState<"MY_TONTINES" | "GUARANTEED_MEMBERS">("MY_TONTINES");
   const [respondingGuarantorId, setRespondingGuarantorId] = useState<string | null>(null);
-  const [showCreate, setShowCreate] = useState(
-    initialTontines.length === 0 &&
-      initialGuarantorRequests.length === 0 &&
-      initialGuaranteedEngagements.length === 0,
-  );
+  const [guarantorTermsChecked, setGuarantorTermsChecked] = useState<Record<string, boolean>>({});
+  const [showCreate, setShowCreate] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [managingId, setManagingId] = useState<string | null>(null);
   const [busyAction, setBusyAction] = useState<string | null>(null);
@@ -190,12 +187,23 @@ export function PrivateTontinesClient({
   }
 
   async function handleGuarantorDecision(sessionId: string, decision: "ACCEPT" | "REJECT") {
+    if (decision === "ACCEPT" && !guarantorTermsChecked[sessionId]) {
+      setFeedback(
+        lang === "fr"
+          ? "Veuillez d'abord lire et cocher la case d'acceptation de vos engagements de garant."
+          : "Please read and check the guarantor liability box first.",
+      );
+      return;
+    }
     setRespondingGuarantorId(sessionId);
     try {
       const res = await fetch(`/api/private-tontines/${sessionId}/guarantor-response`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ decision }),
+        body: JSON.stringify({
+          decision,
+          acceptedTerms: decision === "ACCEPT",
+        }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -352,18 +360,21 @@ export function PrivateTontinesClient({
   }
 
   return (
-    <main className="px-container-padding py-stack-gap-lg max-w-4xl mx-auto w-full flex flex-col gap-6 pb-24">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 text-[11px] font-bold mb-1">
-            <span className="material-symbols-outlined text-[14px]">lock</span>
-            <span>{lang === "fr" ? "Cercles fermés sur invitation" : "Invite-only Private Circles"}</span>
-          </div>
-          <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight">
+    <main className="px-4 py-4 max-w-lg mx-auto w-full flex flex-col gap-4 pb-28">
+      {/* Intro & CTA Card (adapted from stitch_interface_cr_ation_de_cotisation) */}
+      <section className="bg-surface-container-lowest rounded-xl p-4 border border-outline-variant/40 space-y-3">
+        <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-100 text-amber-900">
+          <span className="material-symbols-outlined text-[15px]">lock</span>
+          <span className="text-[11px] font-semibold">
+            {lang === "fr" ? "Cercles fermés sur invitation" : "Invite-only Private Circles"}
+          </span>
+        </div>
+
+        <div className="space-y-1">
+          <h1 className="text-[22px] leading-[28px] font-bold tracking-tight text-on-surface">
             {lang === "fr" ? "Créer ma cotisation" : "Create My Cotisation"}
           </h1>
-          <p className="text-xs text-slate-500 mt-0.5">
+          <p className="text-[14px] leading-[20px] text-on-surface-variant">
             {lang === "fr"
               ? "Créez votre propre cotisation privée (famille, collègues, amis). Après validation par DIVA Asso, partagez votre lien sécurisé uniquement aux personnes invitées."
               : "Create your own private cotisation for family, colleagues, or friends. Once approved by DIVA Asso, share your private invite link."}
@@ -372,24 +383,26 @@ export function PrivateTontinesClient({
 
         <button
           type="button"
-          onClick={() => setShowCreate((prev) => !prev)}
-          className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-primary text-on-primary font-bold text-sm hover:opacity-90 active:scale-95 transition-all shadow-sm cursor-pointer flex-shrink-0"
+          onClick={() => setShowCreate(true)}
+          className="w-full min-h-[44px] bg-[#064e3b] hover:bg-[#003527] text-white rounded-lg text-[14px] font-semibold flex items-center justify-center gap-2 transition-all active:scale-[0.98] cursor-pointer"
         >
           <span className="material-symbols-outlined text-[20px]">add_circle</span>
-          <span>{lang === "fr" ? "Créer ma cotisation" : "Create My Cotisation"}</span>
+          <span>+ {lang === "fr" ? "Créer ma cotisation" : "Create My Cotisation"}</span>
         </button>
-      </div>
 
-      {/* Isolation notice */}
-      <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 text-xs text-slate-600 flex items-start gap-2.5">
-        <span className="material-symbols-outlined text-amber-700 text-[20px] flex-shrink-0">shield</span>
-        <span>
-          <strong>{lang === "fr" ? "Validation & Confidentialité :" : "Approval & Privacy:"}</strong>{" "}
-          {lang === "fr"
-            ? "Chaque cotisation privée est vérifiée par l'administration DIVA Asso avant activation du lien d'invitation. Elle reste totalement invisible du public, et chaque invité doit créer un compte DIVA Asso pour l'intégrer."
-            : "Every private cotisation is reviewed by DIVA Asso before its invite link is activated. Invited members must have a DIVA Asso account to join."}
-        </span>
-      </div>
+        {/* Encadré d'information sobre */}
+        <div className="bg-surface-container-low rounded-lg p-3 border border-outline-variant/40 flex items-start gap-2.5">
+          <span className="material-symbols-outlined text-amber-700 text-[20px] shrink-0 mt-0.5">shield</span>
+          <p className="text-[12px] leading-[17px] text-on-surface-variant">
+            <strong className="font-semibold text-on-surface">
+              {lang === "fr" ? "Validation & Confidentialité :" : "Approval & Privacy:"}
+            </strong>{" "}
+            {lang === "fr"
+              ? "Chaque cotisation privée est vérifiée par l'administration DIVA Asso avant activation du lien d'invitation. Elle reste totalement invisible du public."
+              : "Every private cotisation is reviewed by DIVA Asso before its invite link is activated. It stays completely hidden from public listings."}
+          </p>
+        </div>
+      </section>
 
       {feedback && (
         <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 font-semibold flex items-center gap-2">
@@ -398,46 +411,86 @@ export function PrivateTontinesClient({
         </div>
       )}
 
-      {/* Pending Guarantor Requests Banner */}
+      {/* Pending Guarantor Requests Banner with FULL solidarity liability disclosure */}
       {guarantorRequests.length > 0 && (
         <div className="flex flex-col gap-3">
           {guarantorRequests.map((req) => (
             <div
               key={req.sessionId}
-              className="p-4 rounded-2xl bg-amber-50 border-2 border-amber-300 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+              className="p-4 rounded-xl bg-amber-50 border-2 border-amber-300 shadow-sm flex flex-col gap-3"
             >
               <div className="flex items-start gap-2.5">
-                <span className="material-symbols-outlined text-amber-700 text-[24px] flex-shrink-0">
+                <span className="material-symbols-outlined text-amber-700 text-[22px] shrink-0 mt-0.5">
                   verified_user
                 </span>
                 <div>
                   <span className="px-2 py-0.5 rounded-full bg-amber-200 text-amber-950 text-[10px] font-extrabold uppercase">
-                    Demande de cautionnement
+                    Demande de cautionnement officielle
                   </span>
                   <p className="text-xs text-amber-950 font-bold mt-1">
-                    {req.creatorName} {req.creatorPhone ? `(${req.creatorPhone})` : ""} vous a désigné comme garant pour créer la cotisation privée « {req.sessionTitle} » ({formatXAF(req.amount)}).
-                  </p>
-                  <p className="text-[11px] text-slate-600 mt-0.5">
-                    Acceptez-vous de vous porter garant de cette cotisation privée ?
+                    {req.creatorName} {req.creatorPhone ? `(${req.creatorPhone})` : ""} vous désigne comme garant pour créer la cotisation privée « {req.sessionTitle} » ({formatXAF(req.amount)}).
                   </p>
                 </div>
               </div>
-              <div className="flex items-center gap-2 flex-shrink-0 self-end sm:self-center">
+
+              <div className="p-3 rounded-lg bg-white/90 border border-amber-200 text-[11px] text-slate-700 space-y-1.5 leading-relaxed">
+                <p className="font-bold text-slate-900 uppercase text-[10px] flex items-center gap-1">
+                  <span className="material-symbols-outlined text-amber-700 text-[15px]">gavel</span>
+                  En acceptant d&apos;être garant, vous portez son fardeau financier dans tous les cas :
+                </p>
+                <ul className="list-disc pl-4 space-y-1">
+                  <li>
+                    <strong>Disparition ou fuite :</strong> si {req.creatorName} disparaît, change de numéro ou devient injoignable après avoir perçu/collecté des fonds (« bouffé »).
+                  </li>
+                  <li>
+                    <strong>Défaut de paiement ou abandon :</strong> s&apos;il cesse de cotiser, accumule des amendes ou abandonne son groupe en plein cycle.
+                  </li>
+                  <li>
+                    <strong>Litige ou incapacité de remboursement :</strong> vous répondez solidairement de ses engagements envers les membres et DIVA Asso.
+                  </li>
+                  <li>
+                    <strong>Prélèvement direct autorisé :</strong> DIVA Asso pourra retenir les sommes dues directement sur votre Portefeuille et sur vos propres cagnottes (« bouffes »).
+                  </li>
+                </ul>
+              </div>
+
+              <label className="flex items-start gap-2 cursor-pointer select-none p-2.5 rounded-lg bg-emerald-50 border border-emerald-200">
+                <input
+                  type="checkbox"
+                  checked={Boolean(guarantorTermsChecked[req.sessionId])}
+                  onChange={(e) =>
+                    setGuarantorTermsChecked((prev) => ({
+                      ...prev,
+                      [req.sessionId]: e.target.checked,
+                    }))
+                  }
+                  className="mt-0.5 w-4 h-4 accent-[#064e3b] shrink-0 cursor-pointer"
+                />
+                <span className="text-[11px] font-semibold text-emerald-950">
+                  J&apos;ai lu et j&apos;accepte de porter la responsabilité solidaire et financière de {req.creatorName} dans tous ces cas.
+                </span>
+              </label>
+
+              <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
                   disabled={respondingGuarantorId === req.sessionId}
                   onClick={() => handleGuarantorDecision(req.sessionId, "REJECT")}
-                  className="px-3 py-1.5 rounded-xl border border-red-300 text-red-700 text-xs font-bold hover:bg-red-50 cursor-pointer disabled:opacity-50"
+                  className="h-10 rounded-lg border border-red-300 bg-white text-red-700 text-xs font-bold hover:bg-red-50 cursor-pointer disabled:opacity-50"
                 >
                   Refuser
                 </button>
                 <button
                   type="button"
-                  disabled={respondingGuarantorId === req.sessionId}
+                  disabled={respondingGuarantorId === req.sessionId || !guarantorTermsChecked[req.sessionId]}
                   onClick={() => handleGuarantorDecision(req.sessionId, "ACCEPT")}
-                  className="px-3.5 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold cursor-pointer disabled:opacity-50 flex items-center gap-1.5"
+                  className="h-10 rounded-lg bg-[#064e3b] hover:bg-[#003527] text-white text-xs font-bold cursor-pointer disabled:opacity-50 flex items-center justify-center gap-1.5"
                 >
-                  {respondingGuarantorId === req.sessionId ? <LoadingSpinner /> : <span className="material-symbols-outlined text-[16px]">check</span>}
+                  {respondingGuarantorId === req.sessionId ? (
+                    <LoadingSpinner />
+                  ) : (
+                    <span className="material-symbols-outlined text-[16px]">check</span>
+                  )}
                   <span>Accepter d&apos;être garant</span>
                 </button>
               </div>
@@ -462,46 +515,38 @@ export function PrivateTontinesClient({
         />
       )}
 
-      {/* ── Onglets de Navigation : Mes cotisations / Personnes cautionnées (Vice-Versa) ── */}
-      <div className="flex items-center gap-2 border-b border-slate-200/80 pb-2">
+      {/* Segmented Tabs (adapted from stitch_interface_cr_ation_de_cotisation) */}
+      <section
+        aria-label="Filtres des cotisations"
+        className="grid grid-cols-2 gap-2 p-1 bg-surface-container-low rounded-xl border border-outline-variant/30"
+      >
         <button
           type="button"
           onClick={() => setActiveTab("MY_TONTINES")}
-          className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-2 ${
+          className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-lg text-[12px] transition-all cursor-pointer ${
             activeTab === "MY_TONTINES"
-              ? "bg-slate-900 text-white shadow-xs"
-              : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+              ? "bg-[#064e3b] text-white font-semibold shadow-2xs"
+              : "text-on-surface-variant hover:text-on-surface font-medium"
           }`}
         >
-          <span className="material-symbols-outlined text-[16px]">groups</span>
-          <span>{lang === "fr" ? "Mes cotisations" : "My Cotisations"}</span>
-          <span
-            className={`px-1.5 py-0.2 rounded-full text-[10px] font-extrabold ${
-              activeTab === "MY_TONTINES"
-                ? "bg-white/20 text-white"
-                : "bg-slate-300 text-slate-800"
-            }`}
-          >
-            {tontines.length}
-          </span>
+          <span>{lang === "fr" ? `Mes cotisations (${tontines.length})` : `My Cotisations (${tontines.length})`}</span>
         </button>
 
         <button
           type="button"
           onClick={() => setActiveTab("GUARANTEED_MEMBERS")}
-          className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-2 ${
+          className={`flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-lg text-[12px] transition-all cursor-pointer ${
             activeTab === "GUARANTEED_MEMBERS"
-              ? "bg-slate-900 text-white shadow-xs"
-              : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+              ? "bg-[#064e3b] text-white font-semibold shadow-2xs"
+              : "text-on-surface-variant hover:text-on-surface font-medium"
           }`}
         >
-          <span className="material-symbols-outlined text-[16px]">shield_person</span>
           <span>{lang === "fr" ? "Personnes cautionnées" : "Guaranteed Members"}</span>
           {guaranteedEngagements.length > 0 && (
             <span
-              className={`px-1.5 py-0.2 rounded-full text-[10px] font-extrabold ${
+              className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${
                 activeTab === "GUARANTEED_MEMBERS"
-                  ? "bg-emerald-400 text-slate-950"
+                  ? "bg-white/20 text-white"
                   : "bg-emerald-100 text-emerald-900"
               }`}
             >
@@ -509,230 +554,215 @@ export function PrivateTontinesClient({
             </span>
           )}
         </button>
-      </div>
+      </section>
 
       {activeTab === "MY_TONTINES" && (
         <>
-          {/* List of user's private tontines */}
           {tontines.length === 0 ? (
-            <div className="bg-white rounded-3xl p-10 text-center border border-slate-200/80 flex flex-col items-center gap-3">
-              <div className="w-14 h-14 rounded-2xl bg-amber-50 text-amber-700 flex items-center justify-center">
-                <span className="material-symbols-outlined text-3xl">lock</span>
+            <div className="bg-surface-container-lowest rounded-xl p-8 text-center border border-outline-variant/40 flex flex-col items-center gap-2.5">
+              <div className="w-12 h-12 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center">
+                <span className="material-symbols-outlined text-2xl">lock</span>
               </div>
-              <h3 className="font-bold text-base text-slate-900">Aucune cotisation pour le moment</h3>
-              <p className="text-xs text-slate-500 max-w-sm">
-                Créez votre première cotisation avec le bouton &quot;Créer ma cotisation&quot;, faites-la valider par DIVA Asso et invitez vos proches avec votre lien unique sécurisé.
+              <h3 className="font-bold text-sm text-on-surface">Aucune cotisation pour le moment</h3>
+              <p className="text-xs text-on-surface-variant max-w-xs">
+                Créez votre première cotisation avec le bouton &quot;+ Créer ma cotisation&quot;, faites-la valider par DIVA Asso et invitez vos proches.
               </p>
             </div>
           ) : (
             <div className="flex flex-col gap-4">
-          {tontines.map((t) => {
-            const isOpen = managingId === t.id;
-            const pendingMembers = t.memberships.filter((m) => m.status === "PENDING");
-            const approvedMembers = t.memberships.filter((m) => m.status === "APPROVED");
-            const orderedSlots = approvedMembers
-              .flatMap((m) => m.slots.map((s) => ({ ...s, membership: m })))
-              .sort((a, b) => (a.officialPosition ?? 9999) - (b.officialPosition ?? 9999));
+              {tontines.map((t) => {
+                const isOpen = managingId === t.id;
+                const pendingMembers = t.memberships.filter((m) => m.status === "PENDING");
+                const approvedMembers = t.memberships.filter((m) => m.status === "APPROVED");
+                const orderedSlots = approvedMembers
+                  .flatMap((m) => m.slots.map((s) => ({ ...s, membership: m })))
+                  .sort((a, b) => (a.officialPosition ?? 9999) - (b.officialPosition ?? 9999));
 
-            const isPendingAdmin = t.privateApprovalStatus === "PENDING_ADMIN";
-            const isRejectedAdmin = t.privateApprovalStatus === "REJECTED";
-            const isApprovedAdmin = t.privateApprovalStatus === "APPROVED";
+                const isPendingAdmin = t.privateApprovalStatus === "PENDING_ADMIN";
+                const isRejectedAdmin = t.privateApprovalStatus === "REJECTED";
+                const isApprovedAdmin = t.privateApprovalStatus === "APPROVED";
 
-            const minParticipants = t.privateMinParticipants || 10;
-            const hasReachedMinParticipants = approvedMembers.length >= minParticipants;
+                const minParticipants = t.privateMinParticipants || 10;
+                const hasReachedMinParticipants = approvedMembers.length >= minParticipants;
+                const missingCount = Math.max(0, minParticipants - approvedMembers.length);
+                const progressPct = Math.min(100, Math.round((approvedMembers.length / minParticipants) * 100));
 
-            return (
-              <div
-                key={t.id}
-                className="bg-white rounded-3xl p-5 shadow-sm border border-slate-200/80 flex flex-col gap-4"
-              >
-                <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
-                  <div>
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 text-[10px] font-bold uppercase">
-                        Privée
+                return (
+                  <section
+                    key={t.id}
+                    className="bg-surface-container-lowest rounded-xl p-4 border border-outline-variant/40 space-y-4"
+                  >
+                    {/* Badges en haut */}
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 text-[11px] font-semibold uppercase">
+                        PRIVÉE
                       </span>
                       {t.isCreator && (
-                        <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-900 text-[10px] font-bold uppercase">
-                          Propriétaire
+                        <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-900 text-[11px] font-semibold uppercase">
+                          PROPRIÉTAIRE
                         </span>
                       )}
-                      {isPendingAdmin && (
-                        <span className="px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-900 text-[10px] font-bold">
-                          ⏳ En attente validation DIVA Asso
-                        </span>
-                      )}
-                      {t.isCreator && t.privateConfig?.guarantorStatus === "PENDING" && (
-                        <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-950 text-[10px] font-bold">
-                          ⏳ Accord garant en attente ({t.privateConfig?.guarantorName || "Garant"})
-                        </span>
-                      )}
-                      {t.isCreator && t.privateConfig?.guarantorStatus === "ACCEPTED" && (
-                        <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-900 text-[10px] font-bold">
-                          ✓ Garant validé ({t.privateConfig?.guarantorName || "Garant"})
-                        </span>
-                      )}
-                      {t.isCreator && t.privateConfig?.guarantorStatus === "REJECTED" && (
-                        <span className="px-2 py-0.5 rounded-full bg-red-100 text-red-900 text-[10px] font-bold">
-                          ✕ Garant a refusé ({t.privateConfig?.guarantorName || "Garant"})
-                        </span>
-                      )}
+                      <span className="px-2.5 py-0.5 rounded-full bg-surface-container text-on-surface-variant text-[11px] font-semibold uppercase">
+                        {t.status}
+                      </span>
                       {isRejectedAdmin && (
-                        <span className="px-2 py-0.5 rounded-full bg-red-100 text-red-800 text-[10px] font-bold">
-                          Refusée par DIVA Asso
+                        <span className="px-2.5 py-0.5 rounded-full bg-red-100 text-red-800 text-[11px] font-semibold">
+                          Refusée
                         </span>
                       )}
                       {t.isPaused && (
-                        <span className="px-2 py-0.5 rounded-full bg-orange-100 text-orange-800 text-[10px] font-bold">
+                        <span className="px-2.5 py-0.5 rounded-full bg-orange-100 text-orange-800 text-[11px] font-semibold">
                           En pause
                         </span>
                       )}
                       {t.isLocked && (
-                        <span className="px-2 py-0.5 rounded-full bg-slate-200 text-slate-700 text-[10px] font-bold">
-                          Inscriptions verrouillées
+                        <span className="px-2.5 py-0.5 rounded-full bg-slate-200 text-slate-700 text-[11px] font-semibold">
+                          Verrouillée
                         </span>
                       )}
-                      <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[10px] font-bold">
-                        {t.status}
-                      </span>
                     </div>
-                    <h3 className="text-lg font-extrabold text-slate-900 mt-1">{t.title}</h3>
-                    <p className="text-xs text-slate-500 mt-0.5">
-                      Mise : <strong className="text-slate-900">{formatXAF(t.amount)}</strong> ·{" "}
-                      Amende : <strong className="text-slate-900">{formatXAF(t.fineAmountPerPeriod)}</strong> ·{" "}
-                      {t.approvedCount} membre(s) validé(s)
-                      {t.maxSlots ? ` / ${t.maxSlots}` : ""}
-                      {t.pendingCount > 0 && (
-                        <span className="ml-1.5 text-amber-700 font-bold">
-                          · {t.pendingCount} demande(s) en attente
-                        </span>
-                      )}
-                    </p>
-                  </div>
 
-                  <div className="flex items-center gap-2 flex-wrap">
-                    {t.isCreator && (
-                      <button
-                        type="button"
-                        onClick={() => setManagingId(isOpen ? null : t.id)}
-                        className="px-4 py-2 rounded-xl bg-gradient-to-r from-[#025b34] to-[#003528] text-white border border-[#efc25b]/60 hover:brightness-110 shadow-md font-bold text-xs sm:text-sm transition-all cursor-pointer flex items-center gap-1.5 active:scale-95"
-                      >
-                        <span className="material-symbols-outlined text-[18px] text-[#efc25b]">tune</span>
-                        <span>{isOpen ? "Fermer la gestion" : "Gérer"}</span>
+                    {/* Titre & Infos clés */}
+                    <div className="space-y-1">
+                      <h3 className="text-[18px] leading-[24px] font-bold text-on-surface">
+                        {t.title}
+                      </h3>
+                      <p className="text-[14px] text-on-surface-variant">
+                        Mise : <strong className="text-on-surface font-semibold">{formatXAF(t.amount)}</strong> •{" "}
+                        Amende : <strong className="text-on-surface font-semibold">{formatXAF(t.fineAmountPerPeriod)}</strong>
                         {t.pendingCount > 0 && (
-                          <span className="ml-1 px-1.5 py-0.5 rounded-full bg-[#efc25b] text-[#003528] text-[10px] font-black">
-                            {t.pendingCount}
+                          <span className="ml-2 text-amber-700 font-semibold text-xs">
+                            • {t.pendingCount} demande(s)
                           </span>
                         )}
-                      </button>
-                    )}
-
-                    <Link
-                      href={`/sessions/${t.id}`}
-                      className="px-3.5 py-2 rounded-xl bg-emerald-50 text-emerald-900 border border-emerald-200 font-bold text-xs hover:bg-emerald-100 transition-colors flex items-center gap-1"
-                    >
-                      <span className="material-symbols-outlined text-[16px]">visibility</span>
-                      <span>Ouvrir</span>
-                    </Link>
-
-                    {/* Non-creator member leave button */}
-                    {!t.isCreator && (
-                      <button
-                        type="button"
-                        disabled={busyAction !== null}
-                        onClick={() => handleLeaveTontine(t.id)}
-                        className="px-3 py-2 rounded-xl bg-slate-100 hover:bg-red-50 text-slate-700 hover:text-red-700 text-xs font-bold cursor-pointer"
-                      >
-                        Quitter
-                      </button>
-                    )}
-                  </div>
-                </div>
-
-                {/* Minimum participants tracking badge */}
-                <div className="flex items-center gap-2 text-xs">
-                  <span
-                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg font-bold ${
-                      hasReachedMinParticipants
-                        ? "bg-emerald-100 text-emerald-900"
-                        : "bg-amber-100 text-amber-950"
-                    }`}
-                  >
-                    <span className="material-symbols-outlined text-[15px]">
-                      {hasReachedMinParticipants ? "check_circle" : "group"}
-                    </span>
-                    <span>
-                      {approvedMembers.length} / {minParticipants} requis pour démarrer
-                    </span>
-                  </span>
-                  {!hasReachedMinParticipants && (
-                    <span className="text-[11px] text-slate-500">
-                      ({minParticipants - approvedMembers.length} manquant(s))
-                    </span>
-                  )}
-                </div>
-
-                {/* Admin approval status banners */}
-                {isPendingAdmin && (
-                  <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-950 flex items-start gap-2">
-                    <span className="material-symbols-outlined text-amber-700 text-[18px] flex-shrink-0">hourglass_top</span>
-                    <span>
-                      <strong>En attente validation admin :</strong> votre lien d&apos;invitation sécurisé sera actif dès approbation.
-                    </span>
-                  </div>
-                )}
-
-                {isRejectedAdmin && (
-                  <div className="p-3.5 rounded-2xl bg-red-50 border border-red-200 text-xs text-red-800 flex items-start gap-2.5">
-                    <span className="material-symbols-outlined text-red-600 text-[18px] flex-shrink-0">error</span>
-                    <span>
-                      <strong>Demande refusée par DIVA Asso :</strong>{" "}
-                      {t.privateRejectionReason || "Veuillez contacter le support DIVA Asso pour plus d'informations."}
-                    </span>
-                  </div>
-                )}
-
-                {/* Vice-versa: Creator sees designated guarantor coordinates & status */}
-                {t.isCreator && (t.privateConfig?.guarantorName || t.privateConfig?.guarantorPhone) && (
-                  <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 text-xs flex flex-col gap-2">
-                    <div className="flex items-center justify-between gap-2 flex-wrap">
-                      <span className="font-bold text-slate-900 flex items-center gap-1.5">
-                        <span className="material-symbols-outlined text-[18px] text-emerald-700">shield_person</span>
-                        Garant désigné de ma cotisation :
-                      </span>
-                      <span
-                        className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
-                          t.privateConfig.guarantorStatus === "ACCEPTED"
-                            ? "bg-emerald-100 text-emerald-950 border border-emerald-300"
-                            : t.privateConfig.guarantorStatus === "REJECTED"
-                            ? "bg-red-100 text-red-950 border border-red-300"
-                            : "bg-amber-100 text-amber-950 border border-amber-300"
-                        }`}
-                      >
-                        {t.privateConfig.guarantorStatus === "ACCEPTED"
-                          ? "✓ Prise en charge acceptée par le garant"
-                          : t.privateConfig.guarantorStatus === "REJECTED"
-                          ? "✕ Accord refusé par le garant"
-                          : "⏳ Accord du garant en attente"}
-                      </span>
+                      </p>
                     </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-slate-700 pt-1 border-t border-slate-200/60">
-                      <div>
-                        <span className="text-slate-400 text-[10px] uppercase font-bold block">Membre garant</span>
-                        <strong className="text-slate-900">{t.privateConfig.guarantorName}</strong>
-                        {t.privateConfig.guarantorPhone && (
-                          <span className="text-slate-500 block text-[11px]">📞 {t.privateConfig.guarantorPhone}</span>
-                        )}
-                      </div>
-                      <div>
-                        <span className="text-slate-400 text-[10px] uppercase font-bold block">Cotisation publique garant</span>
-                        <span className="text-slate-800 font-semibold">
-                          {(t.privateConfig.guarantorPublicSession as string) || "Cotisation publique DIVA Asso"}
+
+                    {/* Barre de progression des membres */}
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[12px] font-semibold text-on-surface">
+                          {approvedMembers.length} / {minParticipants} requis pour démarrer
+                        </span>
+                        <span
+                          className={`text-[12px] ${
+                            hasReachedMinParticipants ? "text-emerald-800 font-semibold" : "text-on-surface-variant"
+                          }`}
+                        >
+                          {hasReachedMinParticipants ? "✓ Seuil atteint" : `(${missingCount} manquants)`}
                         </span>
                       </div>
+                      <div className="w-full h-2 bg-surface-container rounded-full overflow-hidden">
+                        <div
+                          className="h-full bg-[#064e3b] rounded-full transition-all duration-300"
+                          style={{ width: `${progressPct}%` }}
+                        />
+                      </div>
                     </div>
-                  </div>
-                )}
+
+                    {/* Boutons d'action côte à côte */}
+                    <div className="grid grid-cols-2 gap-3">
+                      {t.isCreator ? (
+                        <button
+                          type="button"
+                          onClick={() => setManagingId(isOpen ? null : t.id)}
+                          className="min-h-[42px] bg-[#064e3b] hover:bg-[#003527] text-white rounded-lg text-[14px] font-semibold flex items-center justify-center gap-2 transition-all active:scale-[0.98] cursor-pointer"
+                        >
+                          <span className="material-symbols-outlined text-[18px]">tune</span>
+                          <span>{isOpen ? "Fermer" : "Gérer"}</span>
+                          {t.pendingCount > 0 && (
+                            <span className="px-1.5 py-0.2 rounded-full bg-amber-300 text-amber-950 text-[10px] font-black">
+                              {t.pendingCount}
+                            </span>
+                          )}
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={busyAction !== null}
+                          onClick={() => handleLeaveTontine(t.id)}
+                          className="min-h-[42px] bg-surface-container-low hover:bg-red-50 text-on-surface hover:text-red-700 border border-outline-variant rounded-lg text-[14px] font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer"
+                        >
+                          <span className="material-symbols-outlined text-[18px]">logout</span>
+                          <span>Quitter</span>
+                        </button>
+                      )}
+
+                      <Link
+                        href={`/sessions/${t.id}`}
+                        className="min-h-[42px] bg-surface-container-lowest text-emerald-900 border border-outline-variant rounded-lg text-[14px] font-semibold flex items-center justify-center gap-2 hover:bg-surface-container-low transition-all active:scale-[0.98]"
+                      >
+                        <span className="material-symbols-outlined text-[18px]">visibility</span>
+                        <span>Ouvrir</span>
+                      </Link>
+                    </div>
+
+                    {/* Statut de validation (encadré ambre clair) */}
+                    {isPendingAdmin && (
+                      <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 flex items-start gap-2.5">
+                        <span className="material-symbols-outlined text-amber-700 text-[18px] shrink-0 mt-0.5">
+                          hourglass_empty
+                        </span>
+                        <p className="text-[12px] text-amber-900 leading-relaxed">
+                          <strong className="font-semibold">En attente validation DIVA Asso :</strong> votre lien d&apos;invitation sécurisé sera actif dès approbation.
+                        </p>
+                      </div>
+                    )}
+
+                    {isRejectedAdmin && (
+                      <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-800 flex items-start gap-2">
+                        <span className="material-symbols-outlined text-red-600 text-[18px] shrink-0">error</span>
+                        <span>
+                          <strong>Demande refusée :</strong>{" "}
+                          {t.privateRejectionReason || "Veuillez contacter le support DIVA Asso."}
+                        </span>
+                      </div>
+                    )}
+
+                    {/* Bloc Garant désigné (compact stitch layout) */}
+                    {t.isCreator && (t.privateConfig?.guarantorName || t.privateConfig?.guarantorPhone) && (
+                      <div className="bg-surface-container-low rounded-xl p-3 border border-outline-variant/40 space-y-2.5">
+                        <div className="flex items-center justify-between gap-2 flex-wrap">
+                          <div className="flex items-center gap-2">
+                            <span className="material-symbols-outlined text-emerald-800 text-[18px]">
+                              verified_user
+                            </span>
+                            <h4 className="text-[13px] font-semibold text-on-surface">
+                              Garant désigné de ma cotisation
+                            </h4>
+                          </div>
+                          <span
+                            className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${
+                              t.privateConfig.guarantorStatus === "ACCEPTED"
+                                ? "bg-emerald-100 text-emerald-900"
+                                : t.privateConfig.guarantorStatus === "REJECTED"
+                                  ? "bg-red-100 text-red-900"
+                                  : "bg-amber-100 text-amber-900"
+                            }`}
+                          >
+                            {t.privateConfig.guarantorStatus === "ACCEPTED"
+                              ? "✓ Accord accepté"
+                              : t.privateConfig.guarantorStatus === "REJECTED"
+                                ? "✕ Refusé"
+                                : "Accord en attente"}
+                          </span>
+                        </div>
+                        <div className="grid grid-cols-2 gap-3 pt-2 border-t border-outline-variant/30">
+                          <div>
+                            <p className="text-[11px] text-on-surface-variant">Membre garant</p>
+                            <p className="text-[13px] font-semibold text-on-surface mt-0.5 truncate">
+                              {t.privateConfig.guarantorName}
+                            </p>
+                          </div>
+                          <div>
+                            <p className="text-[11px] text-on-surface-variant">Cotisation publique</p>
+                            <p className="text-[13px] font-semibold text-on-surface mt-0.5 truncate">
+                              {(t.privateConfig.guarantorPublicSession as string) || "Cotisation publique"}
+                            </p>
+                          </div>
+                        </div>
+                      </div>
+                    )}
 
                 {/* Invite Link Box (ONLY when approved by DIVA Asso admin) */}
                 {isApprovedAdmin && t.inviteUrl && (
@@ -1220,7 +1250,7 @@ export function PrivateTontinesClient({
                     </div>
                   </div>
                 )}
-              </div>
+              </section>
             );
           })}
         </div>

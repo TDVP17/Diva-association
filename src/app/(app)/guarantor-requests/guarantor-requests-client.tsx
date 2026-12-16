@@ -190,16 +190,19 @@ export function GuarantorRequestsClient({
                       </p>
                       <ul className="list-disc pl-5 flex flex-col gap-1.5">
                         <li>
-                          Je certifie connaître personnellement <strong>{r.applicant.name}</strong> et atteste de son sérieux et de son honorabilité pour intégrer la cotisation <strong>{r.tontineSession.title}</strong>.
+                          <strong>Connaissance & honorabilité :</strong> Je certifie connaître personnellement <strong>{r.applicant.name}</strong> et atteste de son sérieux pour intégrer la cotisation <strong>{r.tontineSession.title}</strong>.
                         </li>
                         <li>
-                          En cas de retard prolongé, de défaut de paiement ou de fuite après avoir perçu sa cagnotte (« bouffé »), je m&apos;engage moralement et financièrement à faciliter le recouvrement et à répondre solidairement de ses engagements vis-à-vis de DIVA Asso.
+                          <strong>En cas de disparition, fuite ou injoignabilité :</strong> si ce membre disparaît, change de numéro, coupe tout contact ou prend la fuite après avoir perçu sa cagnotte (« bouffé »), j&apos;accepte de porter entièrement son fardeau financier et de couvrir sa dette jusqu&apos;à la fin du cycle.
                         </li>
                         <li>
-                          Je reconnais que DIVA Asso pourra retenir les sommes impayées de mon filleul défaillant sur mes propres droits ou cagnottes en cas de non-remboursement avéré.
+                          <strong>En cas de non-paiement, retard répété ou abandon :</strong> en cas de défaut de paiement de ses cotisations, de ses amendes de retard ou de ses prêts d&apos;urgence, je m&apos;engage solidairement à régler ou rembourser les sommes dues vis-à-vis de DIVA Asso.
                         </li>
                         <li>
-                          Mon acceptation est définitive pour toute la durée du cycle et autorise l&apos;administrateur à valider l&apos;entrée de ce membre.
+                          <strong>Autorisation de recouvrement direct :</strong> je reconnais et autorise DIVA Asso à retenir les sommes impayées de mon filleul défaillant directement sur mon Portefeuille DIVA Asso et sur mes propres cagnottes (« bouffes ») en cas de non-remboursement avéré.
+                        </li>
+                        <li>
+                          <strong>Durée de l&apos;engagement :</strong> mon acceptation est ferme pour toute la durée du cycle et autorise l&apos;administrateur à valider l&apos;entrée de ce membre.
                         </li>
                       </ul>
                     </div>

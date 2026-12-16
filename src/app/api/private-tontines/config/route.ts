@@ -15,12 +15,29 @@ const actionSchema = z.object({
   defaultSelected: z.boolean().default(false),
 });
 
+const countrySchema = z.object({
+  code: z.string().trim().min(2).max(10).toUpperCase(),
+  flag: z.string().trim().min(1).max(12),
+  label: z.string().trim().min(2).max(80),
+  currency: z.string().trim().min(2).max(10).toUpperCase(),
+  currencyLabel: z.string().trim().min(2).max(30),
+  currencyShort: z.string().trim().min(1).max(10),
+  enabledByAdmin: z.boolean(),
+});
+
 const configSchema = z
   .object({
     minSlots: z.number().int().min(2).max(500),
     maxSlotsLimit: z.number().int().min(2).max(1000),
     minAmount: z.number().int().min(500).max(50_000_000),
     maxAmount: z.number().int().min(1000).max(100_000_000),
+    allowedCountries: z
+      .array(countrySchema)
+      .min(1)
+      .max(30)
+      .refine((arr) => arr.some((c) => c.enabledByAdmin), {
+        message: "Au moins un pays doit rester activé pour les cotisations privées.",
+      }),
     actions: z.array(actionSchema).min(1).max(30),
   })
   .refine((d) => d.maxSlotsLimit >= d.minSlots, {
@@ -59,6 +76,7 @@ export async function PUT(request: Request) {
     metadata: {
       minSlots: saved.minSlots,
       maxSlotsLimit: saved.maxSlotsLimit,
+      enabledCountries: saved.allowedCountries.filter((c) => c.enabledByAdmin).map((c) => c.code),
       actionsCount: saved.actions.length,
     },
     request,

@@ -9,6 +9,7 @@ import { logAudit } from "@/lib/audit";
 
 const responseSchema = z.object({
   decision: z.enum(["ACCEPT", "REJECT"]),
+  acceptedTerms: z.boolean().optional(),
   rejectionReason: z.string().trim().max(300).optional(),
 });
 
@@ -28,7 +29,13 @@ export async function POST(
   if (!parsed.success) {
     return NextResponse.json({ error: "Décision invalide" }, { status: 400 });
   }
-  const { decision, rejectionReason } = parsed.data;
+  const { decision, acceptedTerms, rejectionReason } = parsed.data;
+  if (decision === "ACCEPT" && acceptedTerms !== true) {
+    return NextResponse.json(
+      { error: "Veuillez lire et cocher l'acceptation des engagements de garant avant de valider." },
+      { status: 400 },
+    );
+  }
 
   const tontine = await prisma.tontineSession.findUnique({
     where: { id },

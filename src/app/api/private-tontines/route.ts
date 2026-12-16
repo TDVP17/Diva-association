@@ -44,8 +44,8 @@ const ALLOWED_TYPES: TontineType[] = [
 const createPrivateTontineSchema = z.object({
   title: z.string().trim().min(3, "Le titre doit contenir au moins 3 caractères").max(100),
   description: z.string().trim().max(500).optional(),
-  country: z.enum(["CM", "CI", "SN", "FR"]).default("CM"),
-  currency: z.enum(["XAF", "XOF", "EUR", "USD"]).default("XAF"),
+  country: z.string().trim().min(2).max(10).toUpperCase().default("CM"),
+  currency: z.string().trim().min(2).max(10).toUpperCase().default("XAF"),
   type: z.enum(ALLOWED_TYPES as [TontineType, ...TontineType[]]),
   amount: z.number().int().min(500, "Mise trop faible").max(50_000_000),
   fee: z.number().int().min(0).max(500_000).default(0),
@@ -241,6 +241,19 @@ export async function POST(request: Request) {
   const data = parsed.data;
   const adminConfig = await getPrivateTontineConfig();
 
+  // 0. Enforce Admin-configured country strictly on backend
+  const enabledCountries = adminConfig.allowedCountries.filter((c) => c.enabledByAdmin);
+  const matchedCountry = enabledCountries.find((c) => c.code === data.country);
+  if (!matchedCountry) {
+    return NextResponse.json(
+      {
+        error: `Le pays sélectionné (${data.country}) n'est pas autorisé par l'administrateur DIVA Asso pour les cotisations privées.`,
+      },
+      { status: 403 },
+    );
+  }
+  const authoritativeCurrency = matchedCountry.currency;
+
   // 1. Strictly enforce cycle-matching start date on backend!
   const cycleCheck = isStartDateValidForCycle(data.type, data.startDate);
   if (!cycleCheck.valid) {
@@ -364,8 +377,8 @@ export async function POST(request: Request) {
         privateApprovalStatus: "PENDING_ADMIN",
         privateRulesAcceptedAt: new Date(),
         privateConfig: {
-          country: data.country,
-          currency: data.currency,
+          country: matchedCountry.code,
+          currency: authoritativeCurrency,
           selectedActions: chosenActions,
           creatorFullName: data.creatorFullName,
           creatorPhotoUrl: data.creatorPhotoUrl,
@@ -420,12 +433,18 @@ export async function POST(request: Request) {
     return tontine;
   });
 
-  // 1. Notify Designated Guarantor
+  // 1. Notify Designated Guarantor with complete solidarity & liability clauses
   const gLang = guarantorUser.preferredLang === "en" ? "en" : "fr";
-  const guarantorMsg =
+  const amountFormatted = formatXAF(Number(created.amount));
+  const guarantorInAppMsg =
     gLang === "fr"
-      ? `🤝 ${data.creatorFullName} souhaite créer la cotisation privée « ${created.title} » 💰 et vous a désigné(e) comme garant 🛡️. En tant que membre d'une cotisation publique DIVA Asso, acceptez-vous de vous porter garant en cas de défaillance ?`
-      : `🤝 ${data.creatorFullName} wishes to create the private tontine "${created.title}" 💰 and designated you as guarantor 🛡️. As a public member of DIVA Asso, do you accept to guarantee this cotisation?`;
+      ? `🤝 Demande de garant : ${data.creatorFullName} souhaite créer la cotisation privée « ${created.title} » (${amountFormatted}/tour) et vous désigne comme garant. En acceptant, vous acceptez de porter son fardeau financier (disparition, fuite, injoignabilité, abandon ou impayés) avec retenue possible sur votre Portefeuille et vos cagnottes DIVA Asso. Touchez ici pour lire tous les détails et répondre.`
+      : `🤝 Guarantor request: ${data.creatorFullName} wishes to create private tontine "${created.title}" (${amountFormatted}/turn) and designates you as guarantor. By accepting, you assume joint financial liability in case of disappearance, absconding, non-payment, or default (with deduction possible from your DIVA Asso Wallet/payouts). Tap to review full details and respond.`;
+
+  const guarantorEmailBody =
+    gLang === "fr"
+      ? `${data.creatorFullName} souhaite créer la cotisation privée « ${created.title} » (${amountFormatted} par versement) et vous a désigné(e) comme garant officiel.\n\n⚠️ IMPORTANT — DÉTAIL DE VOS ENGAGEMENTS DE GARANT :\nEn acceptant d'être garant de ${data.creatorFullName}, vous acceptez expressément de porter son fardeau et d'être tenu(e) solidairement responsable dans tous les cas suivants :\n• En cas de disparition, de fuite, de changement de numéro ou d'injoignabilité après avoir perçu/collecté des fonds (« bouffé ») ;\n• En cas d'abandon de la cotisation en plein cycle ou de défaut de paiement de ses mises et amendes ;\n• En cas de litige financier, détournement ou incapacité de remboursement envers les membres de sa cotisation privée ;\n• Autorisation expresse de recouvrement : DIVA Asso pourra retenir et prélever directement les sommes impayées ou préjudices sur votre Portefeuille DIVA Asso ainsi que sur vos propres cagnottes (« bouffes ») issues de vos cotisations publiques.\n\nVous êtes entièrement libre d'accepter ou de refuser cette responsabilité depuis l'application. En cas de refus, la demande de création sera automatiquement annulée.`
+      : `${data.creatorFullName} wishes to create the private tontine "${created.title}" (${amountFormatted} per turn) and designated you as official guarantor.\n\n⚠️ IMPORTANT — FULL GUARANTOR LIABILITY DETAILS:\nBy accepting to guarantee ${data.creatorFullName}, you expressly agree to bear their financial burden and remain jointly liable in all the following cases:\n• Disappearance, absconding, unreachable phone, or flight after collecting/receiving funds;\n• Abandoning the cotisation mid-cycle or defaulting on contributions and late fines;\n• Mismanagement, financial dispute, or inability to repay members;\n• Direct recovery authorization: DIVA Asso may deduct unpaid amounts directly from your DIVA Asso Wallet and your own public cotisation payouts.\n\nYou are completely free to accept or decline this request in the app. If declined, the creation request is automatically cancelled.`;
 
   await scheduleInAppNotifications({
     tontineSessionId: created.id,
@@ -433,7 +452,7 @@ export async function POST(request: Request) {
     recipients: [
       {
         userId: guarantorUser.id,
-        message: guarantorMsg,
+        message: guarantorInAppMsg,
         actionUrl: "/private-tontines",
       },
     ],
@@ -442,13 +461,13 @@ export async function POST(request: Request) {
   if (guarantorUser.email) {
     const gTitle =
       gLang === "fr"
-        ? "🤝 Demande de cautionnement — Cotisation privée DIVA Asso 🛡️"
-        : "🤝 Guarantee Request — Private Tontine DIVA Asso 🛡️";
+        ? "🤝 Demande de cautionnement — Engagements de garant DIVA Asso 🛡️"
+        : "🤝 Guarantee Request — Full Guarantor Terms DIVA Asso 🛡️";
     const gHtml = renderBrandedEmailHtml({
       title: gTitle,
-      bodyText: guarantorMsg,
+      bodyText: guarantorEmailBody,
       actionUrl: "/private-tontines",
-      actionLabel: gLang === "fr" ? "Répondre à la demande" : "Respond to request",
+      actionLabel: gLang === "fr" ? "Lire les engagements & Répondre" : "Review Terms & Respond",
       recipientName: guarantorUser.name,
       lang: gLang,
     });

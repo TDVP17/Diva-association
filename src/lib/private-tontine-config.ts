@@ -10,19 +10,70 @@ export interface PrivateTontineActionOption {
   defaultSelected: boolean;
 }
 
+export interface PrivateTontineCountryOption {
+  code: string;
+  flag: string;
+  label: string;
+  currency: string;
+  currencyLabel: string;
+  currencyShort: string;
+  enabledByAdmin: boolean;
+}
+
 export interface PrivateTontineCreationConfig {
   minSlots: number;
   maxSlotsLimit: number;
   minAmount: number;
   maxAmount: number;
+  allowedCountries: PrivateTontineCountryOption[];
   actions: PrivateTontineActionOption[];
 }
+
+export const DEFAULT_PRIVATE_COUNTRIES: PrivateTontineCountryOption[] = [
+  {
+    code: "CM",
+    flag: "🇨🇲",
+    label: "Cameroun",
+    currency: "XAF",
+    currencyLabel: "FCFA (XAF)",
+    currencyShort: "FCFA",
+    enabledByAdmin: true,
+  },
+  {
+    code: "CI",
+    flag: "🇨🇮",
+    label: "Côte d'Ivoire",
+    currency: "XOF",
+    currencyLabel: "FCFA (XOF)",
+    currencyShort: "FCFA",
+    enabledByAdmin: false,
+  },
+  {
+    code: "SN",
+    flag: "🇸🇳",
+    label: "Sénégal",
+    currency: "XOF",
+    currencyLabel: "FCFA (XOF)",
+    currencyShort: "FCFA",
+    enabledByAdmin: false,
+  },
+  {
+    code: "FR",
+    flag: "🇫🇷",
+    label: "France",
+    currency: "EUR",
+    currencyLabel: "EUR (€)",
+    currencyShort: "€",
+    enabledByAdmin: false,
+  },
+];
 
 export const DEFAULT_PRIVATE_TONTINE_CONFIG: PrivateTontineCreationConfig = {
   minSlots: 2,
   maxSlotsLimit: 100,
   minAmount: 1_000,
   maxAmount: 5_000_000,
+  allowedCountries: DEFAULT_PRIVATE_COUNTRIES,
   actions: [
     {
       key: "allow_fines",
@@ -115,6 +166,10 @@ export async function getPrivateTontineConfig(): Promise<PrivateTontineCreationC
         typeof parsed.maxAmount === "number" && parsed.maxAmount >= 1000
           ? parsed.maxAmount
           : DEFAULT_PRIVATE_TONTINE_CONFIG.maxAmount,
+      allowedCountries:
+        Array.isArray(parsed.allowedCountries) && parsed.allowedCountries.length > 0
+          ? parsed.allowedCountries
+          : DEFAULT_PRIVATE_COUNTRIES,
       actions:
         Array.isArray(parsed.actions) && parsed.actions.length > 0
           ? parsed.actions

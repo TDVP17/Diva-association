@@ -449,10 +449,11 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         })),
       });
 
-      // Notify the chosen Guarantor so they read and accept the guarantor commitments
+      // Notify the chosen Guarantor with full solidarity & liability breakdown
       if (verifiedGuarantor) {
         const applicantLabel = applicantFullName || session.user.name || "Un nouveau membre";
         const gLang = verifiedGuarantor.preferredLang === "en" ? "en" : "fr";
+        const sTitle = tontineSession.title || tontineSession.type;
         await scheduleInAppNotifications({
           tontineSessionId,
           type: "ADMIN_BROADCAST",
@@ -461,8 +462,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
               userId: verifiedGuarantor.id,
               message:
                 gLang === "fr"
-                  ? `🤝 Demande de parrainage / garant : ${applicantLabel} vous a désigné comme garant pour intégrer « ${tontineSession.title || tontineSession.type} ». Cliquez ici pour lire les conditions d'engagement et accepter ou refuser.`
-                  : `🤝 Guarantor request: ${applicantLabel} designated you as guarantor to join "${tontineSession.title || tontineSession.type}". Tap here to read the guarantor commitments and accept or decline.`,
+                  ? `🤝 Demande de garant : ${applicantLabel} souhaite intégrer « ${sTitle} » et vous désigne comme garant. En acceptant, vous acceptez de porter son fardeau financier (disparition, fuite, injoignabilité, abandon ou impayés après bouffe) avec prélèvement possible sur votre Portefeuille et vos cagnottes DIVA Asso. Cliquez ici pour lire tous les détails et répondre.`
+                  : `🤝 Guarantor request: ${applicantLabel} wishes to join "${sTitle}" and designates you as guarantor. By accepting, you bear joint financial liability in case of disappearance, flight, unreachable phone, abandonment, or default after payout (with deduction possible from your Wallet/payouts). Tap to review full details.`,
               actionUrl: "/guarantor-requests",
             },
           ],
@@ -473,10 +474,11 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
             title: gLang === "fr" ? "Demande de garant — Action requise 🤝" : "Guarantor Request — Action Required 🤝",
             bodyText:
               gLang === "fr"
-                ? `Salut ${verifiedGuarantor.name},\n\n${applicantLabel} souhaite intégrer la cotisation « ${tontineSession.title || tontineSession.type} » et vous a désigné comme son garant.\n\nL'administrateur ne pourra valider son entrée qu'après votre lecture et acceptation officielle des engagements de garant.\n\nConnectez-vous pour consulter les conditions et répondre à cette demande.`
-                : `Hello ${verifiedGuarantor.name},\n\n${applicantLabel} requested to join "${tontineSession.title || tontineSession.type}" and selected you as guarantor.\n\nThe administrator can only approve their entry after you review and accept the guarantor commitments.`,
+                ? `Salut ${verifiedGuarantor.name},\n\n${applicantLabel} souhaite intégrer la cotisation « ${sTitle} » et vous a désigné comme son garant officiel.\n\n⚠️ IMPORTANT — DÉTAIL DE VOS ENGAGEMENTS DE GARANT :\nEn acceptant d'être son garant, vous acceptez expressément de porter son fardeau financier et d'être solidairement responsable dans tous les cas suivants :\n• En cas de disparition, de fuite, de changement de numéro ou d'injoignabilité après avoir déjà perçu sa cagnotte (« bouffé ») ;\n• En cas de retard prolongé, d'impayés de ses cotisations, de ses amendes de retard ou de tout prêt lié à la tontine ;\n• En cas d'abandon en plein cycle ou d'insolvabilité avérée : vous vous engagez à rembourser intégralement sa dette à sa place ;\n• Autorisation de recouvrement : DIVA Asso pourra retenir et prélever directement les sommes dues sur votre Portefeuille DIVA Asso et sur vos propres cagnottes (« bouffes »).\n\nL'administrateur ne pourra valider l'entrée de ${applicantLabel} qu'après votre acceptation explicite. Vous êtes libre d'accepter ou de refuser.`
+                : `Hello ${verifiedGuarantor.name},\n\n${applicantLabel} requested to join "${sTitle}" and designated you as their official guarantor.\n\n⚠️ IMPORTANT — FULL GUARANTOR LIABILITY DETAILS:\nBy accepting, you expressly agree to bear their financial burden and remain jointly liable in all the following cases:\n• Disappearance, flight, phone change, or becoming unreachable after already receiving a payout;\n• Repeated late payments or default on contributions, fines, or loans;\n• Abandoning the cycle mid-way or insolvency: you agree to cover their unpaid balance;\n• Direct recovery: DIVA Asso may deduct any unpaid sums directly from your DIVA Asso Wallet and your own payouts.\n\nThe admin can only approve their entry after your explicit acceptance.`,
             actionUrl: "/guarantor-requests",
             actionLabel: gLang === "fr" ? "Lire les engagements & Répondre" : "Review Commitments & Respond",
+            recipientName: verifiedGuarantor.name,
             lang: gLang,
           });
           await sendEmailSafe(

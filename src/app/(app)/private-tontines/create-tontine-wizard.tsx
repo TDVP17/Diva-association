@@ -5,8 +5,10 @@ import { LoadingSpinner } from "@/components/loading-spinner";
 import type { TontineType } from "@/generated/prisma/client";
 import { getNextValidStartDates } from "@/lib/cycle-date-validation";
 import type { Lang } from "@/lib/i18n/translations";
-import type { PrivateTontineCreationConfig } from "@/lib/private-tontine-config";
-import { calculatePrivatePlatformFee } from "@/lib/private-tontine-finance";
+import {
+  DEFAULT_PRIVATE_COUNTRIES,
+  type PrivateTontineCreationConfig,
+} from "@/lib/private-tontine-config";
 
 export const PRIVATE_CADENCE_OPTIONS = [
   { value: "HEBDO_SUNDAY", label: "Hebdomadaire — Chaque Dimanche" },
@@ -27,22 +29,8 @@ export const PRIVATE_CADENCE_OPTIONS = [
   { value: "QUARTERLY_25", label: "Trimestrielle — Le 25 tous les 3 mois" },
 ] as const;
 
-export const COUNTRY_OPTIONS = [
-  { value: "CM", flag: "🇨🇲", label: "Cameroun", defaultCurrency: "XAF" },
-  { value: "CI", flag: "🇨🇮", label: "Côte d'Ivoire", defaultCurrency: "XOF" },
-  { value: "SN", flag: "🇸🇳", label: "Sénégal", defaultCurrency: "XOF" },
-  { value: "FR", flag: "🇫🇷", label: "France", defaultCurrency: "EUR" },
-] as const;
-
-export const CURRENCY_OPTIONS = [
-  { value: "XAF", label: "FCFA (XAF)", shortLabel: "FCFA" },
-  { value: "XOF", label: "FCFA (XOF)", shortLabel: "FCFA" },
-  { value: "EUR", label: "EUR (€)", shortLabel: "€" },
-  { value: "USD", label: "USD ($)", shortLabel: "$" },
-] as const;
-
-export type CountryCode = (typeof COUNTRY_OPTIONS)[number]["value"];
-export type CurrencyCode = (typeof CURRENCY_OPTIONS)[number]["value"];
+export type CountryCode = string;
+export type CurrencyCode = string;
 
 export interface EligibleGuarantor {
   id: string;
@@ -154,12 +142,17 @@ export function CreateTontineWizard({
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [creating, setCreating] = useState(false);
 
-  // Step 1 — Identity, Role & Cycle
+  // Step 1 — Identity, Role & Cycle (countries strictly controlled by Admin)
+  const enabledCountries = useMemo(() => {
+    const list = (creationConfig.allowedCountries ?? DEFAULT_PRIVATE_COUNTRIES).filter(
+      (c) => c.enabledByAdmin,
+    );
+    return list.length > 0 ? list : [DEFAULT_PRIVATE_COUNTRIES[0]];
+  }, [creationConfig.allowedCountries]);
+
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
-  const [country, setCountry] = useState<CountryCode>("CM");
-  const [currency, setCurrency] = useState<CurrencyCode>("XAF");
-  const [currencyManuallyPicked, setCurrencyManuallyPicked] = useState(false);
+  const [country, setCountry] = useState<string>(() => enabledCountries[0].code);
   const [creatorParticipates, setCreatorParticipates] = useState(true);
   const [type, setType] = useState<TontineType>("HEBDO_SUNDAY");
   const validDatesForType = useMemo(() => getNextValidStartDates(type, 12), [type]);
@@ -220,16 +213,16 @@ export function CreateTontineWizard({
   // Step 4 — Summary & Acceptance
   const [rulesAccepted, setRulesAccepted] = useState(false);
 
-  const currencyInfo = CURRENCY_OPTIONS.find((c) => c.value === currency) ?? CURRENCY_OPTIONS[0];
-  const countryInfo = COUNTRY_OPTIONS.find((c) => c.value === country) ?? COUNTRY_OPTIONS[0];
-  const currencyShort = currencyInfo.shortLabel;
+  const countryInfo = enabledCountries.find((c) => c.code === country) ?? enabledCountries[0];
+  const currencyInfo = {
+    value: countryInfo.currency,
+    label: countryInfo.currencyLabel,
+    shortLabel: countryInfo.currencyShort,
+  };
+  const currencyShort = countryInfo.currencyShort;
 
   const parsedUnitAmount = parseInt(amountInput, 10) || 0;
   const parsedSlotsCount = parseInt(maxSlots, 10) || creationConfig.minSlots;
-  const simulatedPlatformFee = useMemo(
-    () => calculatePrivatePlatformFee(parsedUnitAmount, parsedSlotsCount),
-    [parsedUnitAmount, parsedSlotsCount],
-  );
 
   function clearFieldError(key: string) {
     setFieldErrors((prev) => {
@@ -242,10 +235,6 @@ export function CreateTontineWizard({
 
   function handleCountryChange(nextCountry: CountryCode) {
     setCountry(nextCountry);
-    if (!currencyManuallyPicked) {
-      const matched = COUNTRY_OPTIONS.find((c) => c.value === nextCountry);
-      if (matched) setCurrency(matched.defaultCurrency);
-    }
   }
 
   function handleTypeChange(nextType: string) {
@@ -455,8 +444,8 @@ export function CreateTontineWizard({
         body: JSON.stringify({
           title: title.trim(),
           description: description.trim() || undefined,
-          country,
-          currency,
+          country: countryInfo.code,
+          currency: countryInfo.currency,
           type,
           amount: Number(amountInput),
           fee: Number(feeInput || "0"),
@@ -619,12 +608,12 @@ export function CreateTontineWizard({
                   <div className="relative">
                     <select
                       id="pays"
-                      value={country}
-                      onChange={(e) => handleCountryChange(e.target.value as CountryCode)}
+                      value={countryInfo.code}
+                      onChange={(e) => handleCountryChange(e.target.value)}
                       className="w-full h-[42px] pl-3 pr-8 rounded-lg bg-surface-container-lowest border border-outline-variant text-[14px] text-on-surface appearance-none focus:outline-none focus:ring-2 focus:ring-emerald-700/20 focus:border-emerald-700 transition-all cursor-pointer"
                     >
-                      {COUNTRY_OPTIONS.map((c) => (
-                        <option key={c.value} value={c.value}>
+                      {enabledCountries.map((c) => (
+                        <option key={c.code} value={c.code}>
                           {c.flag} {c.label}
                         </option>
                       ))}
@@ -639,30 +628,14 @@ export function CreateTontineWizard({
                   <label className="block text-[12px] font-medium text-on-surface" htmlFor="monnaie">
                     {isFr ? "Monnaie" : "Currency"} <span className="text-red-600">*</span>
                   </label>
-                  <div className="relative">
-                    <select
-                      id="monnaie"
-                      value={currency}
-                      onChange={(e) => {
-                        setCurrency(e.target.value as CurrencyCode);
-                        setCurrencyManuallyPicked(true);
-                      }}
-                      className="w-full h-[42px] pl-3 pr-8 rounded-lg bg-surface-container-lowest border border-outline-variant text-[14px] text-on-surface appearance-none focus:outline-none focus:ring-2 focus:ring-emerald-700/20 focus:border-emerald-700 transition-all cursor-pointer"
-                    >
-                      {CURRENCY_OPTIONS.map((cur) => (
-                        <option key={cur.value} value={cur.value}>
-                          {cur.label}
-                        </option>
-                      ))}
-                    </select>
-                    <span className="material-symbols-outlined absolute right-2 top-1/2 -translate-y-1/2 text-on-surface-variant pointer-events-none text-[20px]">
-                      expand_more
-                    </span>
+                  <div className="w-full h-[42px] px-3 rounded-lg bg-surface-container-low border border-outline-variant text-[14px] text-on-surface flex items-center justify-between font-medium">
+                    <span id="monnaie">{countryInfo.currencyLabel}</span>
+                    <span className="material-symbols-outlined text-emerald-800 text-[18px]">lock</span>
                   </div>
                 </div>
               </div>
 
-              {(country !== "CM" || currency !== "XAF") && (
+              {(countryInfo.code !== "CM" || countryInfo.currency !== "XAF") && (
                 <div className="flex items-start gap-1.5 text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-2">
                   <span className="material-symbols-outlined text-[15px] shrink-0 mt-0.5">info</span>
                   <span>
@@ -1412,7 +1385,7 @@ export function CreateTontineWizard({
                     <span className="text-[12px] font-medium text-on-surface">
                       Répartition frais :{" "}
                       <span className="text-emerald-800 font-semibold">
-                        {additionalFeePayoutPct}% cagnotte
+                        {additionalFeePayoutPct}% bénéficiaire
                       </span>{" "}
                       •{" "}
                       <span className="text-on-surface-variant">
@@ -1437,18 +1410,10 @@ export function CreateTontineWizard({
                 <span className="material-symbols-outlined text-emerald-800 text-[18px] mt-0.5 shrink-0">
                   verified_user
                 </span>
-                <div className="text-[12px] text-emerald-950 leading-snug space-y-0.5">
-                  <p>
-                    <span className="font-semibold">Frais transparents DIVA Asso :</span> Entrée 5,1% • Sortie
-                    0% (Retraits MTN MoMo &amp; Orange Money sans frais)
-                  </p>
-                  {simulatedPlatformFee.platformFeeAmount > 0 && (
-                    <p className="text-[11px] text-emerald-800">
-                      Estimation frais plateforme ({parsedSlotsCount} tours) :{" "}
-                      {formatNumberSpaced(simulatedPlatformFee.platformFeeAmount)} FCFA
-                    </p>
-                  )}
-                </div>
+                <p className="text-[12px] text-emerald-950 leading-snug">
+                  <span className="font-semibold">Frais transparents DIVA Asso :</span> Entrée 5,1% • Sortie
+                  0% (Retraits MTN MoMo &amp; Orange Money sans frais)
+                </p>
               </div>
             </section>
 
