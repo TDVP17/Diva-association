@@ -840,7 +840,7 @@ export function WalletClient({
                   setLookupError(null);
                   setIsTransferOpen(true);
                 }}
-                className="inline-flex items-center justify-center gap-1 px-2 py-2 rounded-xl bg-amber-300/95 hover:bg-amber-300 text-emerald-950 font-bold text-[11px] sm:text-xs active:scale-95 transition-all shadow-sm cursor-pointer whitespace-nowrap"
+                className="inline-flex items-center justify-center gap-1 px-2 py-2 rounded-xl bg-amber-300/95 hover:bg-amber-300 !text-[#052e16] font-bold text-[11px] sm:text-xs active:scale-95 transition-all shadow-sm cursor-pointer whitespace-nowrap"
               >
                 <span className="material-symbols-outlined text-[15px]">swap_horiz</span>
                 <span>{lang === "fr" ? "Transférer" : "Transfer"}</span>

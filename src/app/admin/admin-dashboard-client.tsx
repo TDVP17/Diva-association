@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { translate, type Lang } from "@/lib/i18n/translations";
+import { AdminQrCodeButton } from "@/components/admin/admin-qr-code-card";
 
 interface DashboardCardProps {
   href: string;
@@ -128,13 +129,16 @@ export function AdminDashboardClient({ lang }: { lang: Lang }) {
         </Link>
       )}
 
-      <Link
-        href="/admin/sessions/new"
-        className="w-full flex items-center justify-center gap-2 py-4 rounded-xl bg-primary text-on-primary font-title-sm text-title-sm hover:opacity-90 active:scale-[0.99] transition-all shadow-[0px_8px_30px_rgba(30,41,59,0.12)]"
-      >
-        <span className="material-symbols-outlined">add_circle</span>
-        {t("createAndPublishNewCotisation")}
-      </Link>
+      <div className="flex flex-col gap-3">
+        <Link
+          href="/admin/sessions/new"
+          className="w-full flex items-center justify-center gap-2 py-4 rounded-xl bg-primary text-on-primary font-title-sm text-title-sm hover:opacity-90 active:scale-[0.99] transition-all shadow-[0px_8px_30px_rgba(30,41,59,0.12)]"
+        >
+          <span className="material-symbols-outlined">add_circle</span>
+          {t("createAndPublishNewCotisation")}
+        </Link>
+        <AdminQrCodeButton lang={lang} />
+      </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-stack-gap-md">
         <DashboardCard
