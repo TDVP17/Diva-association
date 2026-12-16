@@ -44,6 +44,8 @@ const ALLOWED_TYPES: TontineType[] = [
 const createPrivateTontineSchema = z.object({
   title: z.string().trim().min(3, "Le titre doit contenir au moins 3 caractères").max(100),
   description: z.string().trim().max(500).optional(),
+  country: z.enum(["CM", "CI", "SN", "FR"]).default("CM"),
+  currency: z.enum(["XAF", "XOF", "EUR", "USD"]).default("XAF"),
   type: z.enum(ALLOWED_TYPES as [TontineType, ...TontineType[]]),
   amount: z.number().int().min(500, "Mise trop faible").max(50_000_000),
   fee: z.number().int().min(0).max(500_000).default(0),
@@ -362,6 +364,8 @@ export async function POST(request: Request) {
         privateApprovalStatus: "PENDING_ADMIN",
         privateRulesAcceptedAt: new Date(),
         privateConfig: {
+          country: data.country,
+          currency: data.currency,
           selectedActions: chosenActions,
           creatorFullName: data.creatorFullName,
           creatorPhotoUrl: data.creatorPhotoUrl,
