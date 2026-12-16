@@ -889,11 +889,19 @@ export function WalletClient({
             <div className="flex items-center justify-between gap-2">
               <div>
                 <span
-                  className={`text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full ${
-                    isOverdue ? "bg-red-600 text-white" : "bg-amber-200 text-amber-950"
-                  }`}
+                  className={
+                    isOverdue
+                      ? "text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-red-600 text-white"
+                      : "text-[11px] font-extrabold uppercase text-amber-500"
+                  }
                 >
-                  {isOverdue ? "Prêt en retard" : "Prêt en cours · Compte à rebours"}
+                  {isOverdue
+                    ? lang === "fr"
+                      ? "Prêt en retard"
+                      : "Overdue loan"
+                    : lang === "fr"
+                      ? "Prêt en cours"
+                      : "Active loan"}
                 </span>
                 <p className="text-sm font-extrabold text-slate-900 mt-1">
                   À rembourser : {formatXAF(activeLoan.remainingDue)}

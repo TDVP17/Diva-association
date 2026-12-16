@@ -12,9 +12,12 @@ import {
 } from "@/lib/fapshi";
 import { detectMobileMoneyProvider, fapshiMediumFor } from "@/lib/mobile-money-provider";
 import { checkFinancialServiceAvailability } from "@/lib/financial-service-control";
-import { scheduleInAppNotifications } from "@/lib/notifications/dispatch";
 import { formatXAF } from "@/lib/format-currency";
 import { logAudit } from "@/lib/audit";
+import { sendEmailSafe } from "@/lib/email/resend";
+import { getAppBaseUrl, renderBrandedEmailHtml } from "@/lib/email/template";
+import { sendPushToUser } from "@/lib/push/send";
+import { getUnreadInAppNotificationCount } from "@/lib/notifications/unread";
 
 const DIRECT_LOAN_REPAY_FEE_RATE = 0.031; // 3.1% Orange Money / MTN MoMo operator fee
 
@@ -23,15 +26,42 @@ const initiateSchema = z.object({
   amount: z.number().int().min(1000, "Le montant minimum de remboursement partiel est de 1 000 FCFA.").optional(),
 });
 
-async function settleLoanDirectPayment(loanId: string, userId: string, paidAmount: number, feeAmount: number, phone: string, transId: string) {
+async function settleLoanDirectPayment(
+  loanId: string,
+  userId: string,
+  paidAmount: number,
+  feeAmount: number,
+  phone: string,
+  transId: string,
+): Promise<{ alreadySettled: boolean; actualPaid: number; fullyRepaid: boolean; remainingAfter: number }> {
   const now = new Date();
-  await prisma.$transaction(async (tx) => {
+  const txResult = await prisma.$transaction(async (tx) => {
+    const duplicate = await tx.walletTransaction.findFirst({
+      where: { fapshiTxRef: transId, userId, type: "LOAN_REPAYMENT" },
+      select: { id: true },
+    });
     const loan = await tx.loan.findUnique({ where: { id: loanId } });
-    if (!loan || loan.status === "REPAID" || loan.status === "DEDUCTED_FROM_POT") return;
+    if (!loan || loan.status === "REPAID" || loan.status === "DEDUCTED_FROM_POT" || duplicate) {
+      const rem = loan ? Math.max(0, Number(loan.totalDue) - Number(loan.totalPaid || 0)) : 0;
+      return {
+        alreadySettled: true,
+        actualPaid: 0,
+        fullyRepaid: loan?.status === "REPAID" || rem <= 0,
+        remainingAfter: rem,
+      };
+    }
 
     const totalDue = Number(loan.totalDue);
-    const newTotalPaid = Number(loan.totalPaid || 0) + paidAmount;
+    const currentPaid = Number(loan.totalPaid || 0);
+    const remainingBefore = Math.max(0, totalDue - currentPaid);
+    const actualPaid = Math.min(Math.round(paidAmount), remainingBefore);
+    if (actualPaid <= 0) {
+      return { alreadySettled: true, actualPaid: 0, fullyRepaid: remainingBefore <= 0, remainingAfter: remainingBefore };
+    }
+
+    const newTotalPaid = currentPaid + actualPaid;
     const fullyRepaid = newTotalPaid >= totalDue;
+    const remainingAfter = Math.max(0, totalDue - newTotalPaid);
 
     await tx.loan.update({
       where: { id: loanId },
@@ -46,27 +76,78 @@ async function settleLoanDirectPayment(loanId: string, userId: string, paidAmoun
     await tx.walletTransaction.create({
       data: {
         userId,
-        amount: paidAmount,
+        amount: actualPaid,
         fee: feeAmount,
         status: "COMPLETED",
         type: "LOAN_REPAYMENT",
         description: `Remboursement prêt direct Mobile Money (${phone}) #${loanId.slice(-6).toUpperCase()}`,
         fapshiTxRef: transId,
-        metadata: { loanId, directMobileMoney: true, phone, operatorFee: feeAmount },
+        metadata: { loanId, directMobileMoney: true, phone, operatorFee: feeAmount, partial: !fullyRepaid },
       },
     });
+
+    return { alreadySettled: false, actualPaid, fullyRepaid, remainingAfter };
   });
 
-  await scheduleInAppNotifications({
-    type: "LOAN_REPAID",
-    recipients: [
-      {
-        userId,
-        message: `Félicitations ! Votre prêt d'urgence (${formatXAF(paidAmount)}) a été intégralement remboursé par paiement direct Mobile Money (${phone}).`,
-        actionUrl: "/wallet",
-      },
-    ],
-  }).catch(() => {});
+  if (!txResult.alreadySettled) {
+    const borrower = await prisma.user.findUnique({
+      where: { id: userId },
+      select: { email: true, name: true, preferredLang: true },
+    });
+    const lang = borrower?.preferredLang === "en" ? "en" : "fr";
+    const notifTitle = txResult.fullyRepaid
+      ? lang === "en"
+        ? "Emergency loan fully repaid ✅"
+        : "Prêt d'urgence remboursé en totalité ✅"
+      : lang === "en"
+        ? "Partial loan repayment confirmed ✅"
+        : "Remboursement partiel de prêt confirmé ✅";
+    const notifBody = txResult.fullyRepaid
+      ? lang === "en"
+        ? `Your repayment of ${formatXAF(txResult.actualPaid)} via Mobile Money (${phone}) succeeded. Your loan is now completely settled (0 FCFA remaining)!`
+        : `Votre remboursement de ${formatXAF(txResult.actualPaid)} par Mobile Money (${phone}) a réussi. Votre prêt est désormais intégralement soldé (0 FCFA restant) !`
+      : lang === "en"
+        ? `Your partial repayment of ${formatXAF(txResult.actualPaid)} via Mobile Money (${phone}) has been credited. Remaining balance on this loan: ${formatXAF(txResult.remainingAfter)}.`
+        : `Votre remboursement partiel de ${formatXAF(txResult.actualPaid)} par Mobile Money (${phone}) a bien été enregistré. Reste à rembourser sur ce prêt : ${formatXAF(txResult.remainingAfter)}.`;
+
+    try {
+      await prisma.notification.create({
+        data: {
+          userId,
+          channel: "IN_APP",
+          type: "LOAN_REPAID",
+          message: notifBody,
+          status: "SENT",
+          sentAt: new Date(),
+          actionUrl: "/loans",
+        },
+      });
+      const badgeCount = (await getUnreadInAppNotificationCount(userId)) || 1;
+      await sendPushToUser(userId, {
+        title: notifTitle,
+        body: notifBody,
+        url: "/loans",
+        badgeCount,
+      });
+    } catch (notifErr) {
+      console.error("[loans/repay-direct] notification/push error:", notifErr);
+    }
+
+    if (borrower?.email) {
+      const emailHtml = renderBrandedEmailHtml({
+        title: notifTitle,
+        bodyText: notifBody,
+        actionUrl: "/loans",
+        actionLabel: lang === "en" ? "View my loans" : "Voir mes prêts",
+        lang,
+        baseUrl: getAppBaseUrl(),
+        recipientName: borrower.name,
+      });
+      await sendEmailSafe(borrower.email, notifTitle, emailHtml);
+    }
+  }
+
+  return txResult;
 }
 
 export async function POST(
@@ -177,6 +258,7 @@ export async function POST(
         ok: true,
         status: "PENDING",
         transId: fapshiRes.transId,
+        payAmount,
         remainingDue,
         operatorFee,
         totalDebit,
@@ -193,16 +275,20 @@ export async function POST(
 
   // Local dev fallback without Fapshi keys
   const localTransId = `LOCAL-REPAY-${Date.now()}`;
-  await settleLoanDirectPayment(loan.id, userId, remainingDue, operatorFee, phone, localTransId);
+  const settled = await settleLoanDirectPayment(loan.id, userId, payAmount, operatorFee, phone, localTransId);
   return NextResponse.json({
     ok: true,
     status: "SUCCESSFUL",
-    fullyRepaid: true,
+    fullyRepaid: settled.fullyRepaid,
+    paidAmount: settled.actualPaid,
+    remainingAfter: settled.remainingAfter,
     transId: localTransId,
     remainingDue,
     operatorFee,
     totalDebit,
-    message: `Prêt remboursé avec succès (${formatXAF(remainingDue)} + frais ${formatXAF(operatorFee)}) !`,
+    message: settled.fullyRepaid
+      ? `Prêt remboursé intégralement (${formatXAF(settled.actualPaid)} + frais ${formatXAF(operatorFee)}) !`
+      : `Versement partiel de ${formatXAF(settled.actualPaid)} enregistré (+ frais ${formatXAF(operatorFee)}). Reste à payer : ${formatXAF(settled.remainingAfter)}.`,
   });
 }
 
@@ -239,9 +325,39 @@ export async function GET(
 
     if (normalizedStatus === "SUCCESSFUL") {
       const remainingDue = Math.max(0, Number(loan.totalDue) - Number(loan.totalPaid || 0));
-      const operatorFee = Math.round(remainingDue * DIRECT_LOAN_REPAY_FEE_RATE);
-      await settleLoanDirectPayment(loan.id, userId, remainingDue, operatorFee, phoneParam, transId);
-      return NextResponse.json({ status: "SUCCESSFUL", fullyRepaid: true });
+      const amountParam = Number(url.searchParams.get("amount") || 0);
+      const collectedTotal = Number(fapshiStatus.amount || 0);
+
+      let payAmount = remainingDue;
+      if (collectedTotal > 0) {
+        if (
+          Number.isFinite(amountParam) &&
+          amountParam >= 1000 &&
+          amountParam + Math.round(amountParam * DIRECT_LOAN_REPAY_FEE_RATE) === Math.round(collectedTotal)
+        ) {
+          payAmount = Math.min(remainingDue, Math.round(amountParam));
+        } else {
+          payAmount = Math.min(remainingDue, Math.round(collectedTotal / (1 + DIRECT_LOAN_REPAY_FEE_RATE)));
+        }
+      } else if (Number.isFinite(amountParam) && amountParam >= 1000) {
+        payAmount = Math.min(remainingDue, Math.round(amountParam));
+      }
+
+      const operatorFee = Math.round(payAmount * DIRECT_LOAN_REPAY_FEE_RATE);
+      const settled = await settleLoanDirectPayment(
+        loan.id,
+        userId,
+        payAmount,
+        operatorFee,
+        phoneParam,
+        transId,
+      );
+      return NextResponse.json({
+        status: "SUCCESSFUL",
+        fullyRepaid: settled.fullyRepaid,
+        paidAmount: settled.actualPaid,
+        remainingAfter: settled.remainingAfter,
+      });
     }
     if (normalizedStatus === "FAILED" || normalizedStatus === "EXPIRED") {
       return NextResponse.json({ status: normalizedStatus });

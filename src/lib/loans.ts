@@ -323,21 +323,8 @@ export async function evaluateUserLoanEligibility(userId: string): Promise<LoanE
     if (hasOverdueLoan) {
       availableMaxLoanAmount = 0;
     } else {
-      // Reserve remaining unpaid balance (capital + 15% interest + 2% DIVA fee + penalties) of existing loans,
-      // then compute the maximum new principal whose own totalDue (capital + 15% interest + 2% DIVA fee) fits.
-      const remainingRepayableCapacity = Math.max(0, grossMaxLoanAmount - existingLoansRemainingDue);
-      const calcDueWithCharges = (p: number) =>
-        p + Math.round(p * LOAN_INITIAL_INTEREST_RATE) + Math.round(p * LOAN_DIVA_FEE_RATE);
-      let maxNewPrincipal = Math.floor(
-        remainingRepayableCapacity / (1 + LOAN_INITIAL_INTEREST_RATE + LOAN_DIVA_FEE_RATE),
-      );
-      while (maxNewPrincipal > 0 && calcDueWithCharges(maxNewPrincipal) > remainingRepayableCapacity) {
-        maxNewPrincipal -= 1;
-      }
-      while (calcDueWithCharges(maxNewPrincipal + 1) <= remainingRepayableCapacity) {
-        maxNewPrincipal += 1;
-      }
-      availableMaxLoanAmount = maxNewPrincipal;
+      // Subtract total existing debt (including fees/interests) directly from gross eligible loan amount
+      availableMaxLoanAmount = Math.max(0, grossMaxLoanAmount - existingLoansRemainingDue);
     }
   }
 

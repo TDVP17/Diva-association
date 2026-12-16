@@ -92,10 +92,13 @@ export function LoansClient({
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
 
-  // Repayment state (wallet OR direct mobile money +3.1%)
-  const [repayModeByLoan, setRepayModeByLoan] = useState<Record<string, "WALLET" | "DIRECT">>({});
-  const [repayChoiceByLoan, setRepayChoiceByLoan] = useState<Record<string, "FULL" | "PARTIAL">>({});
-  const [partialRepayByLoan, setPartialRepayByLoan] = useState<Record<string, string>>({});
+  // 3-step modal repayment state + "Effectuer un autre prêt" modal
+  const [repayLoanId, setRepayLoanId] = useState<string | null>(null);
+  const [repayStep, setRepayStep] = useState<"TYPE" | "DETAIL" | "METHOD" | null>(null);
+  const [repayType, setRepayType] = useState<"FULL" | "PARTIAL">("FULL");
+  const [repayMode, setRepayMode] = useState<"WALLET" | "DIRECT">("WALLET");
+  const [partialRepayInput, setPartialRepayInput] = useState<string>("");
+  const [showNewLoanModal, setShowNewLoanModal] = useState(false);
   const [repayPhone, setRepayPhone] = useState(userPhone);
   const [repayingId, setRepayingId] = useState<string | null>(null);
   const [directPendingMsg, setDirectPendingMsg] = useState<string | null>(null);
@@ -103,6 +106,7 @@ export function LoansClient({
 
   const pendingLoans = loans.filter((l) => l.status === "PENDING_ADMIN");
   const activeLoans = loans.filter((l) => l.status === "ACTIVE" || l.status === "OVERDUE");
+  const repayModalLoan = loans.find((l) => l.id === repayLoanId) || null;
 
   useEffect(() => {
     if (activeLoans.length === 0) return;
@@ -151,7 +155,26 @@ export function LoansClient({
       setError(`Le montant saisi dépasse votre maximum autorisé (${formatXAF(maxAllowed)}).`);
       return;
     }
+    setShowNewLoanModal(false);
     setShowConfirmModal(true);
+  }
+
+  function openRepayModal(loan: LoanItem) {
+    setError(null);
+    setSuccess(null);
+    setDirectPendingMsg(null);
+    setRepayLoanId(loan.id);
+    setRepayType("FULL");
+    setRepayMode("WALLET");
+    setPartialRepayInput("");
+    setRepayStep("TYPE");
+  }
+
+  function closeRepayModal() {
+    if (repayingId) return;
+    setRepayLoanId(null);
+    setRepayStep(null);
+    setDirectPendingMsg(null);
   }
 
   async function handleConfirmLoanSubmit() {
@@ -198,7 +221,9 @@ export function LoansClient({
         return;
       }
       setSuccess(data.message || "Prêt remboursé avec succès !");
-      setPartialRepayByLoan((prev) => ({ ...prev, [loan.id]: "" }));
+      setPartialRepayInput("");
+      setRepayLoanId(null);
+      setRepayStep(null);
       await refreshAll();
     } catch {
       setError("Erreur réseau lors du remboursement.");
@@ -232,22 +257,31 @@ export function LoansClient({
       }
       if (data.status === "SUCCESSFUL") {
         setSuccess(data.message || "Prêt remboursé avec succès !");
+        setRepayLoanId(null);
+        setRepayStep(null);
         await refreshAll();
         return;
       }
       setDirectPendingMsg(data.message || "Veuillez valider le débit sur votre téléphone...");
       // Poll payment status up to 45s
       const transId = data.transId;
+      const amountQuery = amountToPay ? `&amount=${encodeURIComponent(String(amountToPay))}` : "";
       for (let i = 0; i < 15; i++) {
         await new Promise((r) => setTimeout(r, 3000));
         const pollRes = await fetch(
-          `/api/loans/${loan.id}/repay-direct?transId=${encodeURIComponent(transId)}&phone=${encodeURIComponent(repayPhone.trim())}`,
+          `/api/loans/${loan.id}/repay-direct?transId=${encodeURIComponent(transId)}&phone=${encodeURIComponent(repayPhone.trim())}${amountQuery}`,
         );
         if (pollRes.ok) {
           const pollData = await pollRes.json();
           if (pollData.status === "SUCCESSFUL") {
             setDirectPendingMsg(null);
-            setSuccess("Prêt remboursé intégralement par paiement direct !");
+            setSuccess(
+              pollData.fullyRepaid === false
+                ? `Remboursement partiel de ${formatXAF(pollData.paidAmount || amountToPay || 0)} confirmé !`
+                : "Prêt remboursé intégralement par paiement direct !",
+            );
+            setRepayLoanId(null);
+            setRepayStep(null);
             await refreshAll();
             return;
           }
@@ -351,7 +385,7 @@ export function LoansClient({
         </div>
       ))}
 
-      {/* Active Loan Countdowns & Dual Repayment (Wallet OR Direct Mobile Money +3.1%) */}
+      {/* Active Loan Countdowns & Action Buttons (Modal-driven repayment + Other loan trigger) */}
       {activeLoans.map((activeLoan) => {
         const dueMs = new Date(activeLoan.dueDate).getTime();
         const remainingMs = Math.max(0, dueMs - nowTick);
@@ -360,9 +394,6 @@ export function LoansClient({
         const mins = Math.floor((remainingMs % (60 * 60 * 1000)) / (60 * 1000));
         const secs = Math.floor((remainingMs % (60 * 1000)) / 1000);
         const isOverdue = activeLoan.status === "OVERDUE" || remainingMs === 0;
-        const repayMode = repayModeByLoan[activeLoan.id] ?? "WALLET";
-        const repayChoice = repayChoiceByLoan[activeLoan.id] ?? "FULL";
-        const partialRepayInput = partialRepayByLoan[activeLoan.id] ?? "";
 
         return (
           <div
@@ -374,9 +405,11 @@ export function LoansClient({
             <div className="flex items-start justify-between gap-2">
               <div>
                 <span
-                  className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase ${
-                    isOverdue ? "bg-red-600 text-white" : "bg-emerald-100 text-emerald-900"
-                  }`}
+                  className={
+                    isOverdue
+                      ? "px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase bg-red-600 text-white"
+                      : "text-[11px] font-extrabold uppercase text-amber-500"
+                  }
                 >
                   {isOverdue ? "Échéance dépassée" : "Prêt en cours"}
                 </span>
@@ -416,232 +449,81 @@ export function LoansClient({
               </div>
             </div>
 
-            {/* Repayment Choice (Full vs Partial) */}
-            <div className="flex flex-col gap-2 pt-2 border-t border-slate-200">
-              <span className="text-xs font-bold text-slate-700">Option de remboursement :</span>
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => setRepayChoiceByLoan((prev) => ({ ...prev, [activeLoan.id]: "FULL" }))}
-                  className={`py-2 px-3 rounded-xl text-xs font-bold border-2 cursor-pointer transition-colors ${
-                    repayChoice === "FULL"
-                      ? "border-emerald-600 bg-emerald-50 text-emerald-950"
-                      : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
-                  }`}
-                >
-                  Totalité ({formatXAF(activeLoan.remainingDue)})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setRepayChoiceByLoan((prev) => ({ ...prev, [activeLoan.id]: "PARTIAL" }))}
-                  className={`py-2 px-3 rounded-xl text-xs font-bold border-2 cursor-pointer transition-colors ${
-                    repayChoice === "PARTIAL"
-                      ? "border-emerald-600 bg-emerald-50 text-emerald-950"
-                      : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
-                  }`}
-                >
-                  Montant partiel personnalisé
-                </button>
-              </div>
+            <div
+              className={`grid gap-2.5 pt-1 ${
+                activeLoans.length === 1 && pendingLoans.length === 0
+                  ? "grid-cols-1 sm:grid-cols-2"
+                  : "grid-cols-1"
+              }`}
+            >
+              <button
+                type="button"
+                onClick={() => openRepayModal(activeLoan)}
+                className="w-full py-2.5 px-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs cursor-pointer transition-colors shadow-xs"
+              >
+                Rembourser mon prêt en cours
+              </button>
 
-              {repayChoice === "PARTIAL" && (
-                <div className="flex flex-col gap-1.5 mt-1 bg-slate-50 p-3 rounded-xl border border-slate-200">
-                  <label className="text-xs font-bold text-slate-700">
-                    Montant à verser sur ce prêt (FCFA) :
-                  </label>
-                  <div className="grid grid-cols-4 gap-1.5 mb-1">
-                    {[5000, 10000, 25000, 50000].map((chip) => (
-                      <button
-                        key={chip}
-                        type="button"
-                        onClick={() =>
-                          setPartialRepayByLoan((prev) => ({
-                            ...prev,
-                            [activeLoan.id]: String(Math.min(activeLoan.remainingDue, chip)),
-                          }))
-                        }
-                        className="py-1 px-1.5 rounded-lg text-[11px] font-bold bg-white border border-slate-200 hover:border-emerald-500 text-slate-700 cursor-pointer text-center"
-                      >
-                        {chip.toLocaleString("fr-FR")} F
-                      </button>
-                    ))}
-                  </div>
-                  <div className="relative">
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      value={partialRepayInput}
-                      onChange={(e) => {
-                        const clean = e.target.value.replace(/\D/g, "").replace(/^0+/, "");
-                        setPartialRepayByLoan((prev) => ({ ...prev, [activeLoan.id]: clean }));
-                      }}
-                      placeholder={`Entre 1 000 et ${activeLoan.remainingDue.toLocaleString("fr-FR")}`}
-                      className="w-full bg-white border-2 border-emerald-600 rounded-xl px-3 py-2 text-sm font-bold text-slate-900"
-                    />
-                    <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-emerald-700">
-                      FCFA
-                    </span>
-                  </div>
-                </div>
+              {activeLoans.length === 1 && pendingLoans.length === 0 && (
+                <button
+                  type="button"
+                  disabled={!eligibility.eligible || maxAllowed < 1_000}
+                  onClick={() => {
+                    setError(null);
+                    setAmountInput("");
+                    setShowNewLoanModal(true);
+                  }}
+                  className="w-full py-2.5 px-4 rounded-xl border-2 border-emerald-700 bg-white hover:bg-emerald-50 text-emerald-900 font-bold text-xs cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed transition-colors"
+                >
+                  Effectuer un autre prêt
+                </button>
               )}
             </div>
-
-            {/* Repayment Mode Tabs */}
-            {(() => {
-              const typedPartialVal = parseInt(partialRepayInput, 10) || 0;
-              const effectiveAmount =
-                repayChoice === "FULL"
-                  ? activeLoan.remainingDue
-                  : Math.min(activeLoan.remainingDue, Math.max(0, typedPartialVal));
-              const isPartialInvalid = repayChoice === "PARTIAL" && (typedPartialVal < 1000 || typedPartialVal > activeLoan.remainingDue);
-              const directOpFee = Math.round(effectiveAmount * 0.031);
-              const directOpTotal = effectiveAmount + directOpFee;
-
-              return (
-                <div className="flex flex-col gap-3">
-                  <div className="grid grid-cols-2 gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setRepayModeByLoan((prev) => ({ ...prev, [activeLoan.id]: "WALLET" }))}
-                      className={`py-2 px-3 rounded-xl text-xs font-bold border-2 cursor-pointer transition-colors ${
-                        repayMode === "WALLET"
-                          ? "border-emerald-600 bg-emerald-50 text-emerald-950"
-                          : "border-slate-200 bg-white text-slate-600"
-                      }`}
-                    >
-                      Portefeuille ({formatXAF(walletBalance)})
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setRepayModeByLoan((prev) => ({ ...prev, [activeLoan.id]: "DIRECT" }))}
-                      className={`py-2 px-3 rounded-xl text-xs font-bold border-2 cursor-pointer transition-colors ${
-                        repayMode === "DIRECT"
-                          ? "border-emerald-600 bg-emerald-50 text-emerald-950"
-                          : "border-slate-200 bg-white text-slate-600"
-                      }`}
-                    >
-                      Direct OM / MTN (+3,1 %)
-                    </button>
-                  </div>
-
-                  {repayMode === "WALLET" ? (
-                    <div className="flex flex-col gap-2">
-                      {isPartialInvalid ? (
-                        <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-xl p-2.5 font-medium">
-                          Veuillez saisir un montant compris entre 1 000 FCFA et {formatXAF(activeLoan.remainingDue)}.
-                        </p>
-                      ) : walletBalance >= effectiveAmount && effectiveAmount >= 1000 ? (
-                        <button
-                          type="button"
-                          disabled={repayingId === activeLoan.id}
-                          onClick={() => handleRepayWallet(activeLoan, effectiveAmount)}
-                          className="w-full py-2.5 px-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs cursor-pointer disabled:opacity-50 flex items-center justify-center gap-2"
-                        >
-                          {repayingId === activeLoan.id && <LoadingSpinner />}
-                          <span>Rembourser {formatXAF(effectiveAmount)} via mon Portefeuille</span>
-                        </button>
-                      ) : (
-                        <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-900 flex flex-col gap-1.5">
-                          <p className="font-semibold">
-                            Solde portefeuille insuffisant ({formatXAF(walletBalance)} disponibles) pour verser {formatXAF(effectiveAmount)}.
-                          </p>
-                          <p className="text-[11px] text-amber-800">
-                            Rechargez votre portefeuille ou utilisez le paiement direct par Mobile Money ci-dessus.
-                          </p>
-                        </div>
-                      )}
-                    </div>
-                  ) : (
-                    <div className="flex flex-col gap-2.5 bg-slate-50 p-3 rounded-xl border border-slate-200">
-                      <div>
-                        <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                          Numéro Orange Money / MTN MoMo
-                        </label>
-                        <input
-                          type="tel"
-                          inputMode="tel"
-                          maxLength={9}
-                          value={repayPhone}
-                          onChange={(e) => setRepayPhone(e.target.value.replace(/\D/g, "").slice(0, 9))}
-                          placeholder={lang === "fr" ? "ex: 677123456" : "e.g. 677123456"}
-                          className="w-full border-2 border-emerald-600 rounded-xl px-3 py-2 text-sm font-mono bg-white"
-                        />
-                        <OperatorBadge operator={repayOperatorInfo} lang={lang} className="mt-1.5" />
-                      </div>
-
-                      {isRepayOperatorSuspended && (
-                        <div className="p-2.5 rounded-xl bg-red-50 border border-red-300 text-xs text-red-800 font-semibold">
-                          {repaySuspendedReason}
-                        </div>
-                      )}
-
-                      <div className="text-xs flex flex-col gap-1 bg-white p-2.5 rounded-lg border border-slate-200">
-                        <div className="flex justify-between">
-                          <span className="text-slate-500">Montant du versement</span>
-                          <span className="font-bold">{formatXAF(effectiveAmount)}</span>
-                        </div>
-                        <div className="flex justify-between">
-                          <span className="text-slate-500">Frais opérateur (3,1 %)</span>
-                          <span className="font-bold text-amber-800">+{formatXAF(directOpFee)}</span>
-                        </div>
-                        <div className="flex justify-between border-t border-slate-100 pt-1 font-extrabold text-emerald-900">
-                          <span>Total débité</span>
-                          <span>{formatXAF(directOpTotal)}</span>
-                        </div>
-                      </div>
-
-                      <button
-                        type="button"
-                        disabled={
-                          repayingId === activeLoan.id ||
-                          isRepayOperatorSuspended ||
-                          repayPhone.length < 9 ||
-                          isPartialInvalid ||
-                          effectiveAmount < 1000
-                        }
-                        onClick={() => handleRepayDirect(activeLoan, effectiveAmount)}
-                        className="w-full py-2.5 px-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs cursor-pointer disabled:opacity-50 flex items-center justify-center gap-2"
-                      >
-                        {repayingId === activeLoan.id && <LoadingSpinner />}
-                        <span>Payer {formatXAF(directOpTotal)} maintenant</span>
-                      </button>
-                    </div>
-                  )}
-                </div>
-              );
-            })()}
           </div>
         );
       })}
 
-      {/* Loan Request Card: always shown if member still has eligible remaining loan capacity even with open loan(s) */}
-      <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/80 shadow-sm flex flex-col gap-4">
-        {!eligibility.eligible || maxAllowed < 1_000 ? (
-          <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-950 flex items-center gap-3">
-            <span className="material-symbols-outlined text-amber-700 text-[22px] flex-shrink-0">lock</span>
-            <p className="text-xs text-amber-900 font-medium">
-              {eligibility.stars < 4
-                ? "Prêt non disponible : vous devez avoir au moins 4 étoiles pour demander un prêt d'urgence."
-                : eligibility.reasons[0] || "Prêt non disponible actuellement sur votre compte."}
+      {/* "Effectuer un autre prêt" button when there are multiple active loans or pending loans */}
+      {(activeLoans.length > 1 || (pendingLoans.length > 0 && (activeLoans.length === 0 || activeLoans.length > 1)) || (activeLoans.length === 1 && pendingLoans.length > 0)) && (
+        <div className="flex flex-col gap-2">
+          <button
+            type="button"
+            disabled={!eligibility.eligible || maxAllowed < 1_000}
+            onClick={() => {
+              setError(null);
+              setAmountInput("");
+              setShowNewLoanModal(true);
+            }}
+            className="w-full py-3 px-4 rounded-xl border-2 border-emerald-700 bg-white hover:bg-emerald-50 text-emerald-900 font-bold text-xs cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed transition-colors shadow-xs"
+          >
+            Effectuer un autre prêt {eligibility.eligible && maxAllowed >= 1_000 ? `(reste ${formatXAF(maxAllowed)})` : ""}
+          </button>
+          {(!eligibility.eligible || maxAllowed < 1_000) && (
+            <p className="text-[11px] text-amber-800 px-1 font-medium">
+              {eligibility.reasons[0] || "Votre plafond d'emprunt est actuellement entièrement utilisé."}
             </p>
-          </div>
-        ) : (
-          <form onSubmit={handleContinue} className="flex flex-col gap-4">
-            <div className="bg-emerald-50/70 border border-emerald-200 rounded-xl px-3.5 py-2.5 flex flex-col gap-1">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-emerald-950">
-                  {eligibility.existingLoansRemainingDue > 0
-                    ? "Solde encore disponible pour emprunter"
-                    : "Montant maximum autorisé"}
-                </span>
+          )}
+        </div>
+      )}
+
+      {/* Full inline Loan Request Card when there is NO open or pending loan yet */}
+      {activeLoans.length === 0 && pendingLoans.length === 0 && (
+        <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/80 shadow-sm flex flex-col gap-4">
+          {!eligibility.eligible || maxAllowed < 1_000 ? (
+            <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-950 flex items-center gap-3">
+              <span className="material-symbols-outlined text-amber-700 text-[22px] flex-shrink-0">lock</span>
+              <p className="text-xs text-amber-900 font-medium">
+                {eligibility.stars < 4
+                  ? "Prêt non disponible : vous devez avoir au moins 4 étoiles pour demander un prêt d'urgence."
+                  : eligibility.reasons[0] || "Prêt non disponible actuellement sur votre compte."}
+              </p>
+            </div>
+          ) : (
+            <form onSubmit={handleContinue} className="flex flex-col gap-4">
+              <div className="bg-emerald-50/70 border border-emerald-200 rounded-xl px-3.5 py-2.5 flex items-center justify-between">
+                <span className="text-xs font-bold text-emerald-950">Montant maximum autorisé</span>
                 <span className="text-base font-extrabold text-emerald-800">{formatXAF(maxAllowed)}</span>
               </div>
-              {eligibility.existingLoansRemainingDue > 0 && (
-                <p className="text-[11px] text-emerald-800/90 leading-snug">
-                  Plafond éligible total : {formatXAF(eligibility.grossMaxLoanAmount)} · Encours actuel (frais et intérêts inclus) : {formatXAF(eligibility.existingLoansRemainingDue)}
-                </p>
-              )}
-            </div>
 
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1.5">
@@ -707,7 +589,456 @@ export function LoansClient({
               </button>
             </form>
           )}
-      </div>
+        </div>
+      )}
+
+      {/* Step-by-Step Repayment Modals (1: Type -> 2: Amount/Detail -> 3: Payment Method) */}
+      {repayModalLoan && repayStep && (() => {
+        const typedPartialVal = parseInt(partialRepayInput, 10) || 0;
+        const confirmedAmount =
+          repayType === "FULL"
+            ? repayModalLoan.remainingDue
+            : Math.min(repayModalLoan.remainingDue, Math.max(0, typedPartialVal));
+        const isPartialValid =
+          repayType === "PARTIAL" &&
+          typedPartialVal >= 1_000 &&
+          typedPartialVal <= repayModalLoan.remainingDue;
+        const directOpFee = Math.round(confirmedAmount * 0.031);
+        const directOpTotal = confirmedAmount + directOpFee;
+
+        return (
+          <div
+            className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4"
+            onClick={closeRepayModal}
+          >
+            <div
+              className="bg-white rounded-3xl max-w-md w-full p-5 sm:p-6 shadow-2xl border border-slate-200 flex flex-col gap-4"
+              onClick={(e) => e.stopPropagation()}
+            >
+              {/* Modal 1: Choose Total vs Partial */}
+              {repayStep === "TYPE" && (
+                <>
+                  <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                    <div>
+                      <h3 className="text-base font-extrabold text-slate-900">
+                        Rembourser ce prêt
+                      </h3>
+                      <p className="text-[11px] text-slate-500 mt-0.5">
+                        Reste sur ce prêt uniquement : <strong>{formatXAF(repayModalLoan.remainingDue)}</strong>
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={closeRepayModal}
+                      className="text-slate-400 hover:text-slate-700 cursor-pointer"
+                    >
+                      <span className="material-symbols-outlined">close</span>
+                    </button>
+                  </div>
+
+                  <p className="text-xs text-slate-700 font-semibold">
+                    Souhaitez-vous effectuer un remboursement total ou partiel ?
+                  </p>
+
+                  <div className="flex flex-col gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRepayType("FULL");
+                        setRepayStep("DETAIL");
+                      }}
+                      className="w-full p-3.5 rounded-2xl border-2 border-emerald-600/40 bg-emerald-50/50 hover:bg-emerald-50 text-left cursor-pointer transition-colors flex items-center justify-between gap-3"
+                    >
+                      <div>
+                        <span className="text-sm font-extrabold text-emerald-950 block">
+                          Remboursement total
+                        </span>
+                        <span className="text-[11px] text-emerald-800">
+                          Solder ce prêt ({formatXAF(repayModalLoan.remainingDue)})
+                        </span>
+                      </div>
+                      <span className="material-symbols-outlined text-emerald-700">chevron_right</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRepayType("PARTIAL");
+                        setPartialRepayInput("");
+                        setRepayStep("DETAIL");
+                      }}
+                      className="w-full p-3.5 rounded-2xl border-2 border-slate-200 bg-white hover:border-emerald-600/40 hover:bg-slate-50 text-left cursor-pointer transition-colors flex items-center justify-between gap-3"
+                    >
+                      <div>
+                        <span className="text-sm font-extrabold text-slate-900 block">
+                          Remboursement partiel
+                        </span>
+                        <span className="text-[11px] text-slate-600">
+                          Saisir le montant que vous souhaitez verser
+                        </span>
+                      </div>
+                      <span className="material-symbols-outlined text-slate-500">chevron_right</span>
+                    </button>
+                  </div>
+                </>
+              )}
+
+              {/* Modal 2: Total Amount Display OR Partial Amount Entry */}
+              {repayStep === "DETAIL" && (
+                <>
+                  <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setRepayStep("TYPE")}
+                        className="text-slate-500 hover:text-slate-800 cursor-pointer flex items-center"
+                      >
+                        <span className="material-symbols-outlined text-[20px]">arrow_back</span>
+                      </button>
+                      <h3 className="text-base font-extrabold text-slate-900">
+                        {repayType === "FULL" ? "Remboursement total" : "Remboursement partiel"}
+                      </h3>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={closeRepayModal}
+                      className="text-slate-400 hover:text-slate-700 cursor-pointer"
+                    >
+                      <span className="material-symbols-outlined">close</span>
+                    </button>
+                  </div>
+
+                  {repayType === "FULL" ? (
+                    <div className="flex flex-col gap-4">
+                      <div className="rounded-2xl bg-emerald-50/70 border border-emerald-200 p-4 text-center flex flex-col gap-1">
+                        <span className="text-[11px] font-bold uppercase text-emerald-800">
+                          Montant total à rembourser sur ce prêt
+                        </span>
+                        <span className="text-2xl font-extrabold text-emerald-950">
+                          {formatXAF(repayModalLoan.remainingDue)}
+                        </span>
+                        <span className="text-[11px] text-slate-600 mt-1">
+                          Échéance de ce prêt : {formatDeadlineDate(new Date(repayModalLoan.dueDate))} à 18h00
+                        </span>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => setRepayStep("METHOD")}
+                        className="w-full py-3 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-sm cursor-pointer transition-colors"
+                      >
+                        Rembourser maintenant
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="flex flex-col gap-3.5">
+                      <div className="text-xs text-slate-600 bg-slate-50 rounded-xl p-3 border border-slate-200 flex justify-between">
+                        <span>Reste à rembourser sur ce prêt :</span>
+                        <strong className="text-slate-900">{formatXAF(repayModalLoan.remainingDue)}</strong>
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                          Montant à verser (FCFA)
+                        </label>
+                        <div className="grid grid-cols-4 gap-1.5 mb-2">
+                          {[5000, 10000, 25000, 50000].map((chip) => (
+                            <button
+                              key={chip}
+                              type="button"
+                              onClick={() =>
+                                setPartialRepayInput(String(Math.min(repayModalLoan.remainingDue, chip)))
+                              }
+                              className="py-1.5 px-1 rounded-lg text-[11px] font-bold bg-slate-50 border border-slate-200 hover:border-emerald-500 text-slate-700 cursor-pointer text-center"
+                            >
+                              {chip.toLocaleString("fr-FR")} F
+                            </button>
+                          ))}
+                        </div>
+                        <div className="relative">
+                          <input
+                            type="text"
+                            inputMode="numeric"
+                            value={partialRepayInput}
+                            onChange={(e) => setPartialRepayInput(sanitizeDigits(e.target.value))}
+                            placeholder={`Entre 1 000 et ${repayModalLoan.remainingDue.toLocaleString("fr-FR")}`}
+                            className="w-full bg-white border-2 border-emerald-600 focus:border-emerald-700 focus:outline-none rounded-xl px-3.5 py-2.5 pr-14 text-base font-extrabold text-slate-900"
+                          />
+                          <span className="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">
+                            FCFA
+                          </span>
+                        </div>
+                        {partialRepayInput && !isPartialValid && (
+                          <p className="text-[11px] text-red-600 font-semibold mt-1">
+                            Saisissez un montant entre 1 000 FCFA et {formatXAF(repayModalLoan.remainingDue)}.
+                          </p>
+                        )}
+                      </div>
+
+                      <button
+                        type="button"
+                        disabled={!isPartialValid}
+                        onClick={() => setRepayStep("METHOD")}
+                        className="w-full py-3 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-sm cursor-pointer disabled:opacity-40 transition-colors"
+                      >
+                        Rembourser maintenant
+                      </button>
+                    </div>
+                  )}
+                </>
+              )}
+
+              {/* Modal 3: Choose Payment Method (Wallet OR Orange Money / MTN) */}
+              {repayStep === "METHOD" && (
+                <>
+                  <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={repayingId === repayModalLoan.id}
+                        onClick={() => setRepayStep("DETAIL")}
+                        className="text-slate-500 hover:text-slate-800 cursor-pointer flex items-center"
+                      >
+                        <span className="material-symbols-outlined text-[20px]">arrow_back</span>
+                      </button>
+                      <h3 className="text-base font-extrabold text-slate-900">
+                        Mode de paiement
+                      </h3>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={repayingId === repayModalLoan.id}
+                      onClick={closeRepayModal}
+                      className="text-slate-400 hover:text-slate-700 cursor-pointer"
+                    >
+                      <span className="material-symbols-outlined">close</span>
+                    </button>
+                  </div>
+
+                  <div className="bg-emerald-50/70 border border-emerald-200 rounded-xl px-3.5 py-2.5 flex items-center justify-between text-xs">
+                    <span className="font-bold text-emerald-950">Montant à rembourser</span>
+                    <span className="text-sm font-extrabold text-emerald-900">{formatXAF(confirmedAmount)}</span>
+                  </div>
+
+                  {error && (
+                    <div className="p-2.5 rounded-xl bg-red-50 border border-red-200 text-xs text-red-800 font-semibold">
+                      {error}
+                    </div>
+                  )}
+
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      disabled={repayingId === repayModalLoan.id}
+                      onClick={() => setRepayMode("WALLET")}
+                      className={`py-2.5 px-3 rounded-xl text-xs font-bold border-2 cursor-pointer transition-colors ${
+                        repayMode === "WALLET"
+                          ? "border-emerald-600 bg-emerald-50 text-emerald-950"
+                          : "border-slate-200 bg-white text-slate-600"
+                      }`}
+                    >
+                      Portefeuille ({formatXAF(walletBalance)})
+                    </button>
+                    <button
+                      type="button"
+                      disabled={repayingId === repayModalLoan.id}
+                      onClick={() => setRepayMode("DIRECT")}
+                      className={`py-2.5 px-3 rounded-xl text-xs font-bold border-2 cursor-pointer transition-colors ${
+                        repayMode === "DIRECT"
+                          ? "border-emerald-600 bg-emerald-50 text-emerald-950"
+                          : "border-slate-200 bg-white text-slate-600"
+                      }`}
+                    >
+                      Orange Money / MTN (+3,1 %)
+                    </button>
+                  </div>
+
+                  {directPendingMsg && (
+                    <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 font-semibold flex items-center gap-2">
+                      <LoadingSpinner />
+                      <span>{directPendingMsg}</span>
+                    </div>
+                  )}
+
+                  {repayMode === "WALLET" ? (
+                    walletBalance >= confirmedAmount && confirmedAmount >= 1_000 ? (
+                      <button
+                        type="button"
+                        disabled={repayingId === repayModalLoan.id}
+                        onClick={() => handleRepayWallet(repayModalLoan, confirmedAmount)}
+                        className="w-full py-3 px-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs cursor-pointer disabled:opacity-50 flex items-center justify-center gap-2"
+                      >
+                        {repayingId === repayModalLoan.id && <LoadingSpinner />}
+                        <span>Confirmer le paiement de {formatXAF(confirmedAmount)} via Portefeuille</span>
+                      </button>
+                    ) : (
+                      <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-900 flex flex-col gap-1.5">
+                        <p className="font-semibold">
+                          Solde portefeuille insuffisant ({formatXAF(walletBalance)} disponibles) pour rembourser {formatXAF(confirmedAmount)}.
+                        </p>
+                        <p className="text-[11px] text-amber-800">
+                          Rechargez votre portefeuille ou choisissez Orange Money / MTN ci-dessus.
+                        </p>
+                      </div>
+                    )
+                  ) : (
+                    <div className="flex flex-col gap-2.5 bg-slate-50 p-3 rounded-xl border border-slate-200">
+                      <div>
+                        <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                          Numéro Orange Money / MTN MoMo
+                        </label>
+                        <input
+                          type="tel"
+                          inputMode="tel"
+                          maxLength={9}
+                          value={repayPhone}
+                          onChange={(e) => setRepayPhone(e.target.value.replace(/\D/g, "").slice(0, 9))}
+                          placeholder={lang === "fr" ? "ex: 677123456" : "e.g. 677123456"}
+                          className="w-full border-2 border-emerald-600 rounded-xl px-3 py-2 text-sm font-mono bg-white"
+                        />
+                        <OperatorBadge operator={repayOperatorInfo} lang={lang} className="mt-1.5" />
+                      </div>
+
+                      {isRepayOperatorSuspended && (
+                        <div className="p-2.5 rounded-xl bg-red-50 border border-red-300 text-xs text-red-800 font-semibold">
+                          {repaySuspendedReason}
+                        </div>
+                      )}
+
+                      <div className="text-xs flex flex-col gap-1 bg-white p-2.5 rounded-lg border border-slate-200">
+                        <div className="flex justify-between">
+                          <span className="text-slate-500">Montant du versement</span>
+                          <span className="font-bold">{formatXAF(confirmedAmount)}</span>
+                        </div>
+                        <div className="flex justify-between">
+                          <span className="text-slate-500">Frais opérateur (3,1 %)</span>
+                          <span className="font-bold text-amber-800">+{formatXAF(directOpFee)}</span>
+                        </div>
+                        <div className="flex justify-between border-t border-slate-100 pt-1 font-extrabold text-emerald-900">
+                          <span>Total débité</span>
+                          <span>{formatXAF(directOpTotal)}</span>
+                        </div>
+                      </div>
+
+                      <button
+                        type="button"
+                        disabled={
+                          repayingId === repayModalLoan.id ||
+                          isRepayOperatorSuspended ||
+                          repayPhone.length < 9 ||
+                          confirmedAmount < 1_000
+                        }
+                        onClick={() => handleRepayDirect(repayModalLoan, confirmedAmount)}
+                        className="w-full py-3 px-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs cursor-pointer disabled:opacity-50 flex items-center justify-center gap-2"
+                      >
+                        {repayingId === repayModalLoan.id && <LoadingSpinner />}
+                        <span>Payer {formatXAF(directOpTotal)} maintenant</span>
+                      </button>
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* "Effectuer un autre prêt" Modal */}
+      {showNewLoanModal && (
+        <div
+          className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4"
+          onClick={() => !submitting && setShowNewLoanModal(false)}
+        >
+          <div
+            className="bg-white rounded-3xl max-w-md w-full p-5 sm:p-6 shadow-2xl border border-slate-200 flex flex-col gap-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <h3 className="text-base font-extrabold text-slate-900">
+                Effectuer un autre prêt
+              </h3>
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={() => setShowNewLoanModal(false)}
+                className="text-slate-400 hover:text-slate-700 cursor-pointer"
+              >
+                <span className="material-symbols-outlined">close</span>
+              </button>
+            </div>
+
+            <form onSubmit={handleContinue} className="flex flex-col gap-4">
+              {error && (
+                <div className="p-2.5 rounded-xl bg-red-50 border border-red-200 text-xs text-red-800 font-semibold">
+                  {error}
+                </div>
+              )}
+              <div className="bg-emerald-50/70 border border-emerald-200 rounded-xl px-3.5 py-2.5 flex flex-col gap-1">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-emerald-950">Reste disponible à emprunter</span>
+                  <span className="text-base font-extrabold text-emerald-800">{formatXAF(maxAllowed)}</span>
+                </div>
+                <p className="text-[11px] text-emerald-800/90 leading-snug">
+                  Plafond éligible : {formatXAF(eligibility.grossMaxLoanAmount)} · Dette en cours : {formatXAF(eligibility.existingLoansRemainingDue)}
+                </p>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                  Combien souhaitez-vous emprunter ? (FCFA)
+                </label>
+                <div className="relative">
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={amountInput}
+                    onChange={(e) => setAmountInput(sanitizeDigits(e.target.value))}
+                    placeholder={`Entre 1 000 et ${maxAllowed.toLocaleString("fr-FR")}`}
+                    className="w-full border-2 border-emerald-600 focus:border-emerald-700 focus:outline-none rounded-xl px-3.5 py-2.5 pr-14 text-base font-extrabold text-slate-900 bg-white"
+                  />
+                  <span className="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">
+                    FCFA
+                  </span>
+                </div>
+                {typedAmount > maxAllowed && (
+                  <p className="text-[11px] text-red-600 font-semibold mt-1">
+                    Impossible : ce montant dépasse votre reste autorisé ({formatXAF(maxAllowed)}).
+                  </p>
+                )}
+              </div>
+
+              {typedAmount > 0 && typedAmount <= maxAllowed && (
+                <div className="rounded-xl bg-slate-50 border border-slate-200 p-3.5 flex flex-col gap-2 text-xs">
+                  <div className="flex justify-between">
+                    <span className="text-slate-600">Montant du prêt</span>
+                    <span className="font-bold text-slate-900">{formatXAF(typedAmount)}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-600">Intérêts</span>
+                    <span className="font-bold text-slate-900">+{formatXAF(simulatedInterest)}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-600">Frais DIVA Asso</span>
+                    <span className="font-bold text-slate-900">+{formatXAF(simulatedDivaFee)}</span>
+                  </div>
+                  <div className="flex justify-between pt-2 border-t border-slate-200 text-sm">
+                    <span className="font-extrabold text-slate-900">Total à rembourser</span>
+                    <span className="font-extrabold text-emerald-800">{formatXAF(simulatedTotal)}</span>
+                  </div>
+                </div>
+              )}
+
+              <button
+                type="submit"
+                disabled={!isAmountValid || submitting}
+                className="w-full py-3 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-sm cursor-pointer disabled:opacity-40 transition-all shadow-sm"
+              >
+                Continuer
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* Confirmation Commitment Modal */}
       {showConfirmModal && (
