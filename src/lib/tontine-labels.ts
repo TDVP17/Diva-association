@@ -33,6 +33,39 @@ export const TONTINE_TYPE_LABELS: Record<TontineType, string> = {
   QUARTERLY_25: "Every 3 Months (25th)",
 };
 
+export const TONTINE_TYPE_LABELS_FR: Record<TontineType, string> = {
+  HEBDO_SUNDAY: "Hebdomadaire (Chaque dimanche)",
+  EVERY_MONDAY: "Hebdomadaire (Chaque lundi)",
+  EVERY_TUESDAY: "Hebdomadaire (Chaque mardi)",
+  EVERY_WEDNESDAY: "Hebdomadaire (Chaque mercredi)",
+  EVERY_THURSDAY: "Hebdomadaire (Chaque jeudi)",
+  EVERY_FRIDAY: "Hebdomadaire (Chaque vendredi)",
+  EVERY_SATURDAY: "Hebdomadaire (Chaque samedi)",
+  MONTHLY_1: "Mensuelle (Le 1er)",
+  MONTHLY_5: "Mensuelle (Le 5)",
+  MONTHLY_10: "Mensuelle (Le 10)",
+  MONTHLY_15: "Mensuelle (Le 15)",
+  MONTHLY_20: "Mensuelle (Le 20)",
+  MONTHLY_25: "Mensuelle (Le 25)",
+  MONTHLY_28: "Mensuelle (Le 28)",
+  BIWEEKLY_SUNDAY: "Toutes les 2 semaines (Dimanche)",
+  BIWEEKLY_MONDAY: "Toutes les 2 semaines (Lundi)",
+  BIWEEKLY_TUESDAY: "Toutes les 2 semaines (Mardi)",
+  BIWEEKLY_WEDNESDAY: "Toutes les 2 semaines (Mercredi)",
+  BIWEEKLY_THURSDAY: "Toutes les 2 semaines (Jeudi)",
+  BIWEEKLY_FRIDAY: "Toutes les 2 semaines (Vendredi)",
+  BIWEEKLY_SATURDAY: "Toutes les 2 semaines (Samedi)",
+  QUARTERLY_25: "Trimestrielle (Le 25)",
+};
+
+/** Returns the localized frequency label for a TontineType. */
+export function getTontineTypeLabel(type: TontineType, lang: Lang = "fr"): string {
+  if (lang === "en") {
+    return TONTINE_TYPE_LABELS[type] ?? type;
+  }
+  return TONTINE_TYPE_LABELS_FR[type] ?? TONTINE_TYPE_LABELS[type] ?? type;
+}
+
 const WEEKDAY_KEY = {
   Sunday: "weekdaySunday",
   Monday: "weekdayMonday",
