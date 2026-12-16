@@ -4,12 +4,10 @@ import { useEffect, useRef, useState } from "react";
 import QRCode from "qrcode";
 import type { Lang } from "@/lib/i18n/translations";
 
-const DEFAULT_QR_URL = "https://divaasso.com";
+const QR_TARGET_URL = "https://divaasso.com";
 
 export function AdminQrCodeButton({ lang }: { lang: Lang }) {
   const [open, setOpen] = useState(false);
-  const [targetUrl, setTargetUrl] = useState(DEFAULT_QR_URL);
-  const [includeLogo, setIncludeLogo] = useState(true);
   const [copied, setCopied] = useState(false);
   const [qrError, setQrError] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
@@ -22,65 +20,19 @@ export function AdminQrCodeButton({ lang }: { lang: Lang }) {
     async function renderQr() {
       const canvas = canvasRef.current;
       if (!canvas) return;
-      const cleanUrl = targetUrl.trim() || DEFAULT_QR_URL;
       setQrError(null);
       setReady(false);
 
       try {
-        await QRCode.toCanvas(canvas, cleanUrl, {
-          errorCorrectionLevel: "H",
+        await QRCode.toCanvas(canvas, QR_TARGET_URL, {
+          errorCorrectionLevel: "M",
           width: 640,
-          margin: 2,
+          margin: 4,
           color: {
-            dark: "#003528",
+            dark: "#000000",
             light: "#FFFFFF",
           },
         });
-        if (cancelled) return;
-
-        if (includeLogo) {
-          await new Promise<void>((resolve) => {
-            const img = new Image();
-            img.onload = () => {
-              if (cancelled) {
-                resolve();
-                return;
-              }
-              const ctx = canvas.getContext("2d");
-              if (ctx) {
-                const size = canvas.width;
-                const badgeSize = Math.round(size * 0.22);
-                const padding = Math.round(badgeSize * 0.12);
-                const x = Math.round((size - badgeSize) / 2);
-                const y = Math.round((size - badgeSize) / 2);
-                const radius = Math.round(badgeSize * 0.22);
-
-                ctx.save();
-                ctx.fillStyle = "#FFFFFF";
-                ctx.beginPath();
-                ctx.roundRect(x, y, badgeSize, badgeSize, radius);
-                ctx.fill();
-
-                ctx.strokeStyle = "#d1fae5";
-                ctx.lineWidth = Math.max(2, Math.round(size * 0.006));
-                ctx.stroke();
-
-                ctx.drawImage(
-                  img,
-                  x + padding,
-                  y + padding,
-                  badgeSize - padding * 2,
-                  badgeSize - padding * 2,
-                );
-                ctx.restore();
-              }
-              resolve();
-            };
-            img.onerror = () => resolve();
-            img.src = "/new-logo.png?v=2";
-          });
-        }
-
         if (!cancelled) {
           setReady(true);
         }
@@ -89,8 +41,8 @@ export function AdminQrCodeButton({ lang }: { lang: Lang }) {
           console.error("[admin-qr] render failed:", err);
           setQrError(
             lang === "fr"
-              ? "Impossible de générer le Code QR pour ce lien."
-              : "Could not generate QR code for this URL.",
+              ? "Impossible de générer le Code QR."
+              : "Could not generate QR code.",
           );
         }
       }
@@ -100,7 +52,7 @@ export function AdminQrCodeButton({ lang }: { lang: Lang }) {
     return () => {
       cancelled = true;
     };
-  }, [open, targetUrl, includeLogo, lang]);
+  }, [open, lang]);
 
   function handleDownloadPng() {
     const canvas = canvasRef.current;
@@ -132,9 +84,8 @@ export function AdminQrCodeButton({ lang }: { lang: Lang }) {
   }
 
   async function handleCopyUrl() {
-    const cleanUrl = targetUrl.trim() || DEFAULT_QR_URL;
     try {
-      await navigator.clipboard.writeText(cleanUrl);
+      await navigator.clipboard.writeText(QR_TARGET_URL);
       setCopied(true);
       setTimeout(() => setCopied(false), 2200);
     } catch {
@@ -173,7 +124,7 @@ export function AdminQrCodeButton({ lang }: { lang: Lang }) {
               <div className="flex items-center gap-2">
                 <span className="material-symbols-outlined text-primary">qr_code_2</span>
                 <h2 className="font-title-md text-title-md text-on-surface font-bold">
-                  {lang === "fr" ? "Code QR — DIVA Asso" : "QR Code — DIVA Asso"}
+                  {lang === "fr" ? "Code QR — divaasso.com" : "QR Code — divaasso.com"}
                 </h2>
               </div>
               <button
@@ -188,8 +139,8 @@ export function AdminQrCodeButton({ lang }: { lang: Lang }) {
 
             <p className="text-xs text-on-surface-variant leading-relaxed">
               {lang === "fr"
-                ? "Les membres ou nouveaux utilisateurs peuvent scanner ce Code QR avec l'appareil photo de leur téléphone pour ouvrir directement l'application."
-                : "Members or new users can scan this QR code with their phone camera to open the application directly."}
+                ? "Scannez ce Code QR avec l'appareil photo du téléphone pour ouvrir directement https://divaasso.com."
+                : "Scan this QR code with a phone camera to open https://divaasso.com directly."}
             </p>
 
             <div className="flex flex-col items-center gap-3">
@@ -200,63 +151,19 @@ export function AdminQrCodeButton({ lang }: { lang: Lang }) {
               >
                 <canvas
                   ref={canvasRef}
-                  className="w-56 h-56 sm:w-64 sm:h-64 block rounded-lg"
+                  className="w-60 h-60 sm:w-64 sm:h-64 block rounded-lg"
                 />
+              </div>
+
+              <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-surface-container-low border border-surface-variant text-xs font-mono font-bold text-primary">
+                <span className="material-symbols-outlined text-[15px]">language</span>
+                <span>{QR_TARGET_URL}</span>
               </div>
 
               {qrError && (
                 <p className="text-xs text-red-600 font-semibold text-center">{qrError}</p>
               )}
             </div>
-
-            <div className="flex flex-col gap-2">
-              <label className="text-xs font-semibold text-on-surface-variant">
-                {lang === "fr" ? "Lien cible du Code QR" : "QR Code target link"}
-              </label>
-              <input
-                type="url"
-                value={targetUrl}
-                onChange={(e) => setTargetUrl(e.target.value)}
-                placeholder="https://divaasso.com"
-                className="w-full rounded-xl border border-surface-variant px-3 py-2 text-xs sm:text-sm text-on-surface focus:outline-none focus:ring-2 focus:ring-primary/40"
-              />
-              <div className="flex flex-wrap gap-1.5">
-                {[
-                  { label: "divaasso.com", url: "https://divaasso.com" },
-                  {
-                    label: lang === "fr" ? "Page connexion" : "Login page",
-                    url: "https://divaasso.com/login",
-                  },
-                ].map((preset) => (
-                  <button
-                    key={preset.url}
-                    type="button"
-                    onClick={() => setTargetUrl(preset.url)}
-                    className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-colors cursor-pointer ${
-                      targetUrl.trim() === preset.url
-                        ? "bg-primary text-on-primary border-primary"
-                        : "bg-surface-container-low text-on-surface-variant border-surface-variant hover:bg-surface-container"
-                    }`}
-                  >
-                    {preset.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <label className="flex items-center gap-2 text-xs text-on-surface cursor-pointer select-none">
-              <input
-                type="checkbox"
-                checked={includeLogo}
-                onChange={(e) => setIncludeLogo(e.target.checked)}
-                className="w-4 h-4 accent-[#025b34] rounded"
-              />
-              <span>
-                {lang === "fr"
-                  ? "Afficher le logo DIVA Asso au centre"
-                  : "Show DIVA Asso logo in center"}
-              </span>
-            </label>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
               <button
