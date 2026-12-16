@@ -3,6 +3,7 @@ import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { getLang } from "@/lib/i18n/get-lang";
 import { evaluateUserLoanEligibility, syncLoanPenaltiesForUser } from "@/lib/loans";
+import { evaluateSixMonthStarsForUser } from "@/lib/stars";
 import { getFallbackPaymentConfig } from "@/lib/fallback-payment-config";
 import { LoansClient, type LoanItem } from "./loans-client";
 
@@ -16,6 +17,7 @@ export default async function LoansPage() {
   const lang = await getLang();
 
   await syncLoanPenaltiesForUser(userId);
+  await evaluateSixMonthStarsForUser(userId).catch(() => {});
 
   const [eligibility, loans, user, operatorConfig] = await Promise.all([
     evaluateUserLoanEligibility(userId),

@@ -344,17 +344,21 @@ export function isSessionCycleFinished(params: {
 
 /**
  * Computes the session's active cycle due date and round index.
- * A round r remains active until its pot has been released to its designated beneficiary.
- * If all rounds have released payouts or the session has not started, returns the appropriate boundary date.
+ * Advances automatically to the next round once either:
+ * 1. Round r's pot has been released/settled (`releasedPayoutDates`), OR
+ * 2. Round r's 18:31 Cameroon cutoff has passed (Option A non-blocking calendar schedule),
+ * so latecomers never block on-time members from moving to the next round.
  */
 export function getSessionActiveRoundAndDueDate(params: {
   type: TontineType;
   startDate: Date | null;
   maxPosition?: number | null;
   releasedPayoutDates?: (Date | string)[];
+  now?: Date;
 }): { round: number; dueDate: Date; isFinished: boolean } {
+  const now = params.now ?? new Date();
   if (!params.startDate) {
-    const fallback = getNextDueDate(params.type, new Date());
+    const fallback = getNextDueDate(params.type, now);
     return { round: 1, dueDate: fallback, isFinished: false };
   }
 
@@ -365,14 +369,18 @@ export function getSessionActiveRoundAndDueDate(params: {
 
   for (let r = 1; r <= maxRounds; r++) {
     const rDueDate = getCycleDateForRound(params.type, params.startDate, r);
-    if (!releasedTimestamps.has(rDueDate.getTime())) {
+    const cutoffPassed = now.getTime() >= getCutoffInstant(rDueDate).getTime();
+    if (!releasedTimestamps.has(rDueDate.getTime()) && !cutoffPassed) {
       return { round: r, dueDate: rDueDate, isFinished: false };
     }
   }
 
-  // All rounds have released payouts
   const lastDueDate = getCycleDateForRound(params.type, params.startDate, maxRounds);
-  return { round: maxRounds, dueDate: lastDueDate, isFinished: true };
+  return {
+    round: maxRounds,
+    dueDate: lastDueDate,
+    isFinished: releasedTimestamps.has(lastDueDate.getTime()),
+  };
 }
 
 /**

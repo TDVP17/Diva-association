@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { runAutoWalletContributionsSweep } from "@/lib/auto-wallet-contribution";
 import { runCycleFinesLifecycleSweep } from "@/lib/cycle-fines-lifecycle";
+import { evaluateSixMonthStarsSweep } from "@/lib/stars";
 
 function isAuthorizedCron(request: Request): boolean {
   const secret = process.env.CRON_SECRET;
@@ -23,8 +24,9 @@ export async function GET(request: Request) {
     console.error("[crons/auto-wallet-contributions] cycleFines sweep error:", err);
     return null;
   });
+  const stars = await evaluateSixMonthStarsSweep().catch(() => null);
 
-  return NextResponse.json({ ok: true, ...result, cycleFines });
+  return NextResponse.json({ ok: true, ...result, cycleFines, stars });
 }
 
 export async function POST(request: Request) {

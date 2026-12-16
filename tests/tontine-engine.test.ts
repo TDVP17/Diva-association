@@ -233,15 +233,29 @@ describe("isSessionCycleFinished", () => {
 describe("getSessionActiveRoundAndDueDate", () => {
   const startDate = new Date("2026-11-02T00:00:00Z"); // Monday Nov 2
 
-  it("returns round 1 (Nov 2) when round 1 payout has not been released yet", () => {
+  it("returns round 1 (Nov 2) before its 18:31 cutoff when payout has not been released yet", () => {
     const res = getSessionActiveRoundAndDueDate({
       type: "EVERY_MONDAY",
       startDate,
       maxPosition: 2,
       releasedPayoutDates: [],
+      now: new Date("2026-11-02T10:00:00Z"),
     });
     expect(res.round).toBe(1);
     expect(res.dueDate.toISOString().startsWith("2026-11-02")).toBe(true);
+    expect(res.isFinished).toBe(false);
+  });
+
+  it("advances to round 2 (Nov 9) automatically once round 1 18:31 cutoff has passed even without full payout", () => {
+    const res = getSessionActiveRoundAndDueDate({
+      type: "EVERY_MONDAY",
+      startDate,
+      maxPosition: 2,
+      releasedPayoutDates: [],
+      now: new Date("2026-11-02T17:35:00Z"), // 18:35 Cameroon time (past 18:31 cutoff)
+    });
+    expect(res.round).toBe(2);
+    expect(res.dueDate.toISOString().startsWith("2026-11-09")).toBe(true);
     expect(res.isFinished).toBe(false);
   });
 
@@ -252,6 +266,7 @@ describe("getSessionActiveRoundAndDueDate", () => {
       startDate,
       maxPosition: 2,
       releasedPayoutDates: [round1Date],
+      now: new Date("2026-11-02T12:00:00Z"),
     });
     expect(res.round).toBe(2);
     expect(res.dueDate.toISOString().startsWith("2026-11-09")).toBe(true);

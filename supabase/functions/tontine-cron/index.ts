@@ -10,6 +10,7 @@ import {
   runReminderEveTask,
   runReminderNoonTask,
   runReminderUrgentTask,
+  runSixMonthStarsTask,
   runTurnReminderTask,
 } from "./tasks.ts";
 
@@ -159,6 +160,9 @@ Deno.serve(async (req: Request) => {
           ],
         });
 
+      case "six-month-stars":
+        return jsonResponse(await runSixMonthStarsTask(supabase, now));
+
       case "all": {
         const results = [
           await runTurnReminderTask(supabase, now),
@@ -169,6 +173,7 @@ Deno.serve(async (req: Request) => {
           await runCheckPenaltiesTask(supabase, now),
           await runLastDayFineWarningsTask(supabase, now),
           await runCycleEndFinesEnforcementTask(supabase, now),
+          await runSixMonthStarsTask(supabase, now),
           await runOverdueReminderTask(supabase, now),
           await runProcessRefundQueueTask(supabase, now),
         ];

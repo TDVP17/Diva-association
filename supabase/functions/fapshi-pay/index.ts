@@ -2018,47 +2018,49 @@ async function checkAndTriggerMilestone100Percent(
       return;
     }
 
-    const designated = approvedList
-      .filter(
-        (s) =>
-          s.officialPosition !== null &&
-          s.ballDrawn !== null &&
-          (!s.payouts ||
-            !s.payouts.some(
-              (p) =>
-                p.status === "CONFIRMED" ||
-                p.status === "RELEASED" ||
-                Boolean(p.releasedAt),
-            )),
-      )
-      .sort(
-        (a, b) => (a.officialPosition ?? 0) - (b.officialPosition ?? 0),
-      )[0];
-
-    if (!designated) return;
-
-    // Verrou atomique / vérification d'idempotence sur payouts pour ce cycle
-    const { data: existingPayout } = await supabase
+    // Vérifier d'abord si un payout existe déjà pour cette exacte date d'échéance (ex: versement partiel 18h31)
+    const { data: existingRoundPayout } = await supabase
       .from("payouts")
-      .select("id, status, releasedAt, netPayout")
+      .select("id, membershipSlotId, status, releasedAt, pot, deducted, netPayout")
       .eq("tontineSessionId", sessionId)
-      .eq("membershipSlotId", designated.id)
       .eq("dueDate", dueDate)
       .maybeSingle<{
         id: string;
+        membershipSlotId: string;
         status: string;
         releasedAt: string | null;
+        pot: number | string | null;
+        deducted: number | string | null;
         netPayout: number | string | null;
       }>();
 
-    if (
-      existingPayout &&
-      (existingPayout.status === "CONFIRMED" ||
-        existingPayout.status === "RELEASED" ||
-        Boolean(existingPayout.releasedAt))
-    ) {
+    if (existingRoundPayout?.status === "CONFIRMED") {
       return;
     }
+
+    const designated = existingRoundPayout
+      ? approvedList.find((s) => s.id === existingRoundPayout.membershipSlotId)
+      : approvedList
+          .filter(
+            (s) =>
+              s.officialPosition !== null &&
+              s.ballDrawn !== null &&
+              (!s.payouts ||
+                !s.payouts.some(
+                  (p) =>
+                    p.status === "CONFIRMED" ||
+                    p.status === "RELEASED" ||
+                    Boolean(p.releasedAt),
+                )),
+          )
+          .sort(
+            (a, b) => (a.officialPosition ?? 0) - (b.officialPosition ?? 0),
+          )[0];
+
+    if (!designated) return;
+
+    const existingPayout = existingRoundPayout;
+    const isStage2Supplement = existingPayout?.status === "RELEASED";
 
     const paidAmount = paidList.reduce((sum, c) => sum + Number(c.amountPaid || 0), 0);
     const paidFees = paidList.reduce((sum, c) => sum + Number(c.feePaid || 0), 0);
@@ -2068,8 +2070,13 @@ async function checkAndTriggerMilestone100Percent(
     const nowIso = new Date().toISOString();
     const targetPayoutId = existingPayout?.id ?? createId();
 
+    const prevPot = isStage2Supplement ? Number(existingPayout?.pot || 0) : 0;
+    const prevDeducted = isStage2Supplement ? Number(existingPayout?.deducted || 0) : 0;
+    const prevNetPayout = isStage2Supplement ? Number(existingPayout?.netPayout || 0) : 0;
+    const grossToCreditNow = isStage2Supplement ? Math.max(0, pot - prevPot) : pot;
+
     // Déduction automatique éventuelle des prêts d'urgence actifs
-    let remainingPot = pot;
+    let remainingPot = grossToCreditNow;
     let totalLoanDeducted = 0;
     const { data: openLoans } = await supabase
       .from("loans")
@@ -2120,7 +2127,9 @@ async function checkAndTriggerMilestone100Percent(
       totalLoanDeducted += deductedNow;
     }
 
-    const finalNetPayout = Math.max(0, remainingPot);
+    const creditNow = Math.max(0, remainingPot);
+    const totalNetPayout = prevNetPayout + creditNow;
+    const totalDeducted = prevDeducted + totalLoanDeducted;
     let claimed = false;
 
     if (existingPayout) {
@@ -2131,14 +2140,14 @@ async function checkAndTriggerMilestone100Percent(
           payoutAccountName: beneficiaryUser.name,
           status: "CONFIRMED",
           pot,
-          deducted: totalLoanDeducted,
-          netPayout: finalNetPayout,
-          releasedAt: nowIso,
+          deducted: totalDeducted,
+          netPayout: totalNetPayout,
+          ...(isStage2Supplement ? {} : { releasedAt: nowIso }),
           memberConfirmedAt: nowIso,
           confirmedByAdmin: true,
         })
         .eq("id", existingPayout.id)
-        .eq("status", "DETAILS_SUBMITTED")
+        .eq("status", isStage2Supplement ? "RELEASED" : "DETAILS_SUBMITTED")
         .select("id");
       claimed = Boolean(updatedRows && updatedRows.length > 0);
     } else {
@@ -2151,8 +2160,8 @@ async function checkAndTriggerMilestone100Percent(
         payoutAccountName: beneficiaryUser.name,
         status: "CONFIRMED",
         pot,
-        deducted: totalLoanDeducted,
-        netPayout: finalNetPayout,
+        deducted: totalDeducted,
+        netPayout: totalNetPayout,
         detailsSubmittedAt: nowIso,
         releasedAt: nowIso,
         memberConfirmedAt: nowIso,
@@ -2163,25 +2172,31 @@ async function checkAndTriggerMilestone100Percent(
 
     if (!claimed) return;
 
-    if (finalNetPayout > 0) {
+    if (creditNow > 0) {
       await creditWalletEdge(supabase, {
         userId: beneficiaryUser.id,
-        amount: finalNetPayout,
-        description: `Bouffe créditée sur compte principal (${sessionLabel} · ${designated.beneficiaryName})`,
+        amount: creditNow,
+        description: isStage2Supplement
+          ? `Complément de bouffe finalisé (${sessionLabel} · ${designated.beneficiaryName})`
+          : `Bouffe créditée sur compte principal (${sessionLabel} · ${designated.beneficiaryName})`,
         metadata: {
           payoutId: targetPayoutId,
+          stage: isStage2Supplement ? "SUPPLEMENT" : "FULL",
           pot,
-          deducted: totalLoanDeducted,
+          deducted: totalDeducted,
         },
         refPrefix: "PAY",
       });
     }
 
     const benLang: "fr" | "en" = beneficiaryUser.preferredLang === "en" ? "en" : "fr";
-    const notifMsg =
-      benLang === "en"
-        ? `It is your turn to receive the payout for ${sessionLabel}! 🎉 Your Wallet was automatically credited with ${formatXAF(finalNetPayout)}. You can request a withdrawal anytime!`
-        : `C'est votre tour de bouffer la cagnotte de ${sessionLabel} ! 🎉 Votre Portefeuille a été rechargé automatiquement de ${formatXAF(finalNetPayout)}. Vous pouvez effectuer un retrait à tout moment !`;
+    const notifMsg = isStage2Supplement
+      ? benLang === "en"
+        ? `All latecomers for "${sessionLabel}" (${designated.beneficiaryName}) have completed their contributions! 🎉 Your Wallet was credited with the final supplement of ${formatXAF(creditNow)} (Total received: ${formatXAF(totalNetPayout)}).`
+        : `Tous les retardataires de « ${sessionLabel} » (${designated.beneficiaryName}) ont finalisé leurs cotisations ! 🎉 Votre Portefeuille vient d'être rechargé du complément de ${formatXAF(creditNow)} (Total reçu : ${formatXAF(totalNetPayout)}).`
+      : benLang === "en"
+        ? `It is your turn to receive the payout for ${sessionLabel}! 🎉 Your Wallet was automatically credited with ${formatXAF(creditNow)}. You can request a withdrawal anytime!`
+        : `C'est votre tour de bouffer la cagnotte de ${sessionLabel} ! 🎉 Votre Portefeuille a été rechargé automatiquement de ${formatXAF(creditNow)}. Vous pouvez effectuer un retrait à tout moment !`;
 
     await insertInAppNotifications(supabase, {
       tontineSessionId: sessionId,
@@ -2196,10 +2211,13 @@ async function checkAndTriggerMilestone100Percent(
     });
 
     if (beneficiaryUser.email) {
-      const emailTitle =
-        benLang === "en"
-          ? `🎉 Your pot of ${formatXAF(finalNetPayout)} has been credited to your Wallet!`
-          : `🎉 Votre cagnotte de ${formatXAF(finalNetPayout)} a été rechargée sur votre Portefeuille !`;
+      const emailTitle = isStage2Supplement
+        ? benLang === "en"
+          ? `🎉 Final payout supplement credited: +${formatXAF(creditNow)}!`
+          : `🎉 Complément de cagnotte crédité : +${formatXAF(creditNow)} !`
+        : benLang === "en"
+          ? `🎉 Your pot of ${formatXAF(creditNow)} has been credited to your Wallet!`
+          : `🎉 Votre cagnotte de ${formatXAF(creditNow)} a été rechargée sur votre Portefeuille !`;
       const greetingLine =
         benLang === "en"
           ? `Hello, ${beneficiaryUser.name} 👋`

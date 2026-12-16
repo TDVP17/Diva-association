@@ -4,6 +4,7 @@ import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import {
   getContributionTotal,
+  getCutoffInstant,
   getNextDueDate,
   getCycleDateForRound,
   getSessionActiveRoundAndDueDate,
@@ -700,30 +701,77 @@ export default async function SessionDetailPage({
     tontineSession.type,
     sessionDueDate,
     tontineSession.startDate,
+    now,
   );
   const currentBeneficiaryName = roundLock.ok ? null : designatedSlot?.beneficiaryName;
+
+  // Trigger 18:31 partial payouts (Stage 1) or Stage-2 latecomer final supplements
+  // for any round up to activeRound whose cutoff has passed or reached 100%.
   if (
     tontineSession.status !== "DRAFT" &&
     tontineSession.status !== "CLOSED" &&
     (!tontineSession.isPrivate || tontineSession.privateApprovalStatus === "APPROVED") &&
     totalSlotsCount > 0 &&
-    paidCount >= totalSlotsCount &&
-    designatedSlot &&
-    designatedSlot.ballDrawn !== null
+    tontineSession.startDate
   ) {
-    await maybeAutoCreditPayoutForCycle(id, sessionDueDate).catch(() => {});
+    for (let r = 1; r <= activeRound; r++) {
+      const rDueDate = getCycleDateForRound(tontineSession.type, tontineSession.startDate, r);
+      const rDueKey = rDueDate.toISOString().slice(0, 10);
+      const existingR = tontineSession.payouts.find(
+        (p) => p.dueDate.toISOString().slice(0, 10) === rDueKey,
+      );
+      if (existingR?.status === "CONFIRMED") continue;
+      const rCutoffPassed = now.getTime() >= getCutoffInstant(rDueDate).getTime();
+      const rPaidCount = allSlotsFlat.filter((s) =>
+        contributions.some(
+          (c) =>
+            c.membershipSlotId === s.id &&
+            c.dueDate.toISOString().slice(0, 10) === rDueKey &&
+            c.status === "PAID",
+        ),
+      ).length;
+      if (rCutoffPassed || rPaidCount >= allSlotsFlat.length) {
+        await maybeAutoCreditPayoutForCycle(id, rDueDate, now).catch(() => {});
+      }
+    }
   }
 
-  const myActivePayoutClaim = await prisma.payout.findFirst({
+  const myPayoutClaims = await prisma.payout.findMany({
     where: {
       membershipSlotId: { in: mySlots.map((s) => s.id) },
-      OR: [
-        { status: { not: "CONFIRMED" } },
-        { dueDate: sessionDueDate, status: "CONFIRMED" },
-      ],
+      status: { in: ["RELEASED", "CONFIRMED"] },
     },
-    orderBy: { detailsSubmittedAt: "desc" },
+    orderBy: [{ dueDate: "desc" }],
   });
+
+  const activeRoundKey = sessionDueDate.toISOString().slice(0, 10);
+  const myActivePayoutClaim =
+    myPayoutClaims.find(
+      (p) => p.status === "RELEASED" && Math.max(0, totalPotAmount - Number(p.pot || 0)) > 0,
+    ) ??
+    myPayoutClaims.find((p) => p.dueDate.toISOString().slice(0, 10) === activeRoundKey) ??
+    null;
+
+  const myClaimRemainingExpected = myActivePayoutClaim
+    ? myActivePayoutClaim.status === "CONFIRMED"
+      ? 0
+      : Math.max(0, totalPotAmount - Number(myActivePayoutClaim.pot || 0))
+    : 0;
+  const myClaimLateSlotsCount = myActivePayoutClaim
+    ? Math.max(
+        0,
+        allSlotsFlat.length -
+          allSlotsFlat.filter((s) =>
+            contributions.some(
+              (c) =>
+                c.membershipSlotId === s.id &&
+                c.dueDate.toISOString().slice(0, 10) ===
+                  myActivePayoutClaim.dueDate.toISOString().slice(0, 10) &&
+                c.status === "PAID",
+            ),
+          ).length,
+      )
+    : 0;
 
   // Only render for the paid contribution's own payer or beneficiary — a
   // guessed ?payment= id from someone else must never leak amounts/names.
@@ -880,7 +928,7 @@ export default async function SessionDetailPage({
                     </Link>
                   )}
 
-                {/* PayoutTurnPanel renders only once the wallet payout has been credited */}
+                {/* PayoutTurnPanel renders once Stage-1 (18:31 partial) or full pot is credited */}
                 {myActivePayoutClaim &&
                   (myActivePayoutClaim.status === "CONFIRMED" ||
                     myActivePayoutClaim.status === "RELEASED") && (
@@ -892,6 +940,10 @@ export default async function SessionDetailPage({
                     }
                     payoutId={myActivePayoutClaim.id}
                     status={myActivePayoutClaim.status}
+                    creditedAmount={Number(myActivePayoutClaim.netPayout ?? 0)}
+                    expectedTotalPot={totalPotAmount}
+                    remainingExpected={myClaimRemainingExpected}
+                    lateSlotsCount={myClaimLateSlotsCount}
                     lang={lang}
                   />
                 )}

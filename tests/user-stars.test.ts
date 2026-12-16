@@ -9,6 +9,22 @@ vi.mock("@/lib/audit", () => ({ logAudit: (...a: unknown[]) => logAudit(...a) })
 const userFindUnique = vi.fn();
 const userUpdate = vi.fn();
 const tontineSessionFindUnique = vi.fn();
+const contributionFindFirst = vi.fn();
+const contributionCount = vi.fn();
+const membershipFindFirst = vi.fn();
+const fineCount = vi.fn();
+
+vi.mock("@/lib/email/resend", () => ({
+  sendEmailSafe: vi.fn().mockResolvedValue(undefined),
+}));
+
+vi.mock("@/lib/push/send", () => ({
+  sendPushToUser: vi.fn().mockResolvedValue(undefined),
+}));
+
+vi.mock("@/lib/notifications/unread", () => ({
+  getUnreadInAppNotificationCount: vi.fn().mockResolvedValue(1),
+}));
 
 vi.mock("@/lib/prisma", () => ({
   prisma: {
@@ -18,6 +34,19 @@ vi.mock("@/lib/prisma", () => ({
     },
     tontineSession: {
       findUnique: (...a: unknown[]) => tontineSessionFindUnique(...a),
+    },
+    contribution: {
+      findFirst: (...a: unknown[]) => contributionFindFirst(...a),
+      count: (...a: unknown[]) => contributionCount(...a),
+    },
+    membership: {
+      findFirst: (...a: unknown[]) => membershipFindFirst(...a),
+    },
+    fine: {
+      count: (...a: unknown[]) => fineCount(...a),
+    },
+    notification: {
+      create: vi.fn().mockResolvedValue({ id: "notif-1" }),
     },
   },
 }));
@@ -75,29 +104,57 @@ describe("User Stars Feature", () => {
   });
 
   describe("awardStarsForCompletedSession", () => {
-    it("awards +1 star to members with zero fines upon session completion", async () => {
+    it("awards +1 star to members who completed 6 months with 0 fines and skips members who had fines", async () => {
+      const eightMonthsAgo = new Date();
+      eightMonthsAgo.setUTCMonth(eightMonthsAgo.getUTCMonth() - 8);
+
       tontineSessionFindUnique.mockResolvedValue({
         id: "s1",
         title: "Tontine Hebdo",
         memberships: [
           {
             id: "m1",
+            userId: "u1",
             status: "APPROVED",
             user: { id: "u1", name: "Alice", stars: 0 },
-            slots: [
-              { id: "sl1", fines: [] }, // 0 fines
-            ],
           },
           {
             id: "m2",
+            userId: "u2",
             status: "APPROVED",
             user: { id: "u2", name: "Bob", stars: 2 },
-            slots: [
-              { id: "sl2", fines: [{ id: "f1" }] }, // had 1 fine
-            ],
           },
         ],
       });
+
+      userFindUnique
+        .mockResolvedValueOnce({
+          id: "u1",
+          name: "Alice",
+          email: "alice@test.com",
+          preferredLang: "fr",
+          stars: 0,
+          isBanned: false,
+        })
+        .mockResolvedValueOnce({
+          id: "u2",
+          name: "Bob",
+          email: "bob@test.com",
+          preferredLang: "fr",
+          stars: 0,
+          isBanned: false,
+        });
+
+      contributionFindFirst
+        .mockResolvedValueOnce({ paidAt: eightMonthsAgo, dueDate: eightMonthsAgo })
+        .mockResolvedValueOnce({ paidAt: eightMonthsAgo, dueDate: eightMonthsAgo });
+      membershipFindFirst
+        .mockResolvedValueOnce({ joinedAt: eightMonthsAgo })
+        .mockResolvedValueOnce({ joinedAt: eightMonthsAgo });
+      contributionCount.mockResolvedValue(10);
+      fineCount
+        .mockResolvedValueOnce(0) // Alice had 0 fines in 6-month window
+        .mockResolvedValueOnce(1); // Bob had 1 fine in 6-month window
 
       const result = await awardStarsForCompletedSession("s1", { id: "admin-1", role: "ADMIN" as any });
 
@@ -123,11 +180,17 @@ describe("User Stars Feature", () => {
         memberships: [
           {
             id: "m1",
+            userId: "u1",
             status: "APPROVED",
             user: { id: "u1", name: "Alice", stars: 5 },
-            slots: [{ id: "sl1", fines: [] }],
           },
         ],
+      });
+      userFindUnique.mockResolvedValueOnce({
+        id: "u1",
+        name: "Alice",
+        stars: 5,
+        isBanned: false,
       });
 
       const result = await awardStarsForCompletedSession("s1", { id: "admin-1", role: "ADMIN" as any });

@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { getNextDueDate, getContributionTotal } from "@/lib/tontine-engine";
 import { debitWalletTx, InsufficientWalletBalanceError } from "@/lib/wallet-ledger";
+import { maybeAutoCreditPayoutForCycle } from "@/lib/execute-wallet-payout";
 import { scheduleInAppNotifications } from "@/lib/notifications/dispatch";
 import { sendEmailSafe } from "@/lib/email/resend";
 import { renderBrandedEmailHtml } from "@/lib/email/template";
@@ -304,6 +305,8 @@ export async function runAutoWalletContributionsSweep(options?: {
         }
       }
     }
+
+    await maybeAutoCreditPayoutForCycle(sess.id, dueDate, now).catch(() => {});
   }
 
   return {

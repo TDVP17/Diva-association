@@ -3,7 +3,7 @@ import { z } from "zod";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { getDesignatedSlot } from "@/lib/round-robin-lock";
-import { getSessionActiveRoundAndDueDate } from "@/lib/tontine-engine";
+import { getCutoffInstant, getSessionActiveRoundAndDueDate } from "@/lib/tontine-engine";
 import { executeWalletPayoutForSlot } from "@/lib/execute-wallet-payout";
 
 const bodySchema = z.object({
@@ -103,18 +103,20 @@ export async function POST(request: Request) {
     paidContributionsCount = paidSlotIds.size;
   }
 
-  if (allSlots.length === 0 || paidContributionsCount < allSlots.length) {
+  const cutoffPassed = new Date().getTime() >= getCutoffInstant(dueDate).getTime();
+  if (allSlots.length === 0 || (paidContributionsCount < allSlots.length && !cutoffPassed)) {
     return NextResponse.json(
-      { error: "La cagnotte ne peut être versée que lorsque tous les membres ont cotisé pour ce cycle." },
+      { error: "La cagnotte est versée dès que tous les membres ont cotisé, ou à 18h31 pour le montant déjà collecté." },
       { status: 409 },
     );
   }
 
-  // Exécution du crédit sur le Portefeuille virtuel DIVA Asso
+  // Exécution du crédit sur le Portefeuille virtuel DIVA Asso (total si 100%, sinon partiel à 18h31)
   const result = await executeWalletPayoutForSlot({
     tontineSessionId: slot.membership.tontineSessionId,
     membershipSlotId: slot.id,
     dueDate,
+    allowPartial: cutoffPassed,
   });
 
   if (!result.ok) {

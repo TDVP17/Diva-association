@@ -90,6 +90,16 @@ interface WalletClientProps {
     dueDate: string;
     status: string;
   } | null;
+  partialPayouts?: Array<{
+    id: string;
+    sessionId: string;
+    sessionTitle: string;
+    beneficiaryName: string;
+    creditedAmount: number;
+    expectedPot: number;
+    remainingExpected: number;
+    lateSlotsCount: number;
+  }>;
   disbursementMethods: DisbursementMethodItem[];
   initialWithdrawals: WithdrawalItem[];
 }
@@ -109,6 +119,7 @@ export function WalletClient({
   withdrawalLimits,
   operatorSuspension,
   activeLoan,
+  partialPayouts = [],
   disbursementMethods,
   initialWithdrawals,
 }: WalletClientProps) {
@@ -926,6 +937,60 @@ export function WalletClient({
           </div>
         );
       })()}
+
+      {/* ── Bouffe partielle créditée à 18h31 : affiche le montant perçu et le reste attendu ── */}
+      {partialPayouts.length > 0 && (
+        <div className="flex flex-col gap-2.5">
+          {partialPayouts.map((pp) => (
+            <div
+              key={pp.id}
+              className="rounded-2xl p-4 border-2 border-emerald-500/40 bg-emerald-50/60 shadow-xs flex flex-col gap-2.5"
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <span className="text-[11px] font-extrabold uppercase text-amber-600">
+                    {lang === "fr" ? "Bouffe partielle · En attente des retardataires" : "Partial pot · Waiting on latecomers"}
+                  </span>
+                  <p className="text-sm font-extrabold text-slate-900 mt-0.5">
+                    {pp.sessionTitle} ({pp.beneficiaryName})
+                  </p>
+                </div>
+                <Link
+                  href={`/sessions/${pp.sessionId}`}
+                  className="text-[11px] font-bold text-emerald-800 underline flex-shrink-0"
+                >
+                  {lang === "fr" ? "Voir la tontine" : "View tontine"}
+                </Link>
+              </div>
+              <div className="grid grid-cols-3 gap-2 bg-white rounded-xl p-2.5 border border-emerald-200/80 text-xs">
+                <div>
+                  <span className="text-[10px] text-slate-500 block">
+                    {lang === "fr" ? "Déjà crédité" : "Credited"}
+                  </span>
+                  <strong className="text-emerald-800 font-extrabold">{formatXAF(pp.creditedAmount)}</strong>
+                </div>
+                <div>
+                  <span className="text-[10px] text-slate-500 block">
+                    {lang === "fr" ? "Reste à recevoir" : "Remaining"}
+                  </span>
+                  <strong className="text-amber-700 font-extrabold">{formatXAF(pp.remainingExpected)}</strong>
+                </div>
+                <div>
+                  <span className="text-[10px] text-slate-500 block">
+                    {lang === "fr" ? "Total prévu" : "Total expected"}
+                  </span>
+                  <strong className="text-slate-900 font-extrabold">{formatXAF(pp.expectedPot)}</strong>
+                </div>
+              </div>
+              <p className="text-[11px] text-slate-600 leading-snug">
+                {lang === "fr"
+                  ? `${pp.lateSlotsCount} nom(s) en retard n'ont pas encore cotisé. Dès qu'ils auront tous payé, les ${formatXAF(pp.remainingExpected)} restants seront automatiquement crédités.`
+                  : `${pp.lateSlotsCount} late slot(s) still unpaid. Once all have paid, the remaining ${formatXAF(pp.remainingExpected)} will be credited automatically.`}
+              </p>
+            </div>
+          ))}
+        </div>
+      )}
 
       {/* ── Section Historique des transactions (Accordéon replié par défaut) ── */}
       <div className="bg-white rounded-3xl p-4 sm:p-6 shadow-sm border border-slate-200/80 flex flex-col gap-3.5">

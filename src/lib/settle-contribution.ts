@@ -10,7 +10,7 @@ import { scheduleInAppNotifications } from "@/lib/notifications/dispatch";
 import { formatXAF } from "@/lib/format-currency";
 import { translate, type Lang } from "@/lib/i18n/translations";
 import { TONTINE_TYPE_LABELS } from "@/lib/tontine-labels";
-import { executeWalletPayoutForSlot } from "@/lib/execute-wallet-payout";
+import { maybeAutoCreditPayoutForCycle } from "@/lib/execute-wallet-payout";
 
 export type ContributionWithSlot = Contribution & {
   membershipSlot: MembershipSlot & {
@@ -161,53 +161,12 @@ export async function settleContribution(
 
   // Seul le payeur est notifié (les autres membres ne reçoivent pas de notification lors d'une cotisation).
 
-  // When ALL members have contributed for this cycle, if the designated beneficiary
-  // has already drawn their lucky ball, alert them to submit their payout details.
+  // Automatically credit beneficiary's wallet (or release Stage-2 final supplement
+  // if a Stage-1 partial 18:31 payout was already issued for this cycle).
   try {
-    if (prisma.membershipSlot?.findFirst) {
-      const designatedSlot = await prisma.membershipSlot.findFirst({
-        where: {
-          membership: { tontineSessionId: membership.tontineSessionId, status: "APPROVED" },
-          officialPosition: { not: null },
-          ballDrawn: { not: null },
-          payouts: { none: {} },
-        },
-        include: {
-          membership: { include: { user: true } },
-        },
-        orderBy: { officialPosition: "asc" },
-      });
-
-      if (designatedSlot) {
-        const allApprovedSlots = await prisma.membershipSlot.findMany({
-          where: { membership: { tontineSessionId: membership.tontineSessionId, status: "APPROVED" } },
-          select: { id: true },
-        });
-        const totalRequired = allApprovedSlots.length;
-        const paidCount = await prisma.contribution.count({
-          where: {
-            membershipSlotId: { in: allApprovedSlots.map((s) => s.id) },
-            dueDate: contribution.dueDate,
-            status: "PAID",
-          },
-        });
-
-        if (totalRequired > 0 && paidCount >= totalRequired) {
-          // Automatic wallet credit for the designated beneficiary!
-          try {
-            await executeWalletPayoutForSlot({
-              tontineSessionId: membership.tontineSessionId,
-              membershipSlotId: designatedSlot.id,
-              dueDate: contribution.dueDate,
-            });
-          } catch (autoErr) {
-            console.error("[settleContribution] Auto wallet payout execution failed:", autoErr);
-          }
-        }
-      }
-    }
+    await maybeAutoCreditPayoutForCycle(membership.tontineSessionId, contribution.dueDate);
   } catch (err) {
-    console.error("[settleContribution] 100% milestone alert failed:", err);
+    console.error("[settleContribution] Auto wallet payout check failed:", err);
   }
 
   // The payer gets their own confirmation too, when they aren't the

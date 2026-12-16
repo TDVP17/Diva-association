@@ -444,9 +444,9 @@ export function renderOverdueBlockingMessage(
 ): string {
   const firstName = name.trim().split(/\s+/)[0] || name || "";
   if (lang === "en") {
-    return `${firstName ? `Hello, ${firstName} 👋` : "Hello 👋"} ⚠️ OVERDUE CONTRIBUTION\n\nYour contribution of ${formatXAF(amount)} for "${cotisationTitle}" is still unpaid.\n\nThe entire tontine is waiting for your contribution to release the payout to this week's beneficiary and move to the next week.\n\nPlease log into the app and settle your contribution now!`;
+    return `${firstName ? `Hello, ${firstName} 👋` : "Hello 👋"} ⚠️ OVERDUE CONTRIBUTION\n\nYour contribution of ${formatXAF(amount)} for "${cotisationTitle}" is still unpaid.\n\nThe beneficiary of that turn is awaiting the remainder of their pot and late penalties continue to accrue. Please settle your overdue contribution in chronological order right away!`;
   }
-  return `${firstName ? `Salut, ${firstName} 👋` : "Salut 👋"} ⚠️ COTISATION EN RETARD\n\nVotre contribution de ${formatXAF(amount)} pour « ${cotisationTitle} » est toujours impayée.\n\nToute la tontine attend votre cotisation pour pouvoir débloquer la cagnotte du bénéficiaire et passer à la semaine suivante.\n\nMerci de vous connecter à l'application pour régler votre part dès maintenant !`;
+  return `${firstName ? `Salut, ${firstName} 👋` : "Salut 👋"} ⚠️ COTISATION EN RETARD\n\nVotre contribution de ${formatXAF(amount)} pour « ${cotisationTitle} » est toujours impayée.\n\nLe bénéficiaire de ce tour attend toujours le complément de sa cagnotte et les amendes s'appliquent. Merci de régulariser votre cotisation en retard dès maintenant !`;
 }
 
 export function isSessionCycleFinished(params: {

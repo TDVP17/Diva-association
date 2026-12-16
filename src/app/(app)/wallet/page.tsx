@@ -30,6 +30,7 @@ export default async function WalletPage() {
     withdrawalLimits,
     operatorConfig,
     activeLoanRows,
+    partialPayoutRows,
   ] = await Promise.all([
     getUserWalletData(userId, { lang }),
     prisma.user.findUnique({
@@ -58,7 +59,70 @@ export default async function WalletPage() {
         status: true,
       },
     }),
+    prisma.payout.findMany({
+      where: {
+        membershipSlot: { membership: { userId } },
+        status: "RELEASED",
+      },
+      include: {
+        membershipSlot: { select: { beneficiaryName: true } },
+        tontineSession: {
+          select: {
+            id: true,
+            title: true,
+            type: true,
+            amount: true,
+            fee: true,
+            memberships: {
+              where: { status: "APPROVED" },
+              select: { slots: { select: { id: true } } },
+            },
+          },
+        },
+      },
+      orderBy: { releasedAt: "desc" },
+    }),
   ]);
+
+  const partialPayoutItems = await Promise.all(
+    partialPayoutRows.map(async (p) => {
+      const slotIds = p.tontineSession.memberships.flatMap((m) => m.slots.map((s) => s.id));
+      const totalSlots = Math.max(1, slotIds.length);
+      const expectedPot = Math.round(
+        totalSlots * (Number(p.tontineSession.amount) + 0.25 * Number(p.tontineSession.fee ?? 0)),
+      );
+      const collectedPot = Number(p.pot ?? 0);
+      const remainingExpected = Math.max(0, expectedPot - collectedPot);
+      if (remainingExpected <= 0) return null;
+
+      const dayStart = new Date(p.dueDate);
+      dayStart.setUTCHours(dayStart.getUTCHours() - 12);
+      const dayEnd = new Date(p.dueDate);
+      dayEnd.setUTCHours(dayEnd.getUTCHours() + 36);
+      const paidContribs = await prisma.contribution.findMany({
+        where: {
+          membershipSlotId: { in: slotIds },
+          dueDate: { gte: dayStart, lte: dayEnd },
+          status: "PAID",
+        },
+        select: { membershipSlotId: true },
+      });
+      const paidCount = new Set(paidContribs.map((c) => c.membershipSlotId)).size;
+      const lateSlotsCount = Math.max(0, totalSlots - paidCount);
+
+      return {
+        id: p.id,
+        sessionId: p.tontineSession.id,
+        sessionTitle: p.tontineSession.title || p.tontineSession.type,
+        beneficiaryName: p.membershipSlot.beneficiaryName,
+        creditedAmount: Number(p.netPayout ?? 0),
+        expectedPot,
+        remainingExpected,
+        lateSlotsCount,
+      };
+    }),
+  );
+  const activePartialPayouts = partialPayoutItems.filter((x): x is NonNullable<typeof x> => Boolean(x));
 
   // Prioritize MTN first as requested by user
   const sortedMethods = [...savedMethods].sort((a, b) => {
@@ -119,6 +183,7 @@ export default async function WalletPage() {
               }
             : null
         }
+        partialPayouts={activePartialPayouts}
         disbursementMethods={sortedMethods.map((m) => ({
           id: m.id,
           provider: m.provider,

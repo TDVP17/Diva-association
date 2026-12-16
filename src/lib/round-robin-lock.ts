@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/prisma";
-import { getPreviousDueDate } from "@/lib/tontine-engine";
+import { getCutoffInstant, getPreviousDueDate } from "@/lib/tontine-engine";
 import type { TontineType } from "@/generated/prisma/enums";
 
 export type RoundLockResult =
@@ -30,24 +30,27 @@ export async function getDesignatedSlot(tontineSessionId: string) {
 }
 
 /**
- * Blocks paying INTO a new cycle before the previous cycle's designated
- * beneficiary has actually been paid out — i.e. no paying two rounds ahead.
- * On-time payment of the currently-open cycle is never blocked by this
- * check; existing due-date/fine logic is untouched. Naturally skips the
- * session's first-ever cycle (no prior round exists yet) and undrawn
- * sessions (no officialPosition set). Submitting payout details alone
- * doesn't unblock the next cycle — only an actually-executed transfer
- * (`releasedAt` set) does.
+ * Blocks paying INTO a future cycle before the previous cycle has either:
+ * 1. Passed its 18:31 Cameroon cutoff (Option A: non-blocking calendar schedule), OR
+ * 2. Already had its payout released (`releasedAt` set, partial at 18:31 or full 100%).
+ * Naturally skips the session's first-ever cycle and undrawn sessions.
  */
 export async function assertPriorCyclePaidOut(
   tontineSessionId: string,
   type: TontineType,
   dueDate: Date,
   startDate: Date,
+  now: Date = new Date(),
 ): Promise<RoundLockResult> {
   const previousDueDate = getPreviousDueDate(type, dueDate);
   if (previousDueDate < startDate) {
     return { ok: true }; // this is the session's first-ever cycle
+  }
+
+  // Option A non-blocking schedule: once the previous cycle's 18:31 cutoff has passed,
+  // members who are up to date can immediately contribute for the current round.
+  if (now.getTime() >= getCutoffInstant(previousDueDate).getTime()) {
+    return { ok: true };
   }
 
   const designatedSlot = await getDesignatedSlot(tontineSessionId);
@@ -65,7 +68,7 @@ export async function assertPriorCyclePaidOut(
   return {
     ok: false,
     status: 409,
-    error: `Les cotisations pour ce nouveau cycle ne peuvent pas débuter tant que la cagnotte du cycle précédent de ${designatedSlot.beneficiaryName} n'a pas été versée par l'administrateur.`,
+    error: `Les cotisations pour ce nouveau cycle ne peuvent pas débuter tant que la cagnotte du cycle précédent de ${designatedSlot.beneficiaryName} n'a pas été versée ou que l'échéance de 18h31 n'est pas atteinte.`,
     errorKey: "paymentsLockedUntilPayout",
     errorVars: { name: designatedSlot.beneficiaryName },
   };

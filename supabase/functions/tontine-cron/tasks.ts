@@ -607,15 +607,16 @@ export async function runFoodTurnTask(
 
     const { data: sessions } = await supabase
       .from("tontine_sessions")
-      .select("id, title, type")
+      .select("id, title, type, amount, fee, startDate")
       .eq("type", type)
       .eq("status", "ACTIVE");
 
-    for (const session of sessions || []) {
+    for (const session of (sessions || []) as any[]) {
       const { data: designatedSlots } = await supabase
         .from("membership_slots")
         .select(`
           id,
+          beneficiaryName,
           officialPosition,
           ballDrawn,
           membership:memberships!inner(
@@ -637,35 +638,46 @@ export async function runFoodTurnTask(
 
       if (!winnerSlot) continue;
 
-      // Vérifier si toutes les parts approuvées ont payé leur cotisation pour aujourd'hui
+      // Récupérer toutes les parts approuvées
       const { data: allSlots } = await supabase
         .from("membership_slots")
         .select("id, membership:memberships!inner(tontineSessionId, status)")
         .eq("membership.tontineSessionId", session.id)
         .eq("membership.status", "APPROVED");
 
-      const slotIds = (allSlots || []).map((s) => s.id);
+      const slotIds = (allSlots || []).map((s: any) => s.id);
       if (slotIds.length === 0) continue;
 
       const { data: paidContribs } = await supabase
         .from("contributions")
-        .select("id, amountPaid, feePaid")
+        .select("id, membershipSlotId, amountPaid, feePaid")
         .in("membershipSlotId", slotIds)
         .eq("dueDate", dueDateIso)
         .eq("status", "PAID");
 
-      const paidList = (paidContribs || []) as { id: string; amountPaid: number | string; feePaid: number | string }[];
-      if (paidList.length < slotIds.length) {
-        // Toutes les cotisations ne sont pas encore complétées
+      const paidBySlot = new Map<string, { amountPaid: number; feePaid: number }>();
+      for (const c of (paidContribs || []) as { membershipSlotId: string; amountPaid: number | string; feePaid: number | string }[]) {
+        if (!paidBySlot.has(c.membershipSlotId)) {
+          paidBySlot.set(c.membershipSlotId, {
+            amountPaid: Number(c.amountPaid || 0),
+            feePaid: Number(c.feePaid || 0),
+          });
+        }
+      }
+
+      const paidCount = paidBySlot.size;
+      const totalSlots = slotIds.length;
+      const allPaid = paidCount >= totalSlots;
+      const cutoffPassed = now.getTime() >= getCutoffInstant(dueDate).getTime();
+
+      if (!allPaid && !cutoffPassed) {
         continue;
       }
 
-      // Créditer automatiquement le Portefeuille du bénéficiaire s'il ne l'a pas encore été
       const { data: existingPayout } = await supabase
         .from("payouts")
         .select("id, status, releasedAt")
         .eq("tontineSessionId", session.id)
-        .eq("membershipSlotId", winnerSlot.id)
         .eq("dueDate", dueDateIso)
         .maybeSingle<{ id: string; status: string; releasedAt: string | null }>();
 
@@ -677,14 +689,25 @@ export async function runFoodTurnTask(
       );
 
       if (!alreadyReleased) {
-        const paidAmount = paidList.reduce((sum, c) => sum + Number(c.amountPaid || 0), 0);
-        const paidFees = paidList.reduce((sum, c) => sum + Number(c.feePaid || 0), 0);
-        const pot = Math.round(paidAmount + 0.25 * paidFees);
+        let paidAmount = 0;
+        let paidFees = 0;
+        for (const item of paidBySlot.values()) {
+          paidAmount += item.amountPaid;
+          paidFees += item.feePaid;
+        }
+        const collectedPot = Math.round(paidAmount + 0.25 * paidFees);
+        const expectedTotalPot = Math.round(
+          totalSlots * (Number(session.amount || 0) + 0.25 * Number(session.fee || 0)),
+        );
+        const remainingExpected = allPaid ? 0 : Math.max(0, expectedTotalPot - collectedPot);
+        const unpaidCount = Math.max(0, totalSlots - paidCount);
+
         const targetPayoutId = existingPayout?.id ?? createId();
         const nowIso = new Date().toISOString();
+        const targetStatus = allPaid ? "CONFIRMED" : "RELEASED";
 
         // Déduction éventuelle des prêts actifs/en retard
-        let remainingPot = pot;
+        let remainingPot = collectedPot;
         let totalLoanDeducted = 0;
         const { data: openLoans } = await supabase
           .from("loans")
@@ -738,13 +761,13 @@ export async function runFoodTurnTask(
             .update({
               payoutPhone: "DIVA_WALLET",
               payoutAccountName: winnerSlot.membership.user?.name || "Membre",
-              status: "CONFIRMED",
-              pot,
+              status: targetStatus,
+              pot: collectedPot,
               deducted: totalLoanDeducted,
               netPayout: finalNetPayout,
               releasedAt: nowIso,
-              memberConfirmedAt: nowIso,
-              confirmedByAdmin: true,
+              memberConfirmedAt: allPaid ? nowIso : null,
+              confirmedByAdmin: allPaid,
             })
             .eq("id", existingPayout.id)
             .eq("status", "DETAILS_SUBMITTED")
@@ -758,14 +781,14 @@ export async function runFoodTurnTask(
             dueDate: dueDateIso,
             payoutPhone: "DIVA_WALLET",
             payoutAccountName: winnerSlot.membership.user?.name || "Membre",
-            status: "CONFIRMED",
-            pot,
+            status: targetStatus,
+            pot: collectedPot,
             deducted: totalLoanDeducted,
             netPayout: finalNetPayout,
             detailsSubmittedAt: nowIso,
             releasedAt: nowIso,
-            memberConfirmedAt: nowIso,
-            confirmedByAdmin: true,
+            memberConfirmedAt: allPaid ? nowIso : null,
+            confirmedByAdmin: allPaid,
           });
           payoutClaimed = !insPErr;
         }
@@ -797,67 +820,75 @@ export async function runFoodTurnTask(
                 reference: `PAY-${createId().slice(-10).toUpperCase()}`,
                 status: "COMPLETED",
                 type: "PAYOUT",
-                description: `Bouffe créditée sur compte principal (${session.title || session.type})`,
-                metadata: { payoutId: targetPayoutId, pot, deducted: totalLoanDeducted },
+                description: allPaid
+                  ? `Bouffe créditée sur compte principal (${session.title || session.type})`
+                  : `Bouffe (1er versement 18h31 · ${paidCount}/${totalSlots}) (${session.title || session.type})`,
+                metadata: {
+                  payoutId: targetPayoutId,
+                  stage: allPaid ? "FULL" : "PARTIAL_18H31",
+                  pot: collectedPot,
+                  expectedTotalPot,
+                  remainingExpected,
+                  deducted: totalLoanDeducted,
+                },
                 createdAt: nowIso,
               });
               break;
             }
           }
         }
-      }
 
-      // Enregistrement dans food_turn_logs (déduplication stricte)
-      const logId = createId();
-      const { error: logErr } = await supabase.from("food_turn_logs").insert({
-        id: logId,
-        membershipSlotId: winnerSlot.id,
-        dueDate: dueDateIso,
-        sentAt: new Date().toISOString(),
-      });
+        // Notification dédiée (partielle 18h31 vs complète)
+        const lang = winnerSlot.membership?.user?.preferredLang === "en" ? "en" : "fr";
+        const rawName = winnerSlot.membership?.user?.name || "Gagnant";
+        const firstName = rawName.trim().split(/\s+/)[0] || rawName;
+        const msg = allPaid
+          ? renderFoodTurnMessage(lang, firstName)
+          : lang === "en"
+            ? `${firstName ? `Hello, ${firstName} 👋` : "Hello 👋"} 🎉 Your Wallet was credited with ${formatXAF(finalNetPayout)} (${paidCount}/${totalSlots} slots paid out of ${formatXAF(expectedTotalPot)}). Remaining expected: ${formatXAF(remainingExpected)} (${unpaidCount} late slot(s)). As soon as all latecomers pay, the remainder will be credited to you automatically.`
+            : `${firstName ? `Salut, ${firstName} 👋` : "Salut 👋"} 🎉 Votre Portefeuille a été rechargé de ${formatXAF(finalNetPayout)} (pour ${paidCount}/${totalSlots} noms ayant cotisé). Il reste un montant de ${formatXAF(remainingExpected)} attendu de ${unpaidCount} nom(s) retardataire(s) sur ${formatXAF(expectedTotalPot)}. Dès qu'ils auront tous cotisé, vous serez automatiquement crédité(e) du reste !`;
 
-      if (logErr) {
-        // Déjà notifié
-        continue;
-      }
-
-      const lang = winnerSlot.membership?.user?.preferredLang === "en" ? "en" : "fr";
-      const rawName = winnerSlot.membership?.user?.name || "Gagnant";
-      const firstName = rawName.trim().split(/\s+/)[0] || rawName;
-      const msg = renderFoodTurnMessage(lang, firstName);
-
-      await supabase.from("notifications").insert({
-        id: createId(),
-        userId: winnerSlot.membership.userId,
-        tontineSessionId: session.id,
-        membershipSlotId: winnerSlot.id,
-        channel: "IN_APP",
-        type: "FOOD_TURN",
-        status: "SENT",
-        message: msg,
-        messageKey: "foodTurnMessage",
-        messageVars: { name: firstName },
-        actionUrl: `/sessions/${session.id}`,
-        createdAt: new Date().toISOString(),
-      });
-
-      if (winnerSlot.membership?.user?.email) {
-        await supabase.from("notifications").insert({
-          id: createId(),
-          userId: winnerSlot.membership.userId,
-          tontineSessionId: session.id,
+        const logId = createId();
+        const { error: logErr } = await supabase.from("food_turn_logs").insert({
+          id: logId,
           membershipSlotId: winnerSlot.id,
-          channel: "EMAIL",
-          type: "FOOD_TURN",
-          status: "SCHEDULED",
-          scheduledAt: new Date().toISOString(),
-          message: msg,
-          actionUrl: `/sessions/${session.id}`,
-          createdAt: new Date().toISOString(),
+          dueDate: dueDateIso,
+          sentAt: nowIso,
         });
-      }
 
-      notifiedCount++;
+        if (!logErr) {
+          await supabase.from("notifications").insert({
+            id: createId(),
+            userId: winnerSlot.membership.userId,
+            tontineSessionId: session.id,
+            membershipSlotId: winnerSlot.id,
+            channel: "IN_APP",
+            type: "FOOD_TURN",
+            status: "SENT",
+            message: msg,
+            actionUrl: "/wallet",
+            createdAt: nowIso,
+          });
+
+          if (winnerSlot.membership?.user?.email) {
+            await supabase.from("notifications").insert({
+              id: createId(),
+              userId: winnerSlot.membership.userId,
+              tontineSessionId: session.id,
+              membershipSlotId: winnerSlot.id,
+              channel: "EMAIL",
+              type: "FOOD_TURN",
+              status: "SCHEDULED",
+              scheduledAt: nowIso,
+              message: msg,
+              actionUrl: "/wallet",
+              createdAt: nowIso,
+            });
+          }
+
+          notifiedCount++;
+        }
+      }
     }
   }
 
@@ -1604,6 +1635,222 @@ export async function runCycleEndFinesEnforcementTask(
 }
 
 // ---------------------------------------------------------------------------
+// 11. TÂCHE : Étoiles après 6 mois consécutifs de cotisation sans amendes
+// ---------------------------------------------------------------------------
+function addMonthsUtcEdge(date: Date, months: number): Date {
+  const targetMonth = date.getUTCMonth() + months;
+  const targetYear = date.getUTCFullYear() + Math.floor(targetMonth / 12);
+  const normMonth = ((targetMonth % 12) + 12) % 12;
+  const maxDay = new Date(Date.UTC(targetYear, normMonth + 1, 0)).getUTCDate();
+  return new Date(
+    Date.UTC(
+      targetYear,
+      normMonth,
+      Math.min(date.getUTCDate(), maxDay),
+      date.getUTCHours(),
+      date.getUTCMinutes(),
+      date.getUTCSeconds(),
+      date.getUTCMilliseconds(),
+    ),
+  );
+}
+
+export async function runSixMonthStarsTask(
+  supabase: SupabaseClient,
+  now = new Date(),
+): Promise<TaskResult> {
+  let awardedCount = 0;
+
+  const { data: candidates } = await supabase
+    .from("users")
+    .select("id, name, email, preferredLang, stars, isBanned")
+    .eq("isBanned", false)
+    .lt("stars", 5);
+
+  for (const user of (candidates || []) as any[]) {
+    let currentStars = Number(user.stars ?? 0);
+    if (currentStars >= 5) continue;
+
+    const { data: evalLogs } = await supabase
+      .from("audit_logs")
+      .select("metadata, createdAt")
+      .eq("targetType", "User")
+      .eq("targetId", user.id)
+      .eq("action", "user_star_window_evaluated")
+      .order("createdAt", { ascending: false })
+      .limit(20);
+
+    const evaluatedStarts = new Set<string>();
+    let latestEnd: Date | null = null;
+    for (const row of (evalLogs || []) as any[]) {
+      const m = row.metadata || {};
+      if (m.windowStart) evaluatedStarts.add(String(m.windowStart));
+      if (m.windowEnd) {
+        const d = new Date(m.windowEnd);
+        if (!Number.isNaN(d.getTime()) && (!latestEnd || d.getTime() > latestEnd.getTime())) {
+          latestEnd = d;
+        }
+      }
+    }
+
+    let windowStart = latestEnd;
+    if (!windowStart) {
+      const { data: earliestMemb } = await supabase
+        .from("memberships")
+        .select("joinedAt")
+        .eq("userId", user.id)
+        .eq("status", "APPROVED")
+        .order("joinedAt", { ascending: true })
+        .limit(1)
+        .maybeSingle<{ joinedAt: string }>();
+      if (!earliestMemb) continue;
+
+      if (currentStars > 0) {
+        const { data: lastAward } = await supabase
+          .from("audit_logs")
+          .select("createdAt")
+          .eq("targetType", "User")
+          .eq("targetId", user.id)
+          .in("action", [
+            "user_stars_awarded_cycle_completed",
+            "user_stars_manually_updated",
+            "user_stars_awarded_six_months",
+          ])
+          .order("createdAt", { ascending: false })
+          .limit(1)
+          .maybeSingle<{ createdAt: string }>();
+        windowStart = lastAward?.createdAt ? new Date(lastAward.createdAt) : now;
+      } else {
+        windowStart = new Date(earliestMemb.joinedAt);
+      }
+    }
+
+    for (let i = 0; i < 12 && currentStars < 5 && windowStart; i++) {
+      const windowEnd = addMonthsUtcEdge(windowStart, 6);
+      if (windowEnd.getTime() > now.getTime()) break;
+
+      const wStartIso = windowStart.toISOString();
+      const wEndIso = windowEnd.toISOString();
+      if (evaluatedStarts.has(wStartIso)) {
+        windowStart = windowEnd;
+        continue;
+      }
+
+      const { data: userSlots } = await supabase
+        .from("membership_slots")
+        .select("id, membership:memberships!inner(userId)")
+        .eq("membership.userId", user.id);
+      const slotIds = (userSlots || []).map((s: any) => s.id);
+      if (slotIds.length === 0) break;
+
+      const { count: paidCount } = await supabase
+        .from("contributions")
+        .select("id", { count: "exact", head: true })
+        .in("membershipSlotId", slotIds)
+        .eq("status", "PAID")
+        .gte("dueDate", wStartIso)
+        .lt("dueDate", wEndIso);
+
+      const { count: finesCount } = await supabase
+        .from("fines")
+        .select("id", { count: "exact", head: true })
+        .in("membershipSlotId", slotIds)
+        .gte("dueDate", wStartIso)
+        .lt("dueDate", wEndIso);
+
+      evaluatedStarts.add(wStartIso);
+      const paidN = paidCount || 0;
+      const finesN = finesCount || 0;
+
+      if (paidN > 0 && finesN === 0) {
+        const oldStars = currentStars;
+        const nextStars = Math.min(5, oldStars + 1);
+        await supabase.from("users").update({ stars: nextStars }).eq("id", user.id);
+        await supabase.from("audit_logs").insert({
+          id: createId(),
+          actorId: user.id,
+          actorRole: "MEMBER",
+          action: "user_star_window_evaluated",
+          targetType: "User",
+          targetId: user.id,
+          metadata: {
+            windowStart: wStartIso,
+            windowEnd: wEndIso,
+            awarded: true,
+            paidCount: paidN,
+            finesCount: 0,
+            oldStars,
+            newStars: nextStars,
+          },
+          createdAt: now.toISOString(),
+        });
+
+        const lang = user.preferredLang === "en" ? "en" : "fr";
+        const firstName = (user.name || "").trim().split(/\s+/)[0] || "";
+        const msg =
+          lang === "en"
+            ? `Bravo ${firstName}! 🎉 You have completed 6 months of tontine contributions without ever having any fines. DIVA Asso is adding +1 star (${oldStars}/5 ➜ ${nextStars}/5 ⭐). Thank you for using DIVA Asso! 🌿`
+            : `Bravo ${firstName} ! 🎉 Vous avez fait 6 mois de cotisation sans jamais avoir d'amendes. Pour cela, DIVA Asso vous ajoute une étoile (${oldStars}/5 ➜ ${nextStars}/5 ⭐). Merci d'utiliser DIVA Asso ! 🌿`;
+
+        await supabase.from("notifications").insert({
+          id: createId(),
+          userId: user.id,
+          channel: "IN_APP",
+          type: "ADMIN_BROADCAST",
+          status: "SENT",
+          message: msg,
+          actionUrl: nextStars >= 4 ? "/loans" : "/wallet",
+          createdAt: now.toISOString(),
+        });
+        if (user.email) {
+          await supabase.from("notifications").insert({
+            id: createId(),
+            userId: user.id,
+            channel: "EMAIL",
+            type: "ADMIN_BROADCAST",
+            status: "SCHEDULED",
+            scheduledAt: now.toISOString(),
+            message: msg,
+            actionUrl: nextStars >= 4 ? "/loans" : "/wallet",
+            createdAt: now.toISOString(),
+          });
+        }
+
+        currentStars = nextStars;
+        awardedCount++;
+      } else {
+        await supabase.from("audit_logs").insert({
+          id: createId(),
+          actorId: user.id,
+          actorRole: "MEMBER",
+          action: "user_star_window_evaluated",
+          targetType: "User",
+          targetId: user.id,
+          metadata: {
+            windowStart: wStartIso,
+            windowEnd: wEndIso,
+            awarded: false,
+            paidCount: paidN,
+            finesCount: finesN,
+            reason: finesN > 0 ? "had_fines_in_window" : "no_paid_contributions_in_window",
+          },
+          createdAt: now.toISOString(),
+        });
+      }
+
+      windowStart = windowEnd;
+    }
+  }
+
+  return {
+    task: "six-month-stars",
+    ok: true,
+    checkedAt: now.toISOString(),
+    details: { awardedCount },
+  };
+}
+
+// ---------------------------------------------------------------------------
 // DISPATCHER AUTOMATIQUE (selon l'heure camerounaise actuelle)
 // ---------------------------------------------------------------------------
 export async function runAutoDispatcher(
@@ -1652,10 +1899,11 @@ export async function runAutoDispatcher(
     results.push(await runCycleEndFinesEnforcementTask(supabase, now));
   }
 
-  // 08h00 WAT -> Vérification fin de cycle & avertissements dernier jour
+  // 08h00 WAT -> Vérification fin de cycle, étoiles 6 mois & avertissements dernier jour
   if (hour === 8 || (hour === 7 && minute >= 55)) {
     results.push(await runLastDayFineWarningsTask(supabase, now));
     results.push(await runCycleEndFinesEnforcementTask(supabase, now));
+    results.push(await runSixMonthStarsTask(supabase, now));
   }
 
   // 07h00 WAT (06:00 UTC) -> File de remboursement
