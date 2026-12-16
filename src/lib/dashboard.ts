@@ -98,7 +98,7 @@ export async function getDashboardData(userId: string, lang: Lang = "fr"): Promi
   const t = (key: Parameters<typeof translate>[1], vars?: Record<string, string>) => translate(lang, key, vars);
 
   // 1. Fetch user base & permissions
-  const [user, walletData, memberships, completedContributionsCount, unpaidFinesAggregate, loanEligibility, activeLoan, pendingLoan, unreadNotifs] =
+  const [user, walletData, memberships, completedContributionsCount, unpaidFinesAggregate, loanEligibility, activeLoans, pendingLoan, unreadNotifs] =
     await Promise.all([
       prisma.user.findUnique({
         where: { id: userId },
@@ -164,8 +164,9 @@ export async function getDashboardData(userId: string, lang: Lang = "fr"): Promi
         _sum: { amount: true },
       }),
       evaluateUserLoanEligibility(userId).catch(() => null),
-      prisma.loan.findFirst({
+      prisma.loan.findMany({
         where: { userId, status: { in: ["ACTIVE", "OVERDUE"] } },
+        orderBy: { dueDate: "asc" },
         select: { id: true, totalDue: true, totalPaid: true, dueDate: true, status: true },
       }),
       prisma.loan.findFirst({
@@ -285,7 +286,12 @@ export async function getDashboardData(userId: string, lang: Lang = "fr"): Promi
   });
 
   // 4. Format loan summary
-  const activeLoanRemaining = activeLoan ? Math.max(0, Number(activeLoan.totalDue) - Number(activeLoan.totalPaid)) : 0;
+  const activeLoanRemaining = activeLoans.reduce(
+    (sum, l) => sum + Math.max(0, Number(l.totalDue) - Number(l.totalPaid || 0)),
+    0,
+  );
+  const primaryActiveLoan = activeLoans[0] ?? null;
+  const hasOverdueLoan = activeLoans.some((l) => l.status === "OVERDUE");
 
   return {
     member: {
@@ -332,12 +338,12 @@ export async function getDashboardData(userId: string, lang: Lang = "fr"): Promi
       eligible: Boolean(loanEligibility?.eligible),
       stars: user.stars ?? 0,
       maxAllowed: loanEligibility?.eligible ? loanEligibility.collateral.maxLoanAmount : 0,
-      activeLoan: activeLoan
+      activeLoan: primaryActiveLoan
         ? {
-            id: activeLoan.id,
+            id: primaryActiveLoan.id,
             remainingDue: activeLoanRemaining,
-            dueDate: activeLoan.dueDate.toISOString(),
-            status: activeLoan.status,
+            dueDate: primaryActiveLoan.dueDate.toISOString(),
+            status: hasOverdueLoan ? "OVERDUE" : primaryActiveLoan.status,
           }
         : null,
       pendingLoan: pendingLoan

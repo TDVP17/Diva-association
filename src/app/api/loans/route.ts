@@ -119,7 +119,14 @@ export async function POST(request: Request) {
   }
 
   const now = new Date();
-  const terms = computeLoanTerms(amount, now);
+  const baseTerms = computeLoanTerms(amount, now);
+  const effectiveRequiresAdminApproval =
+    baseTerms.requiresAdminApproval ||
+    eligibility.existingLoansRemainingDue + baseTerms.totalDue > LOAN_AUTO_APPROVAL_LIMIT_XAF;
+  const terms = {
+    ...baseTerms,
+    requiresAdminApproval: effectiveRequiresAdminApproval,
+  };
 
   const user = await prisma.user.findUnique({
     where: { id: userId },

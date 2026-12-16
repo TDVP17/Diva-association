@@ -181,6 +181,9 @@ export interface LoanEligibilityReport {
   hasActivePublicParticipation: boolean;
   hasUnpaidOutSlots: boolean;
   hasExistingActiveLoan: boolean;
+  hasOverdueLoan: boolean;
+  grossMaxLoanAmount: number;
+  existingLoansRemainingDue: number;
   paidOutSlotsCount: number;
   unpaidOutSlotsCount: number;
   collateral: CollateralCalculationResult;
@@ -196,7 +199,7 @@ export interface LoanEligibilityReport {
  * on already-eaten slots. Enforces strict isolation from private cotisations.
  */
 export async function evaluateUserLoanEligibility(userId: string): Promise<LoanEligibilityReport> {
-  const [user, unpaidFinesCount, publicMemberships, existingLoan] = await Promise.all([
+  const [user, unpaidFinesCount, publicMemberships, openLoans] = await Promise.all([
     prisma.user.findUnique({
       where: { id: userId },
       select: { id: true, stars: true, isBanned: true },
@@ -240,12 +243,12 @@ export async function evaluateUserLoanEligibility(userId: string): Promise<LoanE
         },
       },
     }),
-    prisma.loan.findFirst({
+    prisma.loan.findMany({
       where: {
         userId,
         status: { in: ["PENDING_ADMIN", "ACTIVE", "OVERDUE"] },
       },
-      select: { id: true, status: true },
+      select: { id: true, status: true, principal: true, totalDue: true, totalPaid: true },
     }),
   ]);
 
@@ -253,7 +256,12 @@ export async function evaluateUserLoanEligibility(userId: string): Promise<LoanE
   const hasFourStars = stars >= LOAN_MIN_STARS;
   const hasNoActiveFines = unpaidFinesCount === 0;
   const hasActivePublicParticipation = publicMemberships.length > 0;
-  const hasExistingActiveLoan = Boolean(existingLoan);
+  const hasExistingActiveLoan = openLoans.length > 0;
+  const hasOverdueLoan = openLoans.some((l) => l.status === "OVERDUE");
+  const existingLoansRemainingDue = openLoans.reduce(
+    (sum, l) => sum + Math.max(0, Number(l.totalDue) - Number(l.totalPaid || 0)),
+    0,
+  );
 
   let remainingDebtD = 0;
   let guaranteedFutureGainG = 0;
@@ -299,7 +307,7 @@ export async function evaluateUserLoanEligibility(userId: string): Promise<LoanE
     }
   }
 
-  const collateral = calculateLoanCeiling(
+  const baseCollateral = calculateLoanCeiling(
     {
       remainingDebtD,
       guaranteedFutureGainG,
@@ -307,6 +315,36 @@ export async function evaluateUserLoanEligibility(userId: string): Promise<LoanE
     },
     stars,
   );
+
+  const grossMaxLoanAmount = baseCollateral.maxLoanAmount;
+  let availableMaxLoanAmount = grossMaxLoanAmount;
+
+  if (hasExistingActiveLoan) {
+    if (hasOverdueLoan) {
+      availableMaxLoanAmount = 0;
+    } else {
+      // Reserve remaining unpaid balance (capital + 15% interest + 2% DIVA fee + penalties) of existing loans,
+      // then compute the maximum new principal whose own totalDue (capital + 15% interest + 2% DIVA fee) fits.
+      const remainingRepayableCapacity = Math.max(0, grossMaxLoanAmount - existingLoansRemainingDue);
+      const calcDueWithCharges = (p: number) =>
+        p + Math.round(p * LOAN_INITIAL_INTEREST_RATE) + Math.round(p * LOAN_DIVA_FEE_RATE);
+      let maxNewPrincipal = Math.floor(
+        remainingRepayableCapacity / (1 + LOAN_INITIAL_INTEREST_RATE + LOAN_DIVA_FEE_RATE),
+      );
+      while (maxNewPrincipal > 0 && calcDueWithCharges(maxNewPrincipal) > remainingRepayableCapacity) {
+        maxNewPrincipal -= 1;
+      }
+      while (calcDueWithCharges(maxNewPrincipal + 1) <= remainingRepayableCapacity) {
+        maxNewPrincipal += 1;
+      }
+      availableMaxLoanAmount = maxNewPrincipal;
+    }
+  }
+
+  const collateral: CollateralCalculationResult = {
+    ...baseCollateral,
+    maxLoanAmount: availableMaxLoanAmount,
+  };
 
   const allowedAmounts = buildSystemLoanOptions(collateral.maxLoanAmount);
   const hasUnpaidOutSlots = unpaidOutPublicSlotsCount > 0;
@@ -340,11 +378,13 @@ export async function evaluateUserLoanEligibility(userId: string): Promise<LoanE
       "Votre épargne nette acquise est insuffisante pour débloquer un prêt.",
     );
   }
-  if (hasExistingActiveLoan) {
+  if (hasOverdueLoan) {
     reasons.push(
-      existingLoan?.status === "PENDING_ADMIN"
-        ? "Vous avez déjà une demande de prêt en attente de validation par l'administrateur."
-        : "Vous avez déjà un prêt d'urgence en cours. Remboursez-le avant d'en solliciter un nouveau.",
+      "Vous avez un prêt en retard de remboursement. Veuillez le régulariser avant d'emprunter à nouveau.",
+    );
+  } else if (hasExistingActiveLoan && availableMaxLoanAmount < LOAN_MIN_AMOUNT_XAF) {
+    reasons.push(
+      "Vous avez utilisé tout votre solde éligible. Remboursez une partie ou la totalité de vos prêts en cours pour emprunter à nouveau.",
     );
   }
 
@@ -352,7 +392,7 @@ export async function evaluateUserLoanEligibility(userId: string): Promise<LoanE
     !user?.isBanned &&
     hasFourStars &&
     hasNoActiveFines &&
-    !hasExistingActiveLoan &&
+    !hasOverdueLoan &&
     collateral.maxLoanAmount >= LOAN_MIN_AMOUNT_XAF;
 
   return {
@@ -365,6 +405,9 @@ export async function evaluateUserLoanEligibility(userId: string): Promise<LoanE
     hasActivePublicParticipation,
     hasUnpaidOutSlots,
     hasExistingActiveLoan,
+    hasOverdueLoan,
+    grossMaxLoanAmount,
+    existingLoansRemainingDue,
     paidOutSlotsCount: paidOutPublicSlotsCount,
     unpaidOutSlotsCount: unpaidOutPublicSlotsCount,
     collateral,

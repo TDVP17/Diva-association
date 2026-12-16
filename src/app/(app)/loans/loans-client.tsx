@@ -93,27 +93,27 @@ export function LoansClient({
   const [success, setSuccess] = useState<string | null>(null);
 
   // Repayment state (wallet OR direct mobile money +3.1%)
-  const [repayMode, setRepayMode] = useState<"WALLET" | "DIRECT">("WALLET");
-  const [repayChoice, setRepayChoice] = useState<"FULL" | "PARTIAL">("FULL");
-  const [partialRepayInput, setPartialRepayInput] = useState<string>("");
+  const [repayModeByLoan, setRepayModeByLoan] = useState<Record<string, "WALLET" | "DIRECT">>({});
+  const [repayChoiceByLoan, setRepayChoiceByLoan] = useState<Record<string, "FULL" | "PARTIAL">>({});
+  const [partialRepayByLoan, setPartialRepayByLoan] = useState<Record<string, string>>({});
   const [repayPhone, setRepayPhone] = useState(userPhone);
   const [repayingId, setRepayingId] = useState<string | null>(null);
   const [directPendingMsg, setDirectPendingMsg] = useState<string | null>(null);
   const [nowTick, setNowTick] = useState(() => Date.now());
 
-  const pendingLoan = loans.find((l) => l.status === "PENDING_ADMIN") || null;
-  const activeLoan = loans.find((l) => l.status === "ACTIVE" || l.status === "OVERDUE") || null;
+  const pendingLoans = loans.filter((l) => l.status === "PENDING_ADMIN");
+  const activeLoans = loans.filter((l) => l.status === "ACTIVE" || l.status === "OVERDUE");
 
   useEffect(() => {
-    if (!activeLoan) return;
+    if (activeLoans.length === 0) return;
     const interval = setInterval(() => setNowTick(Date.now()), 1000);
     return () => clearInterval(interval);
-  }, [activeLoan]);
+  }, [activeLoans.length]);
 
   const simulatedInterest = Math.round(typedAmount * 0.15);
   const simulatedDivaFee = Math.round(typedAmount * 0.02);
   const simulatedTotal = typedAmount + simulatedInterest + simulatedDivaFee;
-  const requiresAdmin = simulatedTotal > 50_000;
+  const requiresAdmin = simulatedTotal + (eligibility.existingLoansRemainingDue || 0) > 50_000;
   const simulatedDueDate = computeDueDateAt18hClient();
   const simulatedDueDateLabel = formatDeadlineDate(simulatedDueDate);
 
@@ -198,7 +198,7 @@ export function LoansClient({
         return;
       }
       setSuccess(data.message || "Prêt remboursé avec succès !");
-      setPartialRepayInput("");
+      setPartialRepayByLoan((prev) => ({ ...prev, [loan.id]: "" }));
       await refreshAll();
     } catch {
       setError("Erreur réseau lors du remboursement.");
@@ -316,9 +316,12 @@ export function LoansClient({
         </div>
       )}
 
-      {/* Pending Admin Approval Card (Total repayable > 50 000 FCFA) */}
-      {pendingLoan && (
-        <div className="rounded-2xl p-4 border-2 border-amber-300 bg-amber-50/70 shadow-xs flex flex-col gap-3">
+      {/* Pending Admin Approval Cards (Total repayable > 50 000 FCFA) */}
+      {pendingLoans.map((pendingLoan) => (
+        <div
+          key={pendingLoan.id}
+          className="rounded-2xl p-4 border-2 border-amber-300 bg-amber-50/70 shadow-xs flex flex-col gap-3"
+        >
           <div className="flex items-center gap-2">
             <span className="material-symbols-outlined text-amber-700 text-[20px]">hourglass_top</span>
             <span className="px-2.5 py-0.5 rounded-full bg-amber-200 text-amber-950 text-[10px] font-extrabold uppercase">
@@ -346,10 +349,10 @@ export function LoansClient({
             </div>
           </div>
         </div>
-      )}
+      ))}
 
-      {/* Active Loan Countdown & Dual Repayment (Wallet OR Direct Mobile Money +3.1%) */}
-      {activeLoan && (() => {
+      {/* Active Loan Countdowns & Dual Repayment (Wallet OR Direct Mobile Money +3.1%) */}
+      {activeLoans.map((activeLoan) => {
         const dueMs = new Date(activeLoan.dueDate).getTime();
         const remainingMs = Math.max(0, dueMs - nowTick);
         const days = Math.floor(remainingMs / (24 * 60 * 60 * 1000));
@@ -357,11 +360,13 @@ export function LoansClient({
         const mins = Math.floor((remainingMs % (60 * 60 * 1000)) / (60 * 1000));
         const secs = Math.floor((remainingMs % (60 * 1000)) / 1000);
         const isOverdue = activeLoan.status === "OVERDUE" || remainingMs === 0;
-        const directFee = Math.round(activeLoan.remainingDue * 0.031);
-        const directTotal = activeLoan.remainingDue + directFee;
+        const repayMode = repayModeByLoan[activeLoan.id] ?? "WALLET";
+        const repayChoice = repayChoiceByLoan[activeLoan.id] ?? "FULL";
+        const partialRepayInput = partialRepayByLoan[activeLoan.id] ?? "";
 
         return (
           <div
+            key={activeLoan.id}
             className={`rounded-2xl p-4 border-2 shadow-sm flex flex-col gap-3.5 ${
               isOverdue ? "bg-red-50/70 border-red-300" : "bg-white border-emerald-600/30"
             }`}
@@ -417,7 +422,7 @@ export function LoansClient({
               <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
-                  onClick={() => setRepayChoice("FULL")}
+                  onClick={() => setRepayChoiceByLoan((prev) => ({ ...prev, [activeLoan.id]: "FULL" }))}
                   className={`py-2 px-3 rounded-xl text-xs font-bold border-2 cursor-pointer transition-colors ${
                     repayChoice === "FULL"
                       ? "border-emerald-600 bg-emerald-50 text-emerald-950"
@@ -428,7 +433,7 @@ export function LoansClient({
                 </button>
                 <button
                   type="button"
-                  onClick={() => setRepayChoice("PARTIAL")}
+                  onClick={() => setRepayChoiceByLoan((prev) => ({ ...prev, [activeLoan.id]: "PARTIAL" }))}
                   className={`py-2 px-3 rounded-xl text-xs font-bold border-2 cursor-pointer transition-colors ${
                     repayChoice === "PARTIAL"
                       ? "border-emerald-600 bg-emerald-50 text-emerald-950"
@@ -449,7 +454,12 @@ export function LoansClient({
                       <button
                         key={chip}
                         type="button"
-                        onClick={() => setPartialRepayInput(String(Math.min(activeLoan.remainingDue, chip)))}
+                        onClick={() =>
+                          setPartialRepayByLoan((prev) => ({
+                            ...prev,
+                            [activeLoan.id]: String(Math.min(activeLoan.remainingDue, chip)),
+                          }))
+                        }
                         className="py-1 px-1.5 rounded-lg text-[11px] font-bold bg-white border border-slate-200 hover:border-emerald-500 text-slate-700 cursor-pointer text-center"
                       >
                         {chip.toLocaleString("fr-FR")} F
@@ -463,7 +473,7 @@ export function LoansClient({
                       value={partialRepayInput}
                       onChange={(e) => {
                         const clean = e.target.value.replace(/\D/g, "").replace(/^0+/, "");
-                        setPartialRepayInput(clean);
+                        setPartialRepayByLoan((prev) => ({ ...prev, [activeLoan.id]: clean }));
                       }}
                       placeholder={`Entre 1 000 et ${activeLoan.remainingDue.toLocaleString("fr-FR")}`}
                       className="w-full bg-white border-2 border-emerald-600 rounded-xl px-3 py-2 text-sm font-bold text-slate-900"
@@ -492,7 +502,7 @@ export function LoansClient({
                   <div className="grid grid-cols-2 gap-2">
                     <button
                       type="button"
-                      onClick={() => setRepayMode("WALLET")}
+                      onClick={() => setRepayModeByLoan((prev) => ({ ...prev, [activeLoan.id]: "WALLET" }))}
                       className={`py-2 px-3 rounded-xl text-xs font-bold border-2 cursor-pointer transition-colors ${
                         repayMode === "WALLET"
                           ? "border-emerald-600 bg-emerald-50 text-emerald-950"
@@ -503,7 +513,7 @@ export function LoansClient({
                     </button>
                     <button
                       type="button"
-                      onClick={() => setRepayMode("DIRECT")}
+                      onClick={() => setRepayModeByLoan((prev) => ({ ...prev, [activeLoan.id]: "DIRECT" }))}
                       className={`py-2 px-3 rounded-xl text-xs font-bold border-2 cursor-pointer transition-colors ${
                         repayMode === "DIRECT"
                           ? "border-emerald-600 bg-emerald-50 text-emerald-950"
@@ -553,7 +563,7 @@ export function LoansClient({
                           maxLength={9}
                           value={repayPhone}
                           onChange={(e) => setRepayPhone(e.target.value.replace(/\D/g, "").slice(0, 9))}
-                          placeholder="6XXXXXXXX"
+                          placeholder={lang === "fr" ? "ex: 677123456" : "e.g. 677123456"}
                           className="w-full border-2 border-emerald-600 rounded-xl px-3 py-2 text-sm font-mono bg-white"
                         />
                         <OperatorBadge operator={repayOperatorInfo} lang={lang} className="mt-1.5" />
@@ -602,26 +612,36 @@ export function LoansClient({
             })()}
           </div>
         );
-      })()}
+      })}
 
-      {/* Clean Loan Request Card (NO eligibility breakdown, NO formula breakdown, user types amount!) */}
-      {!activeLoan && !pendingLoan && (
-        <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/80 shadow-sm flex flex-col gap-4">
-          {!eligibility.eligible || maxAllowed < 1_000 ? (
-            <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-950 flex items-center gap-3">
-              <span className="material-symbols-outlined text-amber-700 text-[22px] flex-shrink-0">lock</span>
-              <p className="text-xs text-amber-900 font-medium">
-                {eligibility.stars < 4
-                  ? "Prêt non disponible : vous devez avoir au moins 4 étoiles pour demander un prêt d'urgence."
-                  : "Prêt non disponible actuellement sur votre compte."}
-              </p>
-            </div>
-          ) : (
-            <form onSubmit={handleContinue} className="flex flex-col gap-4">
-              <div className="flex items-center justify-between bg-emerald-50/70 border border-emerald-200 rounded-xl px-3.5 py-2.5">
-                <span className="text-xs font-bold text-emerald-950">Montant maximum autorisé</span>
+      {/* Loan Request Card: always shown if member still has eligible remaining loan capacity even with open loan(s) */}
+      <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/80 shadow-sm flex flex-col gap-4">
+        {!eligibility.eligible || maxAllowed < 1_000 ? (
+          <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-950 flex items-center gap-3">
+            <span className="material-symbols-outlined text-amber-700 text-[22px] flex-shrink-0">lock</span>
+            <p className="text-xs text-amber-900 font-medium">
+              {eligibility.stars < 4
+                ? "Prêt non disponible : vous devez avoir au moins 4 étoiles pour demander un prêt d'urgence."
+                : eligibility.reasons[0] || "Prêt non disponible actuellement sur votre compte."}
+            </p>
+          </div>
+        ) : (
+          <form onSubmit={handleContinue} className="flex flex-col gap-4">
+            <div className="bg-emerald-50/70 border border-emerald-200 rounded-xl px-3.5 py-2.5 flex flex-col gap-1">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold text-emerald-950">
+                  {eligibility.existingLoansRemainingDue > 0
+                    ? "Solde encore disponible pour emprunter"
+                    : "Montant maximum autorisé"}
+                </span>
                 <span className="text-base font-extrabold text-emerald-800">{formatXAF(maxAllowed)}</span>
               </div>
+              {eligibility.existingLoansRemainingDue > 0 && (
+                <p className="text-[11px] text-emerald-800/90 leading-snug">
+                  Plafond éligible total : {formatXAF(eligibility.grossMaxLoanAmount)} · Encours actuel (frais et intérêts inclus) : {formatXAF(eligibility.existingLoansRemainingDue)}
+                </p>
+              )}
+            </div>
 
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1.5">
@@ -687,8 +707,7 @@ export function LoansClient({
               </button>
             </form>
           )}
-        </div>
-      )}
+      </div>
 
       {/* Confirmation Commitment Modal */}
       {showConfirmModal && (

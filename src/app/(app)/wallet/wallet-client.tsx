@@ -913,7 +913,7 @@ export function WalletClient({
               href="/loans"
               className="w-full py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs text-center transition-colors"
             >
-              Rembourser mon prêt (Portefeuille ou OM/MTN)
+              {lang === "fr" ? "Rembourser mon prêt" : "Repay my loan"}
             </Link>
           </div>
         );
@@ -1365,7 +1365,7 @@ export function WalletClient({
                     maxLength={9}
                     value={phone}
                     onChange={(e) => setPhone(e.target.value.replace(/\D/g, "").slice(0, 9))}
-                    placeholder="6XXXXXXXX"
+                    placeholder={lang === "fr" ? "ex: 677123456" : "e.g. 677123456"}
                     className="w-full bg-white border-2 border-emerald-600 focus:border-emerald-700 focus:ring-2 focus:ring-emerald-600/25 focus:outline-none rounded-xl px-3 py-2.5 text-sm font-bold text-slate-900"
                   />
                   <OperatorBadge operator={topUpOperatorInfo} lang={lang} className="mt-1" />

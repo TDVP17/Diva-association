@@ -29,7 +29,7 @@ export default async function WalletPage() {
     recentWithdrawals,
     withdrawalLimits,
     operatorConfig,
-    activeLoanRow,
+    activeLoanRows,
   ] = await Promise.all([
     getUserWalletData(userId, { lang }),
     prisma.user.findUnique({
@@ -47,9 +47,9 @@ export default async function WalletPage() {
     }),
     getEffectiveWithdrawalLimits(userId),
     getFallbackPaymentConfig(),
-    prisma.loan.findFirst({
+    prisma.loan.findMany({
       where: { userId, status: { in: ["ACTIVE", "OVERDUE"] } },
-      orderBy: { createdAt: "desc" },
+      orderBy: { dueDate: "asc" },
       select: {
         id: true,
         totalDue: true,
@@ -105,15 +105,17 @@ export default async function WalletPage() {
           mtnCashOutDisabledReason: operatorConfig.mtnCashOutDisabledReason ?? "",
         }}
         activeLoan={
-          activeLoanRow
+          activeLoanRows.length > 0
             ? {
-                id: activeLoanRow.id,
-                remainingDue: Math.max(
+                id: activeLoanRows[0].id,
+                remainingDue: activeLoanRows.reduce(
+                  (sum, l) => sum + Math.max(0, Number(l.totalDue) - Number(l.totalPaid || 0)),
                   0,
-                  Number(activeLoanRow.totalDue) - Number(activeLoanRow.totalPaid || 0),
                 ),
-                dueDate: activeLoanRow.dueDate.toISOString(),
-                status: activeLoanRow.status,
+                dueDate: activeLoanRows[0].dueDate.toISOString(),
+                status: activeLoanRows.some((l) => l.status === "OVERDUE")
+                  ? "OVERDUE"
+                  : activeLoanRows[0].status,
               }
             : null
         }
