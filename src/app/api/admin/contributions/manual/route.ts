@@ -11,6 +11,7 @@ const bodySchema = z.object({
   membershipSlotId: z.string().min(1),
   dueDate: z.coerce.date().optional(),
   action: z.enum(["mark", "unmark"]).optional().default("mark"),
+  waiveFines: z.boolean().optional().default(false),
 });
 
 export async function POST(request: Request) {
@@ -78,16 +79,19 @@ export async function POST(request: Request) {
       return NextResponse.json({ ok: true, alreadyPaid: true });
     }
 
-    // 1. Supprimer ou annuler toute amende de retard impayée liée à ce slot pour cette échéance
-    await prisma.fine.deleteMany({
-      where: {
-        membershipSlotId,
-        dueDate,
-        status: { in: ["UNPAID", "FAILED"] },
-      },
-    });
+    // 1. Par défaut, ne JAMAIS supprimer les amendes impayées du membre lors d'une
+    // validation manuelle (seule une demande explicite waiveFines: true le fait).
+    if (parsed.data.waiveFines) {
+      await prisma.fine.deleteMany({
+        where: {
+          membershipSlotId,
+          dueDate,
+          status: { in: ["UNPAID", "FAILED"] },
+        },
+      });
+    }
 
-    // 2. Créer ou mettre à jour la contribution en PAID
+    // 2. Créer ou mettre à jour la contribution en PAID sans effacer les amendes
     const contribution = await prisma.contribution.upsert({
       where: { membershipSlotId_dueDate: { membershipSlotId, dueDate } },
       create: {
@@ -104,6 +108,7 @@ export async function POST(request: Request) {
       update: {
         amountPaid: amount,
         feePaid: fee,
+        finePaid: existing?.finePaid ?? 0,
         status: "PAID",
         paidAt: new Date(),
         recordedByAdminId: admin.user.id,

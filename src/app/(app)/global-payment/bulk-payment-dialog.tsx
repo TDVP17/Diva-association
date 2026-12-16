@@ -240,7 +240,7 @@ export function BulkPaymentDialog({
       }
     }, 2500);
 
-    // Hard timeout après 90 secondes — double vérification avant d'abandonner
+    // Hard timeout après 120 secondes — double vérification avant d'abandonner
     timeoutRef.current = setTimeout(async () => {
       const resolved = await checkStatusOnce(id);
       if (!resolved && !settledOrDoneRef.current) {
@@ -254,7 +254,7 @@ export function BulkPaymentDialog({
           setStep("failed");
         }
       }
-    }, 90_000);
+    }, 120_000);
 
     const handleVisibility = () => {
       if (document.visibilityState === "visible" && !settledOrDoneRef.current) {
@@ -850,6 +850,11 @@ export function BulkPaymentDialog({
               return null;
             })()}
 
+            <div className="w-full p-2.5 bg-red-50 border border-red-300 rounded-xl text-left text-xs text-red-800 flex items-start gap-2">
+              <span className="material-symbols-outlined text-red-600 text-[18px] flex-shrink-0 mt-0.5">warning</span>
+              <p className="font-bold leading-snug">{t("ussdWaitBeforeLeavingAlert")}</p>
+            </div>
+
             {showWaitingHint && (
               <p className="font-label-sm text-label-sm text-on-surface-variant italic">{t("stillWaitingForConfirmation")}</p>
             )}
@@ -870,7 +875,13 @@ export function BulkPaymentDialog({
               </button>
             )}
             <button
-              onClick={onClose}
+              onClick={async () => {
+                if (transId) {
+                  const resolved = await checkStatusOnce(transId);
+                  if (resolved) return;
+                }
+                onClose();
+              }}
               className="mt-1 px-4 py-2 rounded-lg border border-outline-variant text-on-surface-variant font-label-md text-label-md hover:bg-surface-container-low"
             >
               {t("cancelAction")}

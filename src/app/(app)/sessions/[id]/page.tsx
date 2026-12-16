@@ -13,6 +13,7 @@ import {
   isSessionCycleFinished,
 } from "@/lib/tontine-engine";
 import { processFapshiTransaction } from "@/lib/process-fapshi-transaction";
+import { reconcilePendingPayments } from "@/lib/reconcile-pending-payments";
 import { getLang, getTranslator } from "@/lib/i18n/get-lang";
 import { formatXAF } from "@/lib/format-currency";
 import { FinesInfoAccordion } from "./fines-info-accordion";
@@ -88,6 +89,7 @@ export default async function SessionDetailPage({
     const baseUrl = (process.env.NEXT_PUBLIC_APP_URL || process.env.NEXTAUTH_URL || "https://divaasso.com").replace(/^https?:\/\/www\.divaasso\.com/i, "https://divaasso.com");
     await processFapshiTransaction(transId, baseUrl).catch(() => {});
   }
+  await reconcilePendingPayments({ tontineSessionId: id }).catch(() => {});
   const session = await auth();
   if (!session?.user) redirect("/login");
   const userId = session.user.id;

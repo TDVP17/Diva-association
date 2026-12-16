@@ -6,12 +6,14 @@ import { logAudit } from "@/lib/audit";
 import { getSessionActiveRoundAndDueDate, getSlotNextUnpaidDueDate } from "@/lib/tontine-engine";
 import { awardStarsForCompletedSession } from "@/lib/stars";
 import { enforceCycleCompletionForSession } from "@/lib/cycle-fines-lifecycle";
+import { reconcilePendingPayments } from "@/lib/reconcile-pending-payments";
 
 export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
   const admin = await requireAdmin();
   if (!admin) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
   const { id } = await params;
+  await reconcilePendingPayments({ tontineSessionId: id }).catch(() => {});
   const s = await prisma.tontineSession.findUnique({
     where: { id },
     include: {

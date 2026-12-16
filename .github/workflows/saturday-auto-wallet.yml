@@ -25,3 +25,8 @@ jobs:
         run: |
           curl -sf -X POST "https://divaasso.com/api/crons/cycle-fines" \
             -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}" || true
+
+      - name: Reconcile Any Pending Fapshi Payments
+        run: |
+          curl -sf -X POST "https://divaasso.com/api/crons/reconcile-payments" \
+            -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}" || true

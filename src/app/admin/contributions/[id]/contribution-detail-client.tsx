@@ -422,8 +422,8 @@ export function ContributionDetailClient({ tontineSessionId, lang }: { tontineSe
   async function markSlotPaidManually(slot: AdminSlot) {
     const confirmMsg =
       lang === "fr"
-        ? `Confirmer que ${slot.beneficiaryName} (${slot.name}) a bien cotisé pour ce cycle ? (Validation manuelle sans preuve - annule toute amende)`
-        : `Confirm that ${slot.beneficiaryName} (${slot.name}) has paid for this cycle? (Manual validation without proof - waives any late fine)`;
+        ? `Confirmer que ${slot.beneficiaryName} (${slot.name}) a bien cotisé pour ce cycle ? (Validation manuelle — les éventuelles amendes du membre restent dues)`
+        : `Confirm that ${slot.beneficiaryName} (${slot.name}) has paid for this cycle? (Manual validation — any member fines remain due)`;
     if (!window.confirm(confirmMsg)) return;
 
     setMarkingPaidSlotId(slot.id);

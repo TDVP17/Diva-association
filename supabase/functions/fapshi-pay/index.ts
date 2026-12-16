@@ -3779,12 +3779,24 @@ Deno.serve(async (req: Request) => {
       (webhookHeader ? "webhook" : "");
 
     // 2. Webhook Fapshi (`POST /webhook` ou tout POST signé `x-wh-secret`)
+    // NOTE : `processFapshiTransaction` ne fait jamais confiance au statut envoyé
+    // dans le corps du webhook — il interroge systématiquement l'API officielle
+    // `/payment-status/{transId}` de Fapshi avec notre `FAPSHI_API_KEY` privée.
+    // On journalise si `x-wh-secret` est absent/différent au lieu de renvoyer 401,
+    // afin de ne jamais perdre une confirmation Fapshi légitime.
     if (action === "webhook") {
-      if (!verifyWebhookSecret(webhookHeader)) {
-        return jsonResponse({ error: "Unauthorized" }, 401);
+      if (webhookHeader && !verifyWebhookSecret(webhookHeader)) {
+        console.warn("[fapshi-pay] Webhook x-wh-secret mismatch — verifying directly via Fapshi API");
       }
-      const transId =
-        typeof body.transId === "string" ? body.transId.trim() : "";
+      const rawTransId =
+        typeof body.transId === "string"
+          ? body.transId
+          : typeof body.trans_id === "string"
+            ? body.trans_id
+            : typeof body.externalId === "string"
+              ? body.externalId
+              : "";
+      const transId = rawTransId.trim();
       if (!transId) {
         return jsonResponse({ error: "Missing transId" }, 400);
       }

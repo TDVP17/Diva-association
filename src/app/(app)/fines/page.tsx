@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { getLang, getTranslator } from "@/lib/i18n/get-lang";
 import { FinePayButton } from "./fine-pay-button";
 import { formatXAF } from "@/lib/format-currency";
+import { reconcilePendingPayments } from "@/lib/reconcile-pending-payments";
 
 const TONTINE_LABELS: Record<string, string> = {
   HEBDO_SUNDAY: "Weekly Tontine (Sunday)",
@@ -16,6 +17,7 @@ const TONTINE_LABELS: Record<string, string> = {
 export default async function FinesPage() {
   const session = await auth();
   if (!session?.user) redirect("/login");
+  await reconcilePendingPayments({ userId: session.user.id }).catch(() => {});
   const lang = await getLang();
   const t = getTranslator(lang);
 

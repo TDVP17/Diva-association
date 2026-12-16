@@ -1274,6 +1274,14 @@ export function WalletClient({
                         : "Composez le *126# sur votre téléphone MTN Mobile Money pour valider manuellement la transaction."}
                     </p>
                   </div>
+                  <div className="mt-2 p-2.5 bg-red-50 border border-red-300 rounded-xl text-[11px] text-red-800 text-left flex items-start gap-1.5">
+                    <span className="material-symbols-outlined text-[16px] text-red-600 flex-shrink-0 mt-0.5">warning</span>
+                    <p className="font-bold leading-snug">
+                      {lang === "fr"
+                        ? "Important : Veuillez attendre la confirmation du paiement sur cet écran avant de quitter cette page."
+                        : "Important: Please wait for payment confirmation on this screen before leaving this page."}
+                    </p>
+                  </div>
                 </div>
 
                 <div className="flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-bold">

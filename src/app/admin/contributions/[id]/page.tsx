@@ -4,6 +4,7 @@ import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { getLang, getTranslator } from "@/lib/i18n/get-lang";
 import { isAdminRole } from "@/lib/constants";
+import { reconcilePendingPayments } from "@/lib/reconcile-pending-payments";
 import { ContributionDetailClient } from "./contribution-detail-client";
 
 export default async function ContributionDetailPage({ params }: { params: Promise<{ id: string }> }) {
@@ -13,6 +14,7 @@ export default async function ContributionDetailPage({ params }: { params: Promi
   const t = getTranslator(lang);
 
   const { id } = await params;
+  await reconcilePendingPayments({ tontineSessionId: id }).catch(() => {});
   const exists = await prisma.tontineSession.findUnique({ where: { id }, select: { id: true } });
   if (!exists) {
     return (
