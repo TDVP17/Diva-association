@@ -6,7 +6,7 @@ import type {
   PrivateTontineActionOption,
   PrivateTontineCountryOption,
   PrivateTontineCreationConfig,
-} from "@/lib/private-tontine-config";
+} from "@/lib/private-tontine-config-shared";
 import type { Lang } from "@/lib/i18n/translations";
 
 function sanitizeDigits(raw: string): string {

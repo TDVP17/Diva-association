@@ -8,7 +8,7 @@ import type { Lang } from "@/lib/i18n/translations";
 import {
   DEFAULT_PRIVATE_COUNTRIES,
   type PrivateTontineCreationConfig,
-} from "@/lib/private-tontine-config";
+} from "@/lib/private-tontine-config-shared";
 
 export const PRIVATE_CADENCE_OPTIONS = [
   { value: "HEBDO_SUNDAY", label: "Hebdomadaire — Chaque Dimanche" },

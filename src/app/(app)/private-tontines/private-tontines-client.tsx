@@ -5,7 +5,7 @@ import Link from "next/link";
 import { formatXAF } from "@/lib/format-currency";
 import { LoadingSpinner } from "@/components/loading-spinner";
 import type { Lang } from "@/lib/i18n/translations";
-import type { PrivateTontineCreationConfig } from "@/lib/private-tontine-config";
+import type { PrivateTontineCreationConfig } from "@/lib/private-tontine-config-shared";
 import {
   CreateTontineWizard,
   formatDateFr,
@@ -241,7 +241,7 @@ export function PrivateTontinesClient({
   }
 
   function copyLink(id: string, url: string) {
-    navigator.clipboard?.writeText(url).catch(() => {});
+    navigator.clipboard?.writeText(url).catch(() => { });
     setCopiedId(id);
     setTimeout(() => setCopiedId(null), 2500);
   }
@@ -523,11 +523,10 @@ export function PrivateTontinesClient({
         <button
           type="button"
           onClick={() => setActiveTab("MY_TONTINES")}
-          className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-lg text-[12px] transition-all cursor-pointer ${
-            activeTab === "MY_TONTINES"
+          className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-lg text-[12px] transition-all cursor-pointer ${activeTab === "MY_TONTINES"
               ? "bg-[#064e3b] text-white font-semibold shadow-2xs"
               : "text-on-surface-variant hover:text-on-surface font-medium"
-          }`}
+            }`}
         >
           <span>{lang === "fr" ? `Mes cotisations (${tontines.length})` : `My Cotisations (${tontines.length})`}</span>
         </button>
@@ -535,20 +534,18 @@ export function PrivateTontinesClient({
         <button
           type="button"
           onClick={() => setActiveTab("GUARANTEED_MEMBERS")}
-          className={`flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-lg text-[12px] transition-all cursor-pointer ${
-            activeTab === "GUARANTEED_MEMBERS"
+          className={`flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-lg text-[12px] transition-all cursor-pointer ${activeTab === "GUARANTEED_MEMBERS"
               ? "bg-[#064e3b] text-white font-semibold shadow-2xs"
               : "text-on-surface-variant hover:text-on-surface font-medium"
-          }`}
+            }`}
         >
           <span>{lang === "fr" ? "Personnes cautionnées" : "Guaranteed Members"}</span>
           {guaranteedEngagements.length > 0 && (
             <span
-              className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${
-                activeTab === "GUARANTEED_MEMBERS"
+              className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${activeTab === "GUARANTEED_MEMBERS"
                   ? "bg-white/20 text-white"
                   : "bg-emerald-100 text-emerald-900"
-              }`}
+                }`}
             >
               {guaranteedEngagements.length}
             </span>
@@ -645,9 +642,8 @@ export function PrivateTontinesClient({
                           {approvedMembers.length} / {minParticipants} requis pour démarrer
                         </span>
                         <span
-                          className={`text-[12px] ${
-                            hasReachedMinParticipants ? "text-emerald-800 font-semibold" : "text-on-surface-variant"
-                          }`}
+                          className={`text-[12px] ${hasReachedMinParticipants ? "text-emerald-800 font-semibold" : "text-on-surface-variant"
+                            }`}
                         >
                           {hasReachedMinParticipants ? "✓ Seuil atteint" : `(${missingCount} manquants)`}
                         </span>
@@ -732,13 +728,12 @@ export function PrivateTontinesClient({
                             </h4>
                           </div>
                           <span
-                            className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${
-                              t.privateConfig.guarantorStatus === "ACCEPTED"
+                            className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${t.privateConfig.guarantorStatus === "ACCEPTED"
                                 ? "bg-emerald-100 text-emerald-900"
                                 : t.privateConfig.guarantorStatus === "REJECTED"
                                   ? "bg-red-100 text-red-900"
                                   : "bg-amber-100 text-amber-900"
-                            }`}
+                              }`}
                           >
                             {t.privateConfig.guarantorStatus === "ACCEPTED"
                               ? "✓ Accord accepté"
@@ -764,499 +759,498 @@ export function PrivateTontinesClient({
                       </div>
                     )}
 
-                {/* Invite Link Box (ONLY when approved by DIVA Asso admin) */}
-                {isApprovedAdmin && t.inviteUrl && (
-                  <div className="p-3.5 rounded-2xl bg-emerald-50/70 border border-emerald-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <div className="min-w-0">
-                      <span className="text-[10px] font-bold uppercase text-emerald-800 tracking-wide">
-                        Lien unique d&apos;invitation sécurisé (compte DIVA Asso requis)
-                      </span>
-                      <p className="text-xs font-mono text-emerald-950 truncate mt-0.5">{t.inviteUrl}</p>
-                    </div>
-                    <div className="flex items-center gap-1.5 flex-shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => shareOnWhatsApp(t)}
-                        className="px-3 py-1.5 rounded-lg bg-[#25D366] text-white font-bold text-xs hover:opacity-90 cursor-pointer flex items-center gap-1"
-                      >
-                        <span className="material-symbols-outlined text-[16px]">share</span>
-                        WhatsApp
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => shareBySms(t)}
-                        className="px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-slate-700 font-bold text-xs hover:bg-slate-50 cursor-pointer"
-                      >
-                        SMS
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => copyLink(t.id, t.inviteUrl!)}
-                        className="px-2.5 py-1.5 rounded-lg bg-white border border-emerald-300 text-emerald-900 font-bold text-xs hover:bg-emerald-50 cursor-pointer"
-                      >
-                        {copiedId === t.id ? "✓ Copié" : "Copier"}
-                      </button>
-                    </div>
-                  </div>
-                )}
-
-                {/* Emergency Fund Dashboard & Contribution Card (Section 10) */}
-                {t.emergencyFund && (
-                  <div className="p-3.5 rounded-2xl bg-gradient-to-r from-amber-50 to-emerald-50 border border-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <div>
-                      <div className="flex items-center gap-1.5">
-                        <span className="material-symbols-outlined text-amber-700 text-[18px]">emergency</span>
-                        <strong className="text-xs font-extrabold text-slate-900">{t.emergencyFund.name}</strong>
-                      </div>
-                      <p className="text-[11px] text-slate-600 mt-0.5">
-                        Minimum par versement : <strong>{formatXAF(t.emergencyFund.minimumAmount)}</strong> · Total collecté :{" "}
-                        <strong className="text-emerald-800">
-                          {formatXAF(t.emergencyFund.contributions.reduce((acc, c) => acc + c.amount, 0))}
-                        </strong>{" "}
-                        ({t.emergencyFund.contributions.length} versement(s))
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setContributeFundId(t.id);
-                        setContributeAmountInput(String(t.emergencyFund?.minimumAmount || 1000));
-                      }}
-                      className="px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs cursor-pointer flex-shrink-0"
-                    >
-                      Contribuer à la caisse
-                    </button>
-                  </div>
-                )}
-
-                {/* Rich Creator Management Panel */}
-                {t.isCreator && isOpen && (
-                  <div className="pt-3 border-t border-slate-100 flex flex-col gap-4">
-                    {/* Quick owner toolbar */}
-                    <div className="flex flex-wrap items-center gap-2 bg-slate-50 p-3 rounded-2xl">
-                      <button
-                        type="button"
-                        onClick={() => (editingId === t.id ? setEditingId(null) : startEdit(t))}
-                        className="px-3 py-1.5 rounded-lg text-xs font-bold bg-white border border-slate-200 text-slate-800 hover:bg-slate-100 cursor-pointer flex items-center gap-1"
-                      >
-                        <span className="material-symbols-outlined text-[15px]">edit</span>
-                        <span>Modifier paramètres</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        disabled={busyAction !== null}
-                        onClick={() =>
-                          runManageAction(
-                            t.id,
-                            { action: "toggle_pause" },
-                            `${t.id}-pause`,
-                            t.isPaused ? "Cotisation relancée." : "Cotisation mise en pause.",
-                          )
-                        }
-                        className="px-3 py-1.5 rounded-lg text-xs font-bold bg-white border border-slate-200 text-slate-800 hover:bg-slate-100 cursor-pointer flex items-center gap-1"
-                      >
-                        <span className="material-symbols-outlined text-[15px]">
-                          {t.isPaused ? "play_arrow" : "pause"}
-                        </span>
-                        <span>{t.isPaused ? "Reprendre" : "Mettre en pause"}</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        disabled={busyAction !== null}
-                        onClick={() =>
-                          runManageAction(
-                            t.id,
-                            { action: "toggle_lock" },
-                            `${t.id}-lock`,
-                            t.isLocked ? "Inscriptions déverrouillées." : "Inscriptions verrouillées.",
-                          )
-                        }
-                        className="px-3 py-1.5 rounded-lg text-xs font-bold bg-white border border-slate-200 text-slate-800 hover:bg-slate-100 cursor-pointer flex items-center gap-1"
-                      >
-                        <span className="material-symbols-outlined text-[15px]">
-                          {t.isLocked ? "lock_open" : "lock"}
-                        </span>
-                        <span>{t.isLocked ? "Ouvrir inscriptions" : "Fermer inscriptions"}</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        disabled={busyAction !== null || orderedSlots.length < 2}
-                        onClick={() => {
-                          if (!window.confirm("Effectuer un tirage au sort aléatoire de l'ordre de bouffe ?")) return;
-                          runManageAction(
-                            t.id,
-                            { action: "shuffle_order" },
-                            `${t.id}-shuffle`,
-                            "Tirage au sort effectué et membres notifiés !",
-                          );
-                        }}
-                        className="px-3 py-1.5 rounded-lg text-xs font-bold bg-emerald-700 text-white hover:bg-emerald-800 cursor-pointer disabled:opacity-40 flex items-center gap-1"
-                      >
-                        <span className="material-symbols-outlined text-[15px]">casino</span>
-                        <span>Tirage au sort</span>
-                      </button>
-
-                      {/* Transfer Ownership Button (Section 11) */}
-                      <button
-                        type="button"
-                        onClick={() => setTransferTontineId(t.id)}
-                        className="px-3 py-1.5 rounded-lg text-xs font-bold bg-white border border-amber-300 text-amber-900 hover:bg-amber-50 cursor-pointer flex items-center gap-1"
-                      >
-                        <span className="material-symbols-outlined text-[15px]">swap_horiz</span>
-                        <span>Transférer la gestion</span>
-                      </button>
-
-                      {/* Restart Closed Cycle Button (Section 12.2) */}
-                      {t.status === "CLOSED" && (
-                        <button
-                          type="button"
-                          disabled={busyAction !== null}
-                          onClick={() => {
-                            if (!window.confirm("Relancer un nouveau cycle pour cette cotisation fermée ?")) return;
-                            runManageAction(
-                              t.id,
-                              { action: "restart_cycle" },
-                              `${t.id}-restart`,
-                              "Nouveau cycle créé avec succès !",
-                            );
-                          }}
-                          className="px-3 py-1.5 rounded-lg text-xs font-bold bg-emerald-800 text-white hover:bg-emerald-900 cursor-pointer flex items-center gap-1"
-                        >
-                          <span className="material-symbols-outlined text-[15px]">restart_alt</span>
-                          <span>Relancer nouveau cycle</span>
-                        </button>
-                      )}
-
-                      {/* Safe Delete Session (Section 12.1) */}
-                      {t.status === "CLOSED" && (
-                        <button
-                          type="button"
-                          disabled={busyAction !== null}
-                          onClick={() => {
-                            if (!window.confirm("Supprimer définitivement cette cotisation fermée ?")) return;
-                            runManageAction(
-                              t.id,
-                              { action: "delete_session" },
-                              `${t.id}-delete`,
-                              "Cotisation supprimée.",
-                            );
-                          }}
-                          className="px-3 py-1.5 rounded-lg text-xs font-bold bg-red-600 text-white hover:bg-red-700 cursor-pointer flex items-center gap-1"
-                        >
-                          <span className="material-symbols-outlined text-[15px]">delete</span>
-                          <span>Supprimer</span>
-                        </button>
-                      )}
-
-                      {isApprovedAdmin && (
-                        <button
-                          type="button"
-                          disabled={busyAction !== null}
-                          onClick={() =>
-                            runManageAction(
-                              t.id,
-                              { action: "regenerate_token" },
-                              `${t.id}-regen`,
-                              "Nouveau lien d'invitation généré !",
-                            )
-                          }
-                          className="px-3 py-1.5 rounded-lg text-xs font-bold bg-amber-50 border border-amber-300 text-amber-900 hover:bg-amber-100 cursor-pointer flex items-center gap-1"
-                        >
-                          <span className="material-symbols-outlined text-[15px]">refresh</span>
-                          <span>Régénérer lien</span>
-                        </button>
-                      )}
-                    </div>
-
-                    {/* Cycle Status controls */}
-                    <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-50 p-3 rounded-2xl">
-                      <span className="text-xs font-bold text-slate-700">Statut du cycle :</span>
-                      <div className="flex items-center gap-1.5 flex-wrap">
-                        {(["DRAFT", "DRAWING", "ACTIVE", "CLOSED"] as const).map((st) => (
-                          <button
-                            key={st}
-                            type="button"
-                            disabled={busyAction !== null || t.status === st}
-                            onClick={() =>
-                              runManageAction(
-                                t.id,
-                                { action: "set_status", status: st },
-                                `${t.id}-${st}`,
-                                "Statut du cycle mis à jour.",
-                              )
-                            }
-                            className={`px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer transition-colors ${
-                              t.status === st
-                                ? "bg-emerald-700 text-white"
-                                : "bg-white border border-slate-200 text-slate-700 hover:bg-slate-100"
-                            }`}
-                          >
-                            {st === "DRAFT"
-                              ? "Préparation"
-                              : st === "DRAWING"
-                                ? "Tirage"
-                                : st === "ACTIVE"
-                                  ? "Actif"
-                                  : "Clôturé"}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-
-                    {/* Inline Settings Editor */}
-                    {editingId === t.id && (
-                      <div className="p-4 rounded-2xl border-2 border-emerald-200 bg-emerald-50/30 flex flex-col gap-3">
-                        <h4 className="text-xs font-bold text-emerald-950 uppercase">Modifier les paramètres</h4>
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                          <div className="flex flex-col gap-1 sm:col-span-2">
-                            <label className="text-[11px] font-bold text-slate-700">Titre</label>
-                            <input
-                              type="text"
-                              value={editTitle}
-                              onChange={(e) => setEditTitle(e.target.value)}
-                              className="border-2 border-emerald-600 rounded-xl px-3 py-2 text-xs bg-white"
-                            />
-                          </div>
-                          <div className="flex flex-col gap-1 sm:col-span-2">
-                            <label className="text-[11px] font-bold text-slate-700">Description / Règlement interne</label>
-                            <textarea
-                              rows={2}
-                              value={editDescription}
-                              onChange={(e) => setEditDescription(e.target.value)}
-                              className="border-2 border-emerald-600 rounded-xl px-3 py-2 text-xs bg-white"
-                            />
-                          </div>
-                          <div className="flex flex-col gap-1">
-                            <label className="text-[11px] font-bold text-slate-700">Heure limite</label>
-                            <input
-                              type="time"
-                              value={editLimitTime}
-                              onChange={(e) => setEditLimitTime(e.target.value)}
-                              className="border-2 border-emerald-600 rounded-xl px-3 py-2 text-xs bg-white"
-                            />
-                          </div>
-                          <div className="flex flex-col gap-1">
-                            <label className="text-[11px] font-bold text-slate-700">Amende retard (FCFA)</label>
-                            <input
-                              type="text"
-                              inputMode="numeric"
-                              value={editFineInput}
-                              onChange={(e) => setEditFineInput(sanitizeNumericInput(e.target.value))}
-                              className="border-2 border-emerald-600 rounded-xl px-3 py-2 text-xs bg-white"
-                            />
-                          </div>
-                          <div className="flex flex-col gap-1">
-                            <label className="text-[11px] font-bold text-slate-700">Places max</label>
-                            <input
-                              type="text"
-                              inputMode="numeric"
-                              value={editMaxSlots}
-                              onChange={(e) => setEditMaxSlots(sanitizeNumericInput(e.target.value))}
-                              placeholder="Illimité"
-                              className="border-2 border-emerald-600 rounded-xl px-3 py-2 text-xs bg-white"
-                            />
-                          </div>
+                    {/* Invite Link Box (ONLY when approved by DIVA Asso admin) */}
+                    {isApprovedAdmin && t.inviteUrl && (
+                      <div className="p-3.5 rounded-2xl bg-emerald-50/70 border border-emerald-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div className="min-w-0">
+                          <span className="text-[10px] font-bold uppercase text-emerald-800 tracking-wide">
+                            Lien unique d&apos;invitation sécurisé (compte DIVA Asso requis)
+                          </span>
+                          <p className="text-xs font-mono text-emerald-950 truncate mt-0.5">{t.inviteUrl}</p>
                         </div>
-                        <div className="flex justify-end gap-2">
+                        <div className="flex items-center gap-1.5 flex-shrink-0">
                           <button
                             type="button"
-                            onClick={() => setEditingId(null)}
-                            className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-bold text-slate-700 cursor-pointer"
+                            onClick={() => shareOnWhatsApp(t)}
+                            className="px-3 py-1.5 rounded-lg bg-[#25D366] text-white font-bold text-xs hover:opacity-90 cursor-pointer flex items-center gap-1"
                           >
-                            Annuler
+                            <span className="material-symbols-outlined text-[16px]">share</span>
+                            WhatsApp
                           </button>
+                          <button
+                            type="button"
+                            onClick={() => shareBySms(t)}
+                            className="px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-slate-700 font-bold text-xs hover:bg-slate-50 cursor-pointer"
+                          >
+                            SMS
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => copyLink(t.id, t.inviteUrl!)}
+                            className="px-2.5 py-1.5 rounded-lg bg-white border border-emerald-300 text-emerald-900 font-bold text-xs hover:bg-emerald-50 cursor-pointer"
+                          >
+                            {copiedId === t.id ? "✓ Copié" : "Copier"}
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Emergency Fund Dashboard & Contribution Card (Section 10) */}
+                    {t.emergencyFund && (
+                      <div className="p-3.5 rounded-2xl bg-gradient-to-r from-amber-50 to-emerald-50 border border-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div>
+                          <div className="flex items-center gap-1.5">
+                            <span className="material-symbols-outlined text-amber-700 text-[18px]">emergency</span>
+                            <strong className="text-xs font-extrabold text-slate-900">{t.emergencyFund.name}</strong>
+                          </div>
+                          <p className="text-[11px] text-slate-600 mt-0.5">
+                            Minimum par versement : <strong>{formatXAF(t.emergencyFund.minimumAmount)}</strong> · Total collecté :{" "}
+                            <strong className="text-emerald-800">
+                              {formatXAF(t.emergencyFund.contributions.reduce((acc, c) => acc + c.amount, 0))}
+                            </strong>{" "}
+                            ({t.emergencyFund.contributions.length} versement(s))
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setContributeFundId(t.id);
+                            setContributeAmountInput(String(t.emergencyFund?.minimumAmount || 1000));
+                          }}
+                          className="px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs cursor-pointer flex-shrink-0"
+                        >
+                          Contribuer à la caisse
+                        </button>
+                      </div>
+                    )}
+
+                    {/* Rich Creator Management Panel */}
+                    {t.isCreator && isOpen && (
+                      <div className="pt-3 border-t border-slate-100 flex flex-col gap-4">
+                        {/* Quick owner toolbar */}
+                        <div className="flex flex-wrap items-center gap-2 bg-slate-50 p-3 rounded-2xl">
+                          <button
+                            type="button"
+                            onClick={() => (editingId === t.id ? setEditingId(null) : startEdit(t))}
+                            className="px-3 py-1.5 rounded-lg text-xs font-bold bg-white border border-slate-200 text-slate-800 hover:bg-slate-100 cursor-pointer flex items-center gap-1"
+                          >
+                            <span className="material-symbols-outlined text-[15px]">edit</span>
+                            <span>Modifier paramètres</span>
+                          </button>
+
                           <button
                             type="button"
                             disabled={busyAction !== null}
                             onClick={() =>
                               runManageAction(
                                 t.id,
-                                {
-                                  action: "update_details",
-                                  title: editTitle,
-                                  description: editDescription || null,
-                                  limitTime: editLimitTime,
-                                  fineAmountPerPeriod: Number(editFineInput || "0"),
-                                  maxSlots: editMaxSlots.trim() ? Number(editMaxSlots) : null,
-                                },
-                                `${t.id}-save-edit`,
-                                "Paramètres mis à jour !",
+                                { action: "toggle_pause" },
+                                `${t.id}-pause`,
+                                t.isPaused ? "Cotisation relancée." : "Cotisation mise en pause.",
                               )
                             }
-                            className="px-4 py-1.5 rounded-lg bg-emerald-700 text-white text-xs font-bold hover:bg-emerald-800 cursor-pointer"
+                            className="px-3 py-1.5 rounded-lg text-xs font-bold bg-white border border-slate-200 text-slate-800 hover:bg-slate-100 cursor-pointer flex items-center gap-1"
                           >
-                            Enregistrer
+                            <span className="material-symbols-outlined text-[15px]">
+                              {t.isPaused ? "play_arrow" : "pause"}
+                            </span>
+                            <span>{t.isPaused ? "Reprendre" : "Mettre en pause"}</span>
                           </button>
+
+                          <button
+                            type="button"
+                            disabled={busyAction !== null}
+                            onClick={() =>
+                              runManageAction(
+                                t.id,
+                                { action: "toggle_lock" },
+                                `${t.id}-lock`,
+                                t.isLocked ? "Inscriptions déverrouillées." : "Inscriptions verrouillées.",
+                              )
+                            }
+                            className="px-3 py-1.5 rounded-lg text-xs font-bold bg-white border border-slate-200 text-slate-800 hover:bg-slate-100 cursor-pointer flex items-center gap-1"
+                          >
+                            <span className="material-symbols-outlined text-[15px]">
+                              {t.isLocked ? "lock_open" : "lock"}
+                            </span>
+                            <span>{t.isLocked ? "Ouvrir inscriptions" : "Fermer inscriptions"}</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            disabled={busyAction !== null || orderedSlots.length < 2}
+                            onClick={() => {
+                              if (!window.confirm("Effectuer un tirage au sort aléatoire de l'ordre de bouffe ?")) return;
+                              runManageAction(
+                                t.id,
+                                { action: "shuffle_order" },
+                                `${t.id}-shuffle`,
+                                "Tirage au sort effectué et membres notifiés !",
+                              );
+                            }}
+                            className="px-3 py-1.5 rounded-lg text-xs font-bold bg-emerald-700 text-white hover:bg-emerald-800 cursor-pointer disabled:opacity-40 flex items-center gap-1"
+                          >
+                            <span className="material-symbols-outlined text-[15px]">casino</span>
+                            <span>Tirage au sort</span>
+                          </button>
+
+                          {/* Transfer Ownership Button (Section 11) */}
+                          <button
+                            type="button"
+                            onClick={() => setTransferTontineId(t.id)}
+                            className="px-3 py-1.5 rounded-lg text-xs font-bold bg-white border border-amber-300 text-amber-900 hover:bg-amber-50 cursor-pointer flex items-center gap-1"
+                          >
+                            <span className="material-symbols-outlined text-[15px]">swap_horiz</span>
+                            <span>Transférer la gestion</span>
+                          </button>
+
+                          {/* Restart Closed Cycle Button (Section 12.2) */}
+                          {t.status === "CLOSED" && (
+                            <button
+                              type="button"
+                              disabled={busyAction !== null}
+                              onClick={() => {
+                                if (!window.confirm("Relancer un nouveau cycle pour cette cotisation fermée ?")) return;
+                                runManageAction(
+                                  t.id,
+                                  { action: "restart_cycle" },
+                                  `${t.id}-restart`,
+                                  "Nouveau cycle créé avec succès !",
+                                );
+                              }}
+                              className="px-3 py-1.5 rounded-lg text-xs font-bold bg-emerald-800 text-white hover:bg-emerald-900 cursor-pointer flex items-center gap-1"
+                            >
+                              <span className="material-symbols-outlined text-[15px]">restart_alt</span>
+                              <span>Relancer nouveau cycle</span>
+                            </button>
+                          )}
+
+                          {/* Safe Delete Session (Section 12.1) */}
+                          {t.status === "CLOSED" && (
+                            <button
+                              type="button"
+                              disabled={busyAction !== null}
+                              onClick={() => {
+                                if (!window.confirm("Supprimer définitivement cette cotisation fermée ?")) return;
+                                runManageAction(
+                                  t.id,
+                                  { action: "delete_session" },
+                                  `${t.id}-delete`,
+                                  "Cotisation supprimée.",
+                                );
+                              }}
+                              className="px-3 py-1.5 rounded-lg text-xs font-bold bg-red-600 text-white hover:bg-red-700 cursor-pointer flex items-center gap-1"
+                            >
+                              <span className="material-symbols-outlined text-[15px]">delete</span>
+                              <span>Supprimer</span>
+                            </button>
+                          )}
+
+                          {isApprovedAdmin && (
+                            <button
+                              type="button"
+                              disabled={busyAction !== null}
+                              onClick={() =>
+                                runManageAction(
+                                  t.id,
+                                  { action: "regenerate_token" },
+                                  `${t.id}-regen`,
+                                  "Nouveau lien d'invitation généré !",
+                                )
+                              }
+                              className="px-3 py-1.5 rounded-lg text-xs font-bold bg-amber-50 border border-amber-300 text-amber-900 hover:bg-amber-100 cursor-pointer flex items-center gap-1"
+                            >
+                              <span className="material-symbols-outlined text-[15px]">refresh</span>
+                              <span>Régénérer lien</span>
+                            </button>
+                          )}
+                        </div>
+
+                        {/* Cycle Status controls */}
+                        <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-50 p-3 rounded-2xl">
+                          <span className="text-xs font-bold text-slate-700">Statut du cycle :</span>
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            {(["DRAFT", "DRAWING", "ACTIVE", "CLOSED"] as const).map((st) => (
+                              <button
+                                key={st}
+                                type="button"
+                                disabled={busyAction !== null || t.status === st}
+                                onClick={() =>
+                                  runManageAction(
+                                    t.id,
+                                    { action: "set_status", status: st },
+                                    `${t.id}-${st}`,
+                                    "Statut du cycle mis à jour.",
+                                  )
+                                }
+                                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer transition-colors ${t.status === st
+                                    ? "bg-emerald-700 text-white"
+                                    : "bg-white border border-slate-200 text-slate-700 hover:bg-slate-100"
+                                  }`}
+                              >
+                                {st === "DRAFT"
+                                  ? "Préparation"
+                                  : st === "DRAWING"
+                                    ? "Tirage"
+                                    : st === "ACTIVE"
+                                      ? "Actif"
+                                      : "Clôturé"}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+
+                        {/* Inline Settings Editor */}
+                        {editingId === t.id && (
+                          <div className="p-4 rounded-2xl border-2 border-emerald-200 bg-emerald-50/30 flex flex-col gap-3">
+                            <h4 className="text-xs font-bold text-emerald-950 uppercase">Modifier les paramètres</h4>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                              <div className="flex flex-col gap-1 sm:col-span-2">
+                                <label className="text-[11px] font-bold text-slate-700">Titre</label>
+                                <input
+                                  type="text"
+                                  value={editTitle}
+                                  onChange={(e) => setEditTitle(e.target.value)}
+                                  className="border-2 border-emerald-600 rounded-xl px-3 py-2 text-xs bg-white"
+                                />
+                              </div>
+                              <div className="flex flex-col gap-1 sm:col-span-2">
+                                <label className="text-[11px] font-bold text-slate-700">Description / Règlement interne</label>
+                                <textarea
+                                  rows={2}
+                                  value={editDescription}
+                                  onChange={(e) => setEditDescription(e.target.value)}
+                                  className="border-2 border-emerald-600 rounded-xl px-3 py-2 text-xs bg-white"
+                                />
+                              </div>
+                              <div className="flex flex-col gap-1">
+                                <label className="text-[11px] font-bold text-slate-700">Heure limite</label>
+                                <input
+                                  type="time"
+                                  value={editLimitTime}
+                                  onChange={(e) => setEditLimitTime(e.target.value)}
+                                  className="border-2 border-emerald-600 rounded-xl px-3 py-2 text-xs bg-white"
+                                />
+                              </div>
+                              <div className="flex flex-col gap-1">
+                                <label className="text-[11px] font-bold text-slate-700">Amende retard (FCFA)</label>
+                                <input
+                                  type="text"
+                                  inputMode="numeric"
+                                  value={editFineInput}
+                                  onChange={(e) => setEditFineInput(sanitizeNumericInput(e.target.value))}
+                                  className="border-2 border-emerald-600 rounded-xl px-3 py-2 text-xs bg-white"
+                                />
+                              </div>
+                              <div className="flex flex-col gap-1">
+                                <label className="text-[11px] font-bold text-slate-700">Places max</label>
+                                <input
+                                  type="text"
+                                  inputMode="numeric"
+                                  value={editMaxSlots}
+                                  onChange={(e) => setEditMaxSlots(sanitizeNumericInput(e.target.value))}
+                                  placeholder="Illimité"
+                                  className="border-2 border-emerald-600 rounded-xl px-3 py-2 text-xs bg-white"
+                                />
+                              </div>
+                            </div>
+                            <div className="flex justify-end gap-2">
+                              <button
+                                type="button"
+                                onClick={() => setEditingId(null)}
+                                className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-bold text-slate-700 cursor-pointer"
+                              >
+                                Annuler
+                              </button>
+                              <button
+                                type="button"
+                                disabled={busyAction !== null}
+                                onClick={() =>
+                                  runManageAction(
+                                    t.id,
+                                    {
+                                      action: "update_details",
+                                      title: editTitle,
+                                      description: editDescription || null,
+                                      limitTime: editLimitTime,
+                                      fineAmountPerPeriod: Number(editFineInput || "0"),
+                                      maxSlots: editMaxSlots.trim() ? Number(editMaxSlots) : null,
+                                    },
+                                    `${t.id}-save-edit`,
+                                    "Paramètres mis à jour !",
+                                  )
+                                }
+                                className="px-4 py-1.5 rounded-lg bg-emerald-700 text-white text-xs font-bold hover:bg-emerald-800 cursor-pointer"
+                              >
+                                Enregistrer
+                              </button>
+                            </div>
+                          </div>
+                        )}
+
+                        {/* Broadcast message to all members */}
+                        <div className="p-3.5 rounded-2xl border border-slate-200 bg-slate-50/70 flex flex-col gap-2">
+                          <h4 className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+                            <span className="material-symbols-outlined text-[16px] text-emerald-700">campaign</span>
+                            <span>Envoyer une annonce à tous les membres</span>
+                          </h4>
+                          <div className="flex flex-col sm:flex-row gap-2">
+                            <input
+                              type="text"
+                              value={broadcastMessage}
+                              onChange={(e) => setBroadcastMessage(e.target.value)}
+                              placeholder="Ex: Rappel de cotisation avant dimanche 18h30..."
+                              className="flex-1 border-2 border-emerald-600 rounded-xl px-3 py-2 text-xs bg-white"
+                            />
+                            <button
+                              type="button"
+                              disabled={busyAction !== null || broadcastMessage.trim().length < 3}
+                              onClick={() =>
+                                runManageAction(
+                                  t.id,
+                                  { action: "broadcast_members", message: broadcastMessage.trim() },
+                                  `${t.id}-broadcast`,
+                                  "Annonce envoyée à tous les membres !",
+                                )
+                              }
+                              className="px-4 py-2 rounded-xl bg-emerald-700 text-white text-xs font-bold hover:bg-emerald-800 cursor-pointer disabled:opacity-40"
+                            >
+                              Envoyer
+                            </button>
+                          </div>
+                        </div>
+
+                        {/* Pending Join Requests */}
+                        {pendingMembers.length > 0 && (
+                          <div className="flex flex-col gap-2">
+                            <h4 className="text-xs font-bold text-amber-800 uppercase">
+                              Demandes d&apos;entrée en attente ({pendingMembers.length})
+                            </h4>
+                            {pendingMembers.map((m) => (
+                              <div
+                                key={m.id}
+                                className="p-3 rounded-xl border border-amber-200 bg-amber-50/50 flex items-center justify-between gap-2"
+                              >
+                                <div>
+                                  <p className="text-xs font-bold text-slate-900">{m.userName}</p>
+                                  {m.userPhone && (
+                                    <p className="text-[11px] text-slate-500">{m.userPhone}</p>
+                                  )}
+                                </div>
+                                <div className="flex items-center gap-1.5">
+                                  <button
+                                    type="button"
+                                    disabled={busyAction !== null}
+                                    onClick={() =>
+                                      runManageAction(
+                                        t.id,
+                                        { action: "decide_membership", membershipId: m.id, decision: "APPROVED" },
+                                        `app-${m.id}`,
+                                        `${m.userName} a été accepté(e) !`,
+                                      )
+                                    }
+                                    className="px-3 py-1.5 rounded-lg bg-emerald-700 text-white text-xs font-bold hover:bg-emerald-800 cursor-pointer"
+                                  >
+                                    Accepter
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={busyAction !== null}
+                                    onClick={() =>
+                                      runManageAction(
+                                        t.id,
+                                        { action: "decide_membership", membershipId: m.id, decision: "REJECTED" },
+                                        `rej-${m.id}`,
+                                        "Demande refusée.",
+                                      )
+                                    }
+                                    className="px-3 py-1.5 rounded-lg bg-red-50 border border-red-200 text-red-700 text-xs font-bold hover:bg-red-100 cursor-pointer"
+                                  >
+                                    Refuser
+                                  </button>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+
+                        {/* Approved members & payout positions with manual reorder + remove */}
+                        <div className="flex flex-col gap-2">
+                          <h4 className="text-xs font-bold text-slate-700 uppercase">
+                            Membres &amp; Ordre de bouffe ({orderedSlots.length} place(s))
+                          </h4>
+                          <div className="flex flex-col divide-y divide-slate-100 border border-slate-100 rounded-xl overflow-hidden">
+                            {orderedSlots.map((s, idx) => (
+                              <div
+                                key={s.id}
+                                className="px-3.5 py-2.5 flex items-center justify-between gap-2 bg-white text-xs"
+                              >
+                                <div className="flex items-center gap-2.5 min-w-0">
+                                  <span className="w-6 h-6 rounded-full bg-emerald-100 text-emerald-900 font-bold flex items-center justify-center text-[11px] flex-shrink-0">
+                                    {s.officialPosition ?? idx + 1}
+                                  </span>
+                                  <div className="min-w-0">
+                                    <span className="font-semibold text-slate-900 block truncate">
+                                      {s.beneficiaryName}
+                                    </span>
+                                    <span className="text-[11px] text-slate-400">
+                                      {s.membership.userPhone || s.membership.userName}
+                                    </span>
+                                  </div>
+                                </div>
+
+                                <div className="flex items-center gap-1 flex-shrink-0">
+                                  <button
+                                    type="button"
+                                    disabled={busyAction !== null || idx === 0}
+                                    onClick={() => moveSlotOrder(t, s.id, -1)}
+                                    className="w-7 h-7 rounded-lg border border-slate-200 flex items-center justify-center text-slate-600 hover:bg-slate-50 disabled:opacity-30 cursor-pointer"
+                                    title="Monter dans l'ordre"
+                                  >
+                                    <span className="material-symbols-outlined text-[16px]">arrow_upward</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={busyAction !== null || idx === orderedSlots.length - 1}
+                                    onClick={() => moveSlotOrder(t, s.id, 1)}
+                                    className="w-7 h-7 rounded-lg border border-slate-200 flex items-center justify-center text-slate-600 hover:bg-slate-50 disabled:opacity-30 cursor-pointer"
+                                    title="Descendre dans l'ordre"
+                                  >
+                                    <span className="material-symbols-outlined text-[16px]">arrow_downward</span>
+                                  </button>
+                                  {s.membership.userId !== currentUserId && (
+                                    <button
+                                      type="button"
+                                      disabled={busyAction !== null}
+                                      onClick={() => {
+                                        if (!window.confirm(`Retirer ${s.membership.userName} de cette cotisation ?`)) return;
+                                        runManageAction(
+                                          t.id,
+                                          { action: "remove_member", membershipId: s.membership.id },
+                                          `rem-${s.membership.id}`,
+                                          `${s.membership.userName} a été retiré(e).`,
+                                        );
+                                      }}
+                                      className="w-7 h-7 rounded-lg border border-red-200 bg-red-50 flex items-center justify-center text-red-700 hover:bg-red-100 cursor-pointer"
+                                      title="Retirer ce membre"
+                                    >
+                                      <span className="material-symbols-outlined text-[15px]">person_remove</span>
+                                    </button>
+                                  )}
+                                </div>
+                              </div>
+                            ))}
+                          </div>
                         </div>
                       </div>
                     )}
-
-                    {/* Broadcast message to all members */}
-                    <div className="p-3.5 rounded-2xl border border-slate-200 bg-slate-50/70 flex flex-col gap-2">
-                      <h4 className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
-                        <span className="material-symbols-outlined text-[16px] text-emerald-700">campaign</span>
-                        <span>Envoyer une annonce à tous les membres</span>
-                      </h4>
-                      <div className="flex flex-col sm:flex-row gap-2">
-                        <input
-                          type="text"
-                          value={broadcastMessage}
-                          onChange={(e) => setBroadcastMessage(e.target.value)}
-                          placeholder="Ex: Rappel de cotisation avant dimanche 18h30..."
-                          className="flex-1 border-2 border-emerald-600 rounded-xl px-3 py-2 text-xs bg-white"
-                        />
-                        <button
-                          type="button"
-                          disabled={busyAction !== null || broadcastMessage.trim().length < 3}
-                          onClick={() =>
-                            runManageAction(
-                              t.id,
-                              { action: "broadcast_members", message: broadcastMessage.trim() },
-                              `${t.id}-broadcast`,
-                              "Annonce envoyée à tous les membres !",
-                            )
-                          }
-                          className="px-4 py-2 rounded-xl bg-emerald-700 text-white text-xs font-bold hover:bg-emerald-800 cursor-pointer disabled:opacity-40"
-                        >
-                          Envoyer
-                        </button>
-                      </div>
-                    </div>
-
-                    {/* Pending Join Requests */}
-                    {pendingMembers.length > 0 && (
-                      <div className="flex flex-col gap-2">
-                        <h4 className="text-xs font-bold text-amber-800 uppercase">
-                          Demandes d&apos;entrée en attente ({pendingMembers.length})
-                        </h4>
-                        {pendingMembers.map((m) => (
-                          <div
-                            key={m.id}
-                            className="p-3 rounded-xl border border-amber-200 bg-amber-50/50 flex items-center justify-between gap-2"
-                          >
-                            <div>
-                              <p className="text-xs font-bold text-slate-900">{m.userName}</p>
-                              {m.userPhone && (
-                                <p className="text-[11px] text-slate-500">{m.userPhone}</p>
-                              )}
-                            </div>
-                            <div className="flex items-center gap-1.5">
-                              <button
-                                type="button"
-                                disabled={busyAction !== null}
-                                onClick={() =>
-                                  runManageAction(
-                                    t.id,
-                                    { action: "decide_membership", membershipId: m.id, decision: "APPROVED" },
-                                    `app-${m.id}`,
-                                    `${m.userName} a été accepté(e) !`,
-                                  )
-                                }
-                                className="px-3 py-1.5 rounded-lg bg-emerald-700 text-white text-xs font-bold hover:bg-emerald-800 cursor-pointer"
-                              >
-                                Accepter
-                              </button>
-                              <button
-                                type="button"
-                                disabled={busyAction !== null}
-                                onClick={() =>
-                                  runManageAction(
-                                    t.id,
-                                    { action: "decide_membership", membershipId: m.id, decision: "REJECTED" },
-                                    `rej-${m.id}`,
-                                    "Demande refusée.",
-                                  )
-                                }
-                                className="px-3 py-1.5 rounded-lg bg-red-50 border border-red-200 text-red-700 text-xs font-bold hover:bg-red-100 cursor-pointer"
-                              >
-                                Refuser
-                              </button>
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-
-                    {/* Approved members & payout positions with manual reorder + remove */}
-                    <div className="flex flex-col gap-2">
-                      <h4 className="text-xs font-bold text-slate-700 uppercase">
-                        Membres &amp; Ordre de bouffe ({orderedSlots.length} place(s))
-                      </h4>
-                      <div className="flex flex-col divide-y divide-slate-100 border border-slate-100 rounded-xl overflow-hidden">
-                        {orderedSlots.map((s, idx) => (
-                          <div
-                            key={s.id}
-                            className="px-3.5 py-2.5 flex items-center justify-between gap-2 bg-white text-xs"
-                          >
-                            <div className="flex items-center gap-2.5 min-w-0">
-                              <span className="w-6 h-6 rounded-full bg-emerald-100 text-emerald-900 font-bold flex items-center justify-center text-[11px] flex-shrink-0">
-                                {s.officialPosition ?? idx + 1}
-                              </span>
-                              <div className="min-w-0">
-                                <span className="font-semibold text-slate-900 block truncate">
-                                  {s.beneficiaryName}
-                                </span>
-                                <span className="text-[11px] text-slate-400">
-                                  {s.membership.userPhone || s.membership.userName}
-                                </span>
-                              </div>
-                            </div>
-
-                            <div className="flex items-center gap-1 flex-shrink-0">
-                              <button
-                                type="button"
-                                disabled={busyAction !== null || idx === 0}
-                                onClick={() => moveSlotOrder(t, s.id, -1)}
-                                className="w-7 h-7 rounded-lg border border-slate-200 flex items-center justify-center text-slate-600 hover:bg-slate-50 disabled:opacity-30 cursor-pointer"
-                                title="Monter dans l'ordre"
-                              >
-                                <span className="material-symbols-outlined text-[16px]">arrow_upward</span>
-                              </button>
-                              <button
-                                type="button"
-                                disabled={busyAction !== null || idx === orderedSlots.length - 1}
-                                onClick={() => moveSlotOrder(t, s.id, 1)}
-                                className="w-7 h-7 rounded-lg border border-slate-200 flex items-center justify-center text-slate-600 hover:bg-slate-50 disabled:opacity-30 cursor-pointer"
-                                title="Descendre dans l'ordre"
-                              >
-                                <span className="material-symbols-outlined text-[16px]">arrow_downward</span>
-                              </button>
-                              {s.membership.userId !== currentUserId && (
-                                <button
-                                  type="button"
-                                  disabled={busyAction !== null}
-                                  onClick={() => {
-                                    if (!window.confirm(`Retirer ${s.membership.userName} de cette cotisation ?`)) return;
-                                    runManageAction(
-                                      t.id,
-                                      { action: "remove_member", membershipId: s.membership.id },
-                                      `rem-${s.membership.id}`,
-                                      `${s.membership.userName} a été retiré(e).`,
-                                    );
-                                  }}
-                                  className="w-7 h-7 rounded-lg border border-red-200 bg-red-50 flex items-center justify-center text-red-700 hover:bg-red-100 cursor-pointer"
-                                  title="Retirer ce membre"
-                                >
-                                  <span className="material-symbols-outlined text-[15px]">person_remove</span>
-                                </button>
-                              )}
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  </div>
-                )}
-              </section>
-            );
-          })}
-        </div>
+                  </section>
+                );
+              })}
+            </div>
+          )}
+        </>
       )}
-    </>
-  )}
 
       {/* ── Onglet Personnes Cautionnées (Engagements de Garant) ── */}
       {activeTab === "GUARANTEED_MEMBERS" && (
