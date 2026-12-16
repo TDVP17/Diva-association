@@ -340,19 +340,19 @@ export async function evaluateUserLoanEligibility(userId: string): Promise<LoanE
   if (user?.isBanned) {
     reasons.push("Votre compte est actuellement suspendu.");
   }
+  if (!hasActivePublicParticipation) {
+    reasons.push(
+      "Vous devez intégrer et être actif dans au moins une cotisation publique en cours avant de pouvoir demander un prêt.",
+    );
+  }
   if (!hasFourStars) {
     reasons.push(
-      "4 étoiles requises pour débloquer les prêts d'urgence (obtenues en terminant un cycle complet de cotisation publique sans amende).",
+      "4 étoiles requises pour débloquer les prêts d'urgence (obtenues après 6 mois de cotisation sans amendes).",
     );
   }
   if (!hasNoActiveFines) {
     reasons.push(
       `Vous avez ${unpaidFinesCount} amende(s) impayée(s). Toute amende active bloque l'accès aux prêts.`,
-    );
-  }
-  if (!hasFourStars && !hasActivePublicParticipation) {
-    reasons.push(
-      "Vous devez participer à au moins une cotisation publique active DIVA Asso.",
     );
   }
   if (!hasFourStars && !hasUnpaidOutSlots) {
@@ -377,6 +377,7 @@ export async function evaluateUserLoanEligibility(userId: string): Promise<LoanE
 
   const eligible =
     !user?.isBanned &&
+    hasActivePublicParticipation &&
     hasFourStars &&
     hasNoActiveFines &&
     !hasOverdueLoan &&
@@ -661,7 +662,7 @@ export async function runLoanPenaltySweep(now: Date = new Date()) {
             actionUrl: "/loans",
           },
         ],
-      }).catch(() => {});
+      }).catch(() => { });
 
       if (loan.user.email) {
         const subject = `Rappel de remboursement de votre prêt (${formatXAF(remaining)})`;
@@ -674,7 +675,7 @@ export async function runLoanPenaltySweep(now: Date = new Date()) {
           recipientName: loan.user.name,
           lang: loan.user.preferredLang === "en" ? "en" : "fr",
         });
-        await sendEmailSafe(loan.user.email, subject, html).catch(() => {});
+        await sendEmailSafe(loan.user.email, subject, html).catch(() => { });
       }
       day20RemindersSent += 1;
     }
@@ -703,7 +704,7 @@ export async function runLoanPenaltySweep(now: Date = new Date()) {
             actionUrl: "/wallet",
           },
         ],
-      }).catch(() => {});
+      }).catch(() => { });
       notifiedCount += 1;
     }
   }

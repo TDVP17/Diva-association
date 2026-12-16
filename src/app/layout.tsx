@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
+import { cookies } from "next/headers";
 import { Inter } from "next/font/google";
 import "./globals.css";
 import { RegisterServiceWorker } from "@/components/register-service-worker";
 import { CookieConsent } from "@/components/cookie-consent";
 import { getLang } from "@/lib/i18n/get-lang";
+import { THEME_COOKIE } from "@/lib/theme";
 
 const inter = Inter({
   variable: "--font-inter",
@@ -53,8 +55,19 @@ export const metadata: Metadata = {
 
 export default async function RootLayout({ children }: LayoutProps<"/">) {
   const lang = await getLang();
+  let isDark = false;
+  try {
+    const store = await cookies();
+    isDark = store.get(THEME_COOKIE)?.value === "dark";
+  } catch {
+    isDark = false;
+  }
   return (
-    <html lang={lang} className={`${inter.variable} h-full antialiased`}>
+    <html
+      lang={lang}
+      suppressHydrationWarning
+      className={`${inter.variable} h-full antialiased${isDark ? " dark" : ""}`}
+    >
       <head>
         {/* Speeds up the icon-font fetch below (DNS+TLS ahead of the actual
             request) — without this, dozens of material-symbols-outlined
@@ -75,6 +88,23 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
         <script
           dangerouslySetInnerHTML={{
             __html: `
+              (function() {
+                try {
+                  var m = localStorage.getItem('diva_theme');
+                  if (m !== 'dark' && m !== 'light') {
+                    var cm = document.cookie.match(/(?:^|;\\s*)diva_theme=(dark|light)/);
+                    if (cm) m = cm[1];
+                  }
+                  if (m === 'dark') {
+                    document.documentElement.classList.add('dark');
+                    document.documentElement.style.colorScheme = 'dark';
+                    document.cookie = 'diva_theme=dark; path=/; max-age=31536000; SameSite=Lax';
+                  } else if (m === 'light') {
+                    document.documentElement.classList.remove('dark');
+                    document.documentElement.style.colorScheme = 'light';
+                  }
+                } catch (e) {}
+              })();
               window.__deferredInstallPrompt = null;
               window.addEventListener('beforeinstallprompt', function(e) {
                 e.preventDefault();

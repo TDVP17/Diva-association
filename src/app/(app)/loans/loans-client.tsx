@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { formatXAF } from "@/lib/format-currency";
 import { LoadingSpinner } from "@/components/loading-spinner";
 import { getOperatorInfo, detectMobileMoneyProvider } from "@/lib/mobile-money-provider";
@@ -102,16 +103,22 @@ export function LoansClient({
   const [repayPhone, setRepayPhone] = useState(userPhone);
   const [repayingId, setRepayingId] = useState<string | null>(null);
   const [directPendingMsg, setDirectPendingMsg] = useState<string | null>(null);
-  const [nowTick, setNowTick] = useState(() => Date.now());
+  const [nowTick, setNowTick] = useState<number | null>(null);
 
   const pendingLoans = loans.filter((l) => l.status === "PENDING_ADMIN");
-  const activeLoans = loans.filter((l) => l.status === "ACTIVE" || l.status === "OVERDUE");
+  const activeLoans = [...loans.filter((l) => l.status === "ACTIVE" || l.status === "OVERDUE")].sort(
+    (a, b) => new Date(a.dueDate).getTime() - new Date(b.dueDate).getTime(),
+  );
   const repayModalLoan = loans.find((l) => l.id === repayLoanId) || null;
 
   useEffect(() => {
-    if (activeLoans.length === 0) return;
+    const t0 = setTimeout(() => setNowTick(Date.now()), 0);
+    if (activeLoans.length === 0) return () => clearTimeout(t0);
     const interval = setInterval(() => setNowTick(Date.now()), 1000);
-    return () => clearInterval(interval);
+    return () => {
+      clearTimeout(t0);
+      clearInterval(interval);
+    };
   }, [activeLoans.length]);
 
   const simulatedInterest = Math.round(typedAmount * 0.15);
@@ -388,12 +395,12 @@ export function LoansClient({
       {/* Active Loan Countdowns & Action Buttons (Modal-driven repayment + Other loan trigger) */}
       {activeLoans.map((activeLoan) => {
         const dueMs = new Date(activeLoan.dueDate).getTime();
-        const remainingMs = Math.max(0, dueMs - nowTick);
+        const remainingMs = nowTick !== null ? Math.max(0, dueMs - nowTick) : 0;
         const days = Math.floor(remainingMs / (24 * 60 * 60 * 1000));
         const hours = Math.floor((remainingMs % (24 * 60 * 60 * 1000)) / (60 * 60 * 1000));
         const mins = Math.floor((remainingMs % (60 * 60 * 1000)) / (60 * 1000));
         const secs = Math.floor((remainingMs % (60 * 1000)) / 1000);
-        const isOverdue = activeLoan.status === "OVERDUE" || remainingMs === 0;
+        const isOverdue = activeLoan.status === "OVERDUE" || (nowTick !== null && remainingMs === 0);
 
         return (
           <div
@@ -423,7 +430,9 @@ export function LoansClient({
               <div className="text-right bg-slate-900 text-white px-2.5 py-1.5 rounded-xl flex-shrink-0">
                 <span className="text-[9px] uppercase text-emerald-300 block font-bold">Temps restant</span>
                 <span className="font-mono text-xs font-extrabold">
-                  {days}j {String(hours).padStart(2, "0")}h {String(mins).padStart(2, "0")}m {String(secs).padStart(2, "0")}s
+                  {nowTick !== null
+                    ? `${days}j ${String(hours).padStart(2, "0")}h ${String(mins).padStart(2, "0")}m ${String(secs).padStart(2, "0")}s`
+                    : "--j --h --m --s"}
                 </span>
               </div>
             </div>
@@ -499,9 +508,22 @@ export function LoansClient({
             Effectuer un autre prêt {eligibility.eligible && maxAllowed >= 1_000 ? `(reste ${formatXAF(maxAllowed)})` : ""}
           </button>
           {(!eligibility.eligible || maxAllowed < 1_000) && (
-            <p className="text-[11px] text-amber-800 px-1 font-medium">
-              {eligibility.reasons[0] || "Votre plafond d'emprunt est actuellement entièrement utilisé."}
-            </p>
+            <div className="flex flex-col gap-2">
+              <p className="text-[11px] text-amber-800 px-1 font-medium">
+                {!eligibility.hasActivePublicParticipation
+                  ? "Pour emprunter, vous devez d'abord intégrer une cotisation publique en cours."
+                  : eligibility.reasons[0] || "Votre plafond d'emprunt est actuellement entièrement utilisé."}
+              </p>
+              {!eligibility.hasActivePublicParticipation && (
+                <Link
+                  href="/sessions"
+                  className="inline-flex items-center justify-center gap-1.5 py-2.5 px-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs shadow-xs transition-colors"
+                >
+                  <span className="material-symbols-outlined text-[16px]">groups</span>
+                  <span>{lang === "fr" ? "Voir les tontines" : "View tontines"}</span>
+                </Link>
+              )}
+            </div>
           )}
         </div>
       )}
@@ -510,13 +532,28 @@ export function LoansClient({
       {activeLoans.length === 0 && pendingLoans.length === 0 && (
         <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/80 shadow-sm flex flex-col gap-4">
           {!eligibility.eligible || maxAllowed < 1_000 ? (
-            <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-950 flex items-center gap-3">
-              <span className="material-symbols-outlined text-amber-700 text-[22px] flex-shrink-0">lock</span>
-              <p className="text-xs text-amber-900 font-medium">
-                {eligibility.stars < 4
-                  ? "Prêt non disponible : vous devez avoir au moins 4 étoiles pour demander un prêt d'urgence."
-                  : eligibility.reasons[0] || "Prêt non disponible actuellement sur votre compte."}
-              </p>
+            <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-950 flex flex-col gap-3">
+              <div className="flex items-start gap-3">
+                <span className="material-symbols-outlined text-amber-700 text-[22px] flex-shrink-0">lock</span>
+                <p className="text-xs text-amber-900 font-medium leading-relaxed">
+                  {!eligibility.hasActivePublicParticipation
+                    ? lang === "fr"
+                      ? "Prêt non disponible : même avec 4 étoiles ou plus, vous devez intégrer et être actif dans une cotisation publique en cours avant de pouvoir prendre un prêt."
+                      : "Loan unavailable: even with 4+ stars, you must join and be active in an ongoing public tontine before borrowing."
+                    : eligibility.stars < 4
+                      ? "Prêt non disponible : vous devez avoir au moins 4 étoiles (obtenues après 6 mois sans amendes) pour demander un prêt d'urgence."
+                      : eligibility.reasons[0] || "Prêt non disponible actuellement sur votre compte."}
+                </p>
+              </div>
+              {!eligibility.hasActivePublicParticipation && (
+                <Link
+                  href="/sessions"
+                  className="w-full py-2.5 px-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs text-center inline-flex items-center justify-center gap-1.5 shadow-xs transition-colors"
+                >
+                  <span className="material-symbols-outlined text-[16px]">groups</span>
+                  <span>{lang === "fr" ? "Voir les tontines" : "View tontines"}</span>
+                </Link>
+              )}
             </div>
           ) : (
             <form onSubmit={handleContinue} className="flex flex-col gap-4">

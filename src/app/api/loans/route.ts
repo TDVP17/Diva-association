@@ -44,7 +44,7 @@ export async function GET() {
           },
         },
       },
-      orderBy: { createdAt: "desc" },
+      orderBy: [{ dueDate: "asc" }, { createdAt: "desc" }],
     }),
     prisma.user.findUnique({
       where: { id: userId },

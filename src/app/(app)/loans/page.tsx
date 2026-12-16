@@ -33,7 +33,7 @@ export default async function LoansPage() {
           },
         },
       },
-      orderBy: { createdAt: "desc" },
+      orderBy: [{ dueDate: "asc" }, { createdAt: "desc" }],
     }),
     prisma.user.findUnique({
       where: { id: userId },

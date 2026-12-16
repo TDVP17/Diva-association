@@ -255,11 +255,15 @@ export function WalletClient({
         "Les retraits MTN Mobile Money sont temporairement suspendus par DIVA Asso. Veuillez sélectionner un autre numéro validé.";
 
   // Live countdown ticker for active loan above Recent Operations
-  const [nowTick, setNowTick] = useState(() => Date.now());
+  const [nowTick, setNowTick] = useState<number | null>(null);
   useEffect(() => {
-    if (!activeLoan) return;
+    const t0 = setTimeout(() => setNowTick(Date.now()), 0);
+    if (!activeLoan) return () => clearTimeout(t0);
     const id = setInterval(() => setNowTick(Date.now()), 1000);
-    return () => clearInterval(id);
+    return () => {
+      clearTimeout(t0);
+      clearInterval(id);
+    };
   }, [activeLoan]);
 
   const formatNowDateTime = () =>
@@ -876,12 +880,12 @@ export function WalletClient({
       {/* ── Compte à rebours Prêt actif (en haut des Opérations récentes) ── */}
       {activeLoan && (() => {
         const dueMs = new Date(activeLoan.dueDate).getTime();
-        const remainingMs = Math.max(0, dueMs - nowTick);
+        const remainingMs = nowTick !== null ? Math.max(0, dueMs - nowTick) : 0;
         const days = Math.floor(remainingMs / (24 * 60 * 60 * 1000));
         const hours = Math.floor((remainingMs % (24 * 60 * 60 * 1000)) / (60 * 60 * 1000));
         const mins = Math.floor((remainingMs % (60 * 60 * 1000)) / (60 * 1000));
         const secs = Math.floor((remainingMs % (60 * 1000)) / 1000);
-        const isOverdue = activeLoan.status === "OVERDUE" || remainingMs === 0;
+        const isOverdue = activeLoan.status === "OVERDUE" || (nowTick !== null && remainingMs === 0);
         const dueLabel = new Date(activeLoan.dueDate).toLocaleDateString("fr-FR", {
           day: "numeric",
           month: "short",
@@ -924,7 +928,9 @@ export function WalletClient({
               <div className="bg-slate-900 text-white rounded-xl px-2.5 py-1.5 text-right flex-shrink-0">
                 <span className="text-[9px] uppercase text-emerald-300 block font-bold">Reste</span>
                 <span className="font-mono text-xs font-extrabold">
-                  {days}j {String(hours).padStart(2, "0")}h {String(mins).padStart(2, "0")}m {String(secs).padStart(2, "0")}s
+                  {nowTick !== null
+                    ? `${days}j ${String(hours).padStart(2, "0")}h ${String(mins).padStart(2, "0")}m ${String(secs).padStart(2, "0")}s`
+                    : "--j --h --m --s"}
                 </span>
               </div>
             </div>

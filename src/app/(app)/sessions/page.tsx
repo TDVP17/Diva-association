@@ -13,7 +13,6 @@ import { sessionStatusKey } from "@/lib/session-status-label";
 import { DescriptionPill } from "@/components/description-pill";
 import { FineRulePill } from "@/components/fine-rule-pill";
 import { SessionCardLink } from "./session-card-link";
-import { PotAmountBadge } from "./pot-amount-badge";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -513,7 +512,6 @@ export default async function SessionsPage() {
               const fAmount = c.fineAmountPerPeriod ?? fallback?.fineAmountPerPeriod ?? 500;
               const fInterval = c.fineIntervalHours ?? fallback?.fineIntervalHours ?? 24;
               const lTime = c.limitTime || "18:30";
-              const pot = Math.round(c.totalSlots * (c.amount + 0.25 * (c.fee ?? 0)));
 
               return (
                 <SessionCardLink
@@ -616,7 +614,6 @@ export default async function SessionsPage() {
                     </div>
 
                     <div className="flex items-center justify-between gap-1.5 flex-wrap pt-0.5">
-                      <PotAmountBadge potAmount={pot} label={t("totalPotToEat")} />
                       <FineRulePill
                         fineAmount={fAmount}
                         fineIntervalHours={fInterval}
