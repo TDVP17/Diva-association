@@ -18,6 +18,8 @@ import { formatXAF } from "@/lib/format-currency";
 import { creditWalletTx } from "@/lib/wallet-ledger";
 import { computeAccruedLoanPenalty, deductActiveLoansFromPayoutTx } from "@/lib/loans";
 import { calculateAdditionalFeeSplit } from "@/lib/private-tontine-finance";
+import { enforceCycleCompletionForSession } from "@/lib/cycle-fines-lifecycle";
+import { getWalletFlexibleUsageNote } from "@/lib/wallet-credit-notice";
 
 const bodySchema = z.object({
   payoutClaimId: z.string().min(1),
@@ -315,8 +317,8 @@ export async function POST(request: Request) {
   const walletNote =
     channel === "WALLET"
       ? lang === "fr"
-        ? `\nVotre Portefeuille DIVA Asso a été rechargé automatiquement de ${formatXAF(finalNetPayout)}. Vous pouvez retirer votre argent à tout moment, ou laisser une partie dans votre portefeuille pour cotiser sans payer de frais Orange ou MTN.`
-        : `\nYour DIVA Asso Wallet was automatically credited with ${formatXAF(finalNetPayout)}. You can withdraw at any time, or keep part of it to pay future contributions with 0% Orange/MTN fees.`
+        ? `\nVotre Portefeuille DIVA Asso a été rechargé automatiquement de ${formatXAF(finalNetPayout)}. ${getWalletFlexibleUsageNote(lang)}`
+        : `\nYour DIVA Asso Wallet was automatically credited with ${formatXAF(finalNetPayout)}. ${getWalletFlexibleUsageNote(lang)}`
       : "";
   const releaseMsg = `${baseReleaseMsg}${loanNote}${walletNote}`;
 
@@ -473,6 +475,8 @@ export async function POST(request: Request) {
     },
     request,
   });
+
+  await enforceCycleCompletionForSession(claim.tontineSessionId).catch(() => {});
 
   return NextResponse.json({
     pot,

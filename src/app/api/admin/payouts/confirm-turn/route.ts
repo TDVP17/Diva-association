@@ -12,6 +12,7 @@ import { renderBrandedEmailHtml } from "@/lib/email/template";
 import { scheduleInAppNotifications } from "@/lib/notifications/dispatch";
 import { TONTINE_TYPE_LABELS } from "@/lib/tontine-labels";
 import { formatXAF } from "@/lib/format-currency";
+import { enforceCycleCompletionForSession } from "@/lib/cycle-fines-lifecycle";
 
 const confirmTurnSchema = z.object({
   tontineSessionId: z.string().min(1),
@@ -307,6 +308,8 @@ export async function POST(request: Request) {
     },
     request,
   });
+
+  await enforceCycleCompletionForSession(tontineSessionId).catch(() => {});
 
   return NextResponse.json({
     ok: true,

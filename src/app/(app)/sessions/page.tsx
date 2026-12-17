@@ -66,6 +66,9 @@ export default async function SessionsPage() {
     include: {
       tontineSession: {
         include: {
+          payouts: {
+            select: { membershipSlotId: true, status: true },
+          },
           memberships: {
             where: { status: "APPROVED" },
             select: { slots: { select: { id: true, officialPosition: true, ballDrawn: true } } },
@@ -88,6 +91,8 @@ export default async function SessionsPage() {
       type: m.tontineSession.type,
       startDate: m.tontineSession.startDate,
       officialPositions: allSlots.map((s) => s.officialPosition),
+      approvedSlotIds: allSlots.map((s) => s.id),
+      payouts: m.tontineSession.payouts,
     });
     if (isFinished) {
       const res = await enforceCycleCompletionForSession(m.tontineSessionId).catch(() => null);
@@ -101,6 +106,9 @@ export default async function SessionsPage() {
         include: {
           tontineSession: {
             include: {
+              payouts: {
+                select: { membershipSlotId: true, status: true },
+              },
               memberships: {
                 where: { status: "APPROVED" },
                 select: { slots: { select: { id: true, officialPosition: true, ballDrawn: true } } },

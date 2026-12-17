@@ -247,4 +247,68 @@ describe("Cycle-end fines lifecycle & joining gate", () => {
       isAutoRemovedForUnpaidFines("AUTO_REMOVED_UNPAID_FINES: Retiré automatiquement..."),
     ).toBe(true);
   });
+
+  it("waits until the last person has received a CONFIRMED full payout before marking cycle finished", async () => {
+    const startDate = new Date("2026-12-06T00:00:00.000Z");
+
+    const baseSession = {
+      id: "sess-partial",
+      title: "Tontine Complète",
+      type: "HEBDO_SUNDAY",
+      status: "ACTIVE",
+      startDate,
+      isPrivate: false,
+      privateApprovalStatus: "APPROVED",
+      softDeletedAt: null,
+      creatorId: null,
+      memberships: [
+        {
+          id: "mem-1",
+          userId: "u-1",
+          status: "APPROVED",
+          user: { id: "u-1", name: "Alice", email: "alice@test.com", preferredLang: "fr", isBanned: false },
+          slots: [{ id: "slot-1", officialPosition: 1, ballDrawn: 1, fines: [] }],
+        },
+        {
+          id: "mem-2",
+          userId: "u-2",
+          status: "APPROVED",
+          user: { id: "u-2", name: "Bob", email: "bob@test.com", preferredLang: "fr", isBanned: false },
+          slots: [{ id: "slot-2", officialPosition: 2, ballDrawn: 2, fines: [] }],
+        },
+      ],
+    };
+
+    // Even after last date (Monday Dec 14), if slot-2 only has RELEASED (partial payout), NOT finished yet
+    prismaMock.tontineSession.findUnique.mockResolvedValue({
+      ...baseSession,
+      payouts: [
+        { membershipSlotId: "slot-1", status: "CONFIRMED" },
+        { membershipSlotId: "slot-2", status: "RELEASED" },
+      ],
+    });
+
+    const partialRes = await enforceCycleCompletionForSession(
+      "sess-partial",
+      new Date("2026-12-14T08:00:00.000Z"),
+    );
+    expect(partialRes.isFinished).toBe(false);
+    expect(partialRes.retainedNotifiedCount).toBe(0);
+
+    // Once slot-2 becomes CONFIRMED (100% eaten), cycle finishes immediately & notifies members
+    prismaMock.tontineSession.findUnique.mockResolvedValue({
+      ...baseSession,
+      payouts: [
+        { membershipSlotId: "slot-1", status: "CONFIRMED" },
+        { membershipSlotId: "slot-2", status: "CONFIRMED" },
+      ],
+    });
+
+    const completedRes = await enforceCycleCompletionForSession(
+      "sess-partial",
+      new Date("2026-12-13T19:00:00.000Z"),
+    );
+    expect(completedRes.isFinished).toBe(true);
+    expect(completedRes.retainedNotifiedCount).toBe(2);
+  });
 });

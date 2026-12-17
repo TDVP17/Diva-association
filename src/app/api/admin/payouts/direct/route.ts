@@ -18,6 +18,8 @@ import { TONTINE_TYPE_LABELS } from "@/lib/tontine-labels";
 import { formatXAF } from "@/lib/format-currency";
 import { creditWalletTx } from "@/lib/wallet-ledger";
 import { deductActiveLoansFromPayoutTx } from "@/lib/loans";
+import { enforceCycleCompletionForSession } from "@/lib/cycle-fines-lifecycle";
+import { getWalletFlexibleUsageNote } from "@/lib/wallet-credit-notice";
 
 const directPayoutSchema = z.object({
   tontineSessionId: z.string().min(1),
@@ -274,13 +276,18 @@ export async function POST(request: Request) {
   });
 
   if (channel === "WALLET") {
+    const walletLang = user.preferredLang === "en" ? "en" : "fr";
+    const walletHint = getWalletFlexibleUsageNote(walletLang);
     await scheduleInAppNotifications({
       tontineSessionId,
       type: "PAYMENT_SUCCESS",
       recipients: [
         {
           userId: user.id,
-          message: `Félicitations ${user.name} ! Votre Portefeuille DIVA Asso a été rechargé de ${formatXAF(finalNetPayout)} pour votre bouffe de ${slot.beneficiaryName} (${session.title || session.type}). Vous pouvez retirer votre argent à tout moment, ou laisser une partie pour cotiser automatiquement sans payer de frais Orange ou MTN.`,
+          message:
+            walletLang === "en"
+              ? `Congratulations ${user.name}! Your DIVA Asso Wallet was credited with ${formatXAF(finalNetPayout)} for ${slot.beneficiaryName} (${session.title || session.type}). ${walletHint}`
+              : `Félicitations ${user.name} ! Votre Portefeuille DIVA Asso a été rechargé de ${formatXAF(finalNetPayout)} pour votre bouffe de ${slot.beneficiaryName} (${session.title || session.type}). ${walletHint}`,
           actionUrl: "/wallet",
         },
       ],
@@ -329,13 +336,17 @@ export async function POST(request: Request) {
 
   // Send notifications
   const userLang = user.preferredLang === "en" ? "en" : "fr";
-  const releaseMsg = payoutReleasedMessage(
+  const baseReleaseMsg = payoutReleasedMessage(
     userLang,
     user.name,
     slot.beneficiaryName,
     netPayout,
     deducted,
   );
+  const releaseMsg =
+    channel === "WALLET"
+      ? `${baseReleaseMsg}\n\n${getWalletFlexibleUsageNote(userLang)}`
+      : baseReleaseMsg;
 
   if (user.email) {
     const emailHtml = renderBrandedEmailHtml({
@@ -478,6 +489,8 @@ export async function POST(request: Request) {
     },
     request,
   });
+
+  await enforceCycleCompletionForSession(tontineSessionId).catch(() => {});
 
   return NextResponse.json({
     ok: true,

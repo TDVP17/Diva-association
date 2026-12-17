@@ -276,6 +276,9 @@ export async function enforceCycleCompletionForSession(
   const session = await prisma.tontineSession.findUnique({
     where: { id: sessionId },
     include: {
+      payouts: {
+        select: { membershipSlotId: true, status: true },
+      },
       memberships: {
         where: { status: "APPROVED" },
         include: {
@@ -303,13 +306,16 @@ export async function enforceCycleCompletionForSession(
     return { isFinished: false, removedCount: 0, retainedNotifiedCount: 0 };
   }
 
-  const { isDrawCompleted, maxPosition } = getSessionCycleBoundaries(session);
+  const allSlots = session.memberships.flatMap((m) => m.slots);
+  const { maxPosition } = getSessionCycleBoundaries(session);
   const isFinished = isSessionCycleFinished({
     status: session.status,
     type: session.type,
     startDate: session.startDate,
+    officialPositions: allSlots.map((s) => s.officialPosition),
     maxPosition,
-    isDrawCompleted,
+    approvedSlotIds: allSlots.map((s) => s.id),
+    payouts: Array.isArray(session.payouts) ? session.payouts : undefined,
     now,
   });
 
@@ -412,17 +418,17 @@ export async function enforceCycleCompletionForSession(
       const isPrivateOwner = session.isPrivate && session.creatorId === m.userId;
       const title =
         lang === "en"
-          ? `Cycle completed: stay or leave "${sessionTitle}" 🌿`
-          : `Cycle terminé : rester ou quitter « ${sessionTitle} » 🌿`;
+          ? `Cotisation finished: "${sessionTitle}" cycle complete! 🎉`
+          : `Cotisation terminée : « ${sessionTitle} » 🎉`;
 
       const body =
         lang === "en"
           ? isPrivateOwner
-            ? `Hello, ${firstName} 👋\n\nThe cycle for "${sessionTitle}" is complete and you have no unpaid fines. You remain enrolled for the next cycle.`
-            : `Hello, ${firstName} 👋\n\nThe cycle for "${sessionTitle}" is complete! Since you have no unpaid fines, you automatically remain a member for the next cycle.\n\nYou are free to stay in this cotisation (and adjust your names) or leave it cleanly before the next cycle starts.`
+            ? `Hello, ${firstName} 👋\n\nThe cycle for "${sessionTitle}" is completely finished: the last beneficiary has received their full payout! You have no unpaid fines and remain enrolled for the next cycle.`
+            : `Hello, ${firstName} 👋\n\nThe "${sessionTitle}" cotisation is completely finished: the full cycle has ended and the last beneficiary has received 100% of their payout! 🎉\n\nSince you have no unpaid fines, you remain enrolled for the next cycle. Open "My Registered Names" in the cotisation if you want to leave the cotisation, add names, edit names, or delete names before the next cycle starts.`
           : isPrivateOwner
-            ? `Salut, ${firstName} 👋\n\nLe cycle de « ${sessionTitle} » est terminé et vous n'avez aucune amende impayée. Vous restez maintenu(e) pour le prochain cycle.`
-            : `Salut, ${firstName} 👋\n\nLe cycle de la cotisation « ${sessionTitle} » est terminé ! Comme vous n'avez aucune amende impayée, vous restez automatiquement membre pour la suite.\n\nVous avez le choix de rester dans cette cotisation (et ajuster vos noms si souhaité) ou de quitter la cotisation librement.`;
+            ? `Salut, ${firstName} 👋\n\nTout le cycle de « ${sessionTitle} » est terminé et le dernier bénéficiaire a reçu la totalité de son argent ! Vous n'avez aucune amende impayée et restez maintenu(e) pour le prochain cycle.`
+            : `Salut, ${firstName} 👋\n\nTout le cycle de la cotisation « ${sessionTitle} » est terminé : le dernier bénéficiaire a reçu la totalité de son argent ! 🎉\n\nComme vous n'avez aucune amende impayée, vous restez maintenu(e) pour la suite. Pour quitter la cotisation, ajouter des noms, modifier vos noms ou supprimer des noms avant le prochain cycle, ouvrez simplement « Mes noms enregistrés » dans la cotisation.`;
 
       const sent = await sendCycleNoticeOnce({
         userId: m.userId,

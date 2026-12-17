@@ -6,6 +6,8 @@ import { scheduleInAppNotifications } from "@/lib/notifications/dispatch";
 import { formatXAF } from "@/lib/format-currency";
 import { sendEmailSafe } from "@/lib/email/resend";
 import { renderBrandedEmailHtml } from "@/lib/email/template";
+import { enforceCycleCompletionForSession } from "@/lib/cycle-fines-lifecycle";
+import { getWalletFlexibleUsageNote } from "@/lib/wallet-credit-notice";
 import {
   getCutoffInstant,
   getCycleDateForRound,
@@ -277,10 +279,11 @@ export async function executeWalletPayoutForSlot(params: {
     }
 
     const lang = user.preferredLang === "en" ? "en" : "fr";
+    const walletHint = getWalletFlexibleUsageNote(lang);
     const supplementMsg =
       lang === "en"
-        ? `All latecomers for "${sessionLabel}" (${slot.beneficiaryName}) have completed their contributions! 🎉 Your Wallet was credited with the final supplement of ${formatXAF(supplementNet)} (Total received for this turn: ${formatXAF(totalNetCredited)}).`
-        : `Tous les retardataires de « ${sessionLabel} » (${slot.beneficiaryName}) ont finalisé leurs cotisations ! 🎉 Votre Portefeuille vient d'être rechargé du complément de ${formatXAF(supplementNet)} (Total reçu pour ce tour : ${formatXAF(totalNetCredited)}).`;
+        ? `All latecomers for "${sessionLabel}" (${slot.beneficiaryName}) have completed their contributions! 🎉 Your Wallet was credited with the final supplement of ${formatXAF(supplementNet)} (Total received for this turn: ${formatXAF(totalNetCredited)}).\n\n${walletHint}`
+        : `Tous les retardataires de « ${sessionLabel} » (${slot.beneficiaryName}) ont finalisé leurs cotisations ! 🎉 Votre Portefeuille vient d'être rechargé du complément de ${formatXAF(supplementNet)} (Total reçu pour ce tour : ${formatXAF(totalNetCredited)}).\n\n${walletHint}`;
 
     await scheduleInAppNotifications({
       tontineSessionId,
@@ -303,6 +306,8 @@ export async function executeWalletPayoutForSlot(params: {
       });
       await sendEmailSafe(user.email, emailTitle, html).catch(console.error);
     }
+
+    await enforceCycleCompletionForSession(tontineSessionId).catch(() => {});
 
     return {
       ok: true,
@@ -470,14 +475,15 @@ export async function executeWalletPayoutForSlot(params: {
   const remainingExpected = allPaid ? 0 : Math.max(0, expectedTotalPot - collectedPot);
   const unpaidCount = Math.max(0, totalSlots - paidCount);
   const lang = user.preferredLang === "en" ? "en" : "fr";
+  const walletHint = getWalletFlexibleUsageNote(lang);
 
   const notifMsg = allPaid
     ? lang === "en"
-      ? `🎉 Your Wallet was automatically credited with ${formatXAF(finalNetPayout)} for ${slot.beneficiaryName} ("${sessionLabel}"). You can withdraw anytime or leave funds for automatic contributions.`
-      : `🎉 Votre Portefeuille a été rechargé automatiquement de ${formatXAF(finalNetPayout)} pour votre bouffe de ${slot.beneficiaryName} (« ${sessionLabel} »). Vous pouvez retirer votre argent à tout moment, ou laisser une partie pour cotiser automatiquement sans frais.`
+      ? `🎉 Your Wallet was automatically credited with ${formatXAF(finalNetPayout)} for ${slot.beneficiaryName} ("${sessionLabel}"). ${walletHint}`
+      : `🎉 Votre Portefeuille a été rechargé automatiquement de ${formatXAF(finalNetPayout)} pour votre bouffe de ${slot.beneficiaryName} (« ${sessionLabel} »). ${walletHint}`
     : lang === "en"
-      ? `🎉 Your Wallet was credited with ${formatXAF(finalNetPayout)} (${paidCount}/${totalSlots} slots contributed so far out of ${formatXAF(expectedTotalPot)} expected for "${sessionLabel}"). Remaining expected: ${formatXAF(remainingExpected)} (${unpaidCount} late slot(s)). As soon as all latecomers complete their payments, the remaining balance will be credited to you automatically.`
-      : `🎉 Votre Portefeuille a été rechargé de ${formatXAF(finalNetPayout)} (en fonction des ${paidCount}/${totalSlots} noms ayant déjà cotisé pour ${slot.beneficiaryName} dans « ${sessionLabel} »). Il reste un montant de ${formatXAF(remainingExpected)} que ${unpaidCount} nom(s) n'ont pas encore cotisé sur un total prévu de ${formatXAF(expectedTotalPot)}. Dès qu'ils auront tous cotisé, vous serez automatiquement crédité(e) du reste !`;
+      ? `🎉 Your Wallet was credited with ${formatXAF(finalNetPayout)} (${paidCount}/${totalSlots} slots contributed so far out of ${formatXAF(expectedTotalPot)} expected for "${sessionLabel}"). Remaining expected: ${formatXAF(remainingExpected)} (${unpaidCount} late slot(s)). As soon as all latecomers complete their payments, the remaining balance will be credited to you automatically.\n\n${walletHint}`
+      : `🎉 Votre Portefeuille a été rechargé de ${formatXAF(finalNetPayout)} (en fonction des ${paidCount}/${totalSlots} noms ayant déjà cotisé pour ${slot.beneficiaryName} dans « ${sessionLabel} »). Il reste un montant de ${formatXAF(remainingExpected)} que ${unpaidCount} nom(s) n'ont pas encore cotisé sur un total prévu de ${formatXAF(expectedTotalPot)}. Dès qu'ils auront tous cotisé, vous serez automatiquement crédité(e) du reste !\n\n${walletHint}`;
 
   await scheduleInAppNotifications({
     tontineSessionId,
@@ -502,6 +508,10 @@ export async function executeWalletPayoutForSlot(params: {
       lang,
     });
     await sendEmailSafe(user.email, emailTitle, html).catch(console.error);
+  }
+
+  if (allPaid) {
+    await enforceCycleCompletionForSession(tontineSessionId).catch(() => {});
   }
 
   return {

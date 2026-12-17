@@ -13,6 +13,7 @@ import { sendEmailSafe } from "@/lib/email/resend";
 import { renderBrandedEmailHtml } from "@/lib/email/template";
 import { formatXAF } from "@/lib/format-currency";
 import { logAudit } from "@/lib/audit";
+import { getWalletFlexibleUsageNote } from "@/lib/wallet-credit-notice";
 
 const transferSchema = z.object({
   recipientCode: z.string().min(3, "Veuillez saisir le code personnel du destinataire.").max(64),
@@ -224,10 +225,11 @@ export async function POST(request: Request) {
       ? `Transfer of ${formatXAF(amount)} sent to ${recipient.name} (${recipient.memberCode}). New balance: ${formatXAF(result.debit.balanceAfter)}.`
       : `Transfert de ${formatXAF(amount)} effectué vers ${recipient.name} (${recipient.memberCode}). Nouveau solde : ${formatXAF(result.debit.balanceAfter)}.`;
 
+  const recipientHint = getWalletFlexibleUsageNote(recipientLang);
   const recipientNotifMsg =
     recipientLang === "en"
-      ? `You received a wallet transfer of ${formatXAF(amount)} from ${sender.name} (${sender.memberCode}). New balance: ${formatXAF(result.credit.balanceAfter)}.`
-      : `Vous avez reçu un transfert d'argent de ${formatXAF(amount)} de la part de ${sender.name} (${sender.memberCode}). Nouveau solde : ${formatXAF(result.credit.balanceAfter)}.`;
+      ? `You received a wallet transfer of ${formatXAF(amount)} from ${sender.name} (${sender.memberCode}). New balance: ${formatXAF(result.credit.balanceAfter)}. ${recipientHint}`
+      : `Vous avez reçu un transfert d'argent de ${formatXAF(amount)} de la part de ${sender.name} (${sender.memberCode}). Nouveau solde : ${formatXAF(result.credit.balanceAfter)}. ${recipientHint}`;
 
   await scheduleInAppNotifications({
     type: "PAYMENT_SUCCESS",
@@ -264,8 +266,8 @@ export async function POST(request: Request) {
         : `Transfert reçu (+${formatXAF(amount)})`;
     const bodyText =
       recipientLang === "en"
-        ? `Hello, ${recipient.name} 👋\n\nYou received a transfer of ${formatXAF(amount)} from ${sender.name} (${sender.memberCode}).\nReference: ${result.credit.reference}\nYour new wallet balance is: ${formatXAF(result.credit.balanceAfter)}.`
-        : `Salut, ${recipient.name} 👋\n\nVous avez reçu un transfert d'argent de ${formatXAF(amount)} de la part de ${sender.name} (${sender.memberCode}).\nRéférence : ${result.credit.reference}\nVotre nouveau solde est de : ${formatXAF(result.credit.balanceAfter)}.`;
+        ? `Hello, ${recipient.name} 👋\n\nYou received a transfer of ${formatXAF(amount)} from ${sender.name} (${sender.memberCode}).\nReference: ${result.credit.reference}\nYour new wallet balance is: ${formatXAF(result.credit.balanceAfter)}.\n\n${recipientHint}`
+        : `Salut, ${recipient.name} 👋\n\nVous avez reçu un transfert d'argent de ${formatXAF(amount)} de la part de ${sender.name} (${sender.memberCode}).\nRéférence : ${result.credit.reference}\nVotre nouveau solde est de : ${formatXAF(result.credit.balanceAfter)}.\n\n${recipientHint}`;
     const html = renderBrandedEmailHtml({
       title,
       bodyText,

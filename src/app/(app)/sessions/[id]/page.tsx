@@ -133,6 +133,8 @@ export default async function SessionDetailPage({
       type: tontineSession.type,
       startDate: tontineSession.startDate,
       officialPositions: approvedQuickSlots.map((s) => s.officialPosition),
+      approvedSlotIds: approvedQuickSlots.map((s) => s.id),
+      payouts: tontineSession.payouts,
     })
   ) {
     const endRes = await enforceCycleCompletionForSession(id).catch(() => null);
@@ -806,8 +808,11 @@ export default async function SessionDetailPage({
     status: tontineSession.status,
     type: tontineSession.type,
     startDate: tontineSession.startDate,
+    officialPositions: allSlotsFlat.map((s) => s.officialPosition),
     maxPosition,
     isDrawCompleted,
+    approvedSlotIds: allSlotsFlat.map((s) => s.id),
+    payouts: tontineSession.payouts,
     now: new Date(),
   });
 
@@ -1066,6 +1071,7 @@ export default async function SessionDetailPage({
               maxSlots={tontineSession.maxSlots ? Math.max(Number(tontineSession.maxSlots), 15) : null}
               startDate={tontineSession.startDate}
               isFinished={isSessionFinished}
+              isPrivateOwner={Boolean(tontineSession.isPrivate && tontineSession.creatorId === userId)}
             />
 
             <FeesInfoAccordion

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { translate, type Lang } from "@/lib/i18n/translations";
 import { parseJsonOrThrow, friendlyErrorMessage, ApiError } from "@/lib/api-error";
@@ -26,6 +26,7 @@ interface MemberNamesManagerProps {
   maxSlots?: number | null;
   startDate?: string | Date | null;
   isFinished?: boolean;
+  isPrivateOwner?: boolean;
 }
 
 function buildEditableItems(
@@ -52,6 +53,7 @@ export function MemberNamesManager({
   currentSlots,
   sessionStatus,
   isFinished = false,
+  isPrivateOwner = false,
 }: MemberNamesManagerProps) {
   const t = (key: Parameters<typeof translate>[1], vars?: Record<string, string>) => translate(lang, key, vars);
   const router = useRouter();
@@ -61,17 +63,25 @@ export function MemberNamesManager({
   const [items, setItems] = useState<EditableSlotItem[]>(() =>
     buildEditableItems(currentNames, currentSlots),
   );
+  const propsSyncKey = JSON.stringify({
+    currentNames,
+    slots: currentSlots?.map((s) => ({
+      id: s.id,
+      name: s.beneficiaryName,
+      pos: s.officialPosition ?? null,
+    })),
+  });
+  const [prevPropsSyncKey, setPrevPropsSyncKey] = useState(propsSyncKey);
+  if (propsSyncKey !== prevPropsSyncKey) {
+    setPrevPropsSyncKey(propsSyncKey);
+    setItems(buildEditableItems(currentNames, currentSlots));
+  }
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
   const [leaving, setLeaving] = useState(false);
   const [leaveError, setLeaveError] = useState<string | null>(null);
-
-  // Sync items when server props update
-  useEffect(() => {
-    setItems(buildEditableItems(currentNames, currentSlots));
-  }, [currentNames, currentSlots]);
 
   // Adding/removing names & leaving are only allowed in DRAFT or when the cycle is finished.
   // Renaming existing names is ALSO allowed when the cotisation is ongoing (DRAWING / ACTIVE).
@@ -107,7 +117,17 @@ export function MemberNamesManager({
       return;
     }
 
-    const nameToRemove = items[indexToRemove]?.name.trim() || `#${indexToRemove + 1}`;
+    const targetItem = items[indexToRemove];
+    const nameToRemove = targetItem?.name.trim() || `#${indexToRemove + 1}`;
+
+    // Newly added unsaved row (not yet persisted in DB): remove locally without calling the API
+    if (!targetItem?.id) {
+      setItems(items.filter((_, idx) => idx !== indexToRemove));
+      setSaveError(null);
+      setSuccessMessage(null);
+      return;
+    }
+
     const confirmMessage =
       lang === "fr"
         ? `Êtes-vous sûr de vouloir supprimer le nom « ${nameToRemove} » de cette cotisation ?`
@@ -118,14 +138,24 @@ export function MemberNamesManager({
     }
 
     const updated = items.filter((_, idx) => idx !== indexToRemove);
+    // If there are other unsaved empty rows, remove only persisted names cleanly
+    const persistedOrFilled = updated.filter((it) => Boolean(it.id) || Boolean(it.name.trim()));
+    if (persistedOrFilled.length === 0) {
+      setSaveError(
+        lang === "fr"
+          ? "Vous devez avoir au moins un nom. Pour vous retirer complètement, utilisez le bouton « Quitter la cotisation » ci-dessous."
+          : "You must keep at least one name. To exit completely, use the 'Leave cotisation' button below.",
+      );
+      return;
+    }
     setItems(updated);
     setSaveError(null);
     setSuccessMessage(null);
     setSaving(true);
 
     try {
-      const trimmed = updated.map((it) => it.name.trim());
-      const slotIds = updated.map((it) => it.id);
+      const trimmed = persistedOrFilled.map((it) => it.name.trim());
+      const slotIds = persistedOrFilled.map((it) => it.id);
       const res = await fetch(`/api/sessions/${tontineSessionId}/slots`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -272,9 +302,13 @@ export function MemberNamesManager({
                 ? lang === "fr"
                   ? "Cliquez pour refermer"
                   : "Click to close"
-                : lang === "fr"
-                  ? `${items.length} nom${items.length > 1 ? "s" : ""} enregistré${items.length > 1 ? "s" : ""} · Cliquez pour voir ou modifier`
-                  : `${items.length} registered name${items.length > 1 ? "s" : ""} · Click to view or edit`}
+                : canLeave
+                  ? lang === "fr"
+                    ? `${items.length} nom${items.length > 1 ? "s" : ""} · Ouvrir pour quitter, ajouter, modifier ou supprimer`
+                    : `${items.length} name${items.length > 1 ? "s" : ""} · Open to leave, add, edit or delete`
+                  : lang === "fr"
+                    ? `${items.length} nom${items.length > 1 ? "s" : ""} enregistré${items.length > 1 ? "s" : ""} · Cliquez pour voir ou modifier`
+                    : `${items.length} registered name${items.length > 1 ? "s" : ""} · Click to view or edit`}
             </p>
           </div>
         </div>
@@ -441,32 +475,38 @@ export function MemberNamesManager({
                   {lang === "fr" ? "Quitter le groupe de cotisation" : "Leave Cotisation Group"}
                 </p>
                 <p className="text-[11px] text-on-surface-variant mt-0.5">
-                  {lang === "fr"
-                    ? isFinished
-                      ? "Retirez votre participation pour ne plus être reconduit pour le prochain cycle."
-                      : "Retirez votre participation de ce groupe avant le début de la cotisation."
-                    : isFinished
-                      ? "Leave this group before the next cycle begins."
-                      : "Remove your participation from this contribution before it starts."}
+                  {isPrivateOwner
+                    ? lang === "fr"
+                      ? "En tant que gestionnaire de cette tontine privée, transférez d'abord la gestion avant de pouvoir quitter."
+                      : "As manager of this private tontine, transfer management first before leaving."
+                    : lang === "fr"
+                      ? isFinished
+                        ? "Retirez votre participation pour ne plus être reconduit pour le prochain cycle."
+                        : "Retirez votre participation de ce groupe avant le début de la cotisation."
+                      : isFinished
+                        ? "Leave this group before the next cycle begins."
+                        : "Remove your participation from this contribution before it starts."}
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={handleLeave}
-                disabled={leaving}
-                className="px-3.5 py-2 rounded-lg border border-error/30 text-error hover:bg-error/10 font-label-sm text-xs font-bold active:scale-95 transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-60 flex-shrink-0"
-              >
-                <span className="material-symbols-outlined text-[16px]">logout</span>
-                <span>
-                  {leaving
-                    ? lang === "fr"
-                      ? "Départ en cours..."
-                      : "Leaving..."
-                    : lang === "fr"
-                      ? "Quitter la cotisation"
-                      : "Leave Cotisation"}
-                </span>
-              </button>
+              {!isPrivateOwner && (
+                <button
+                  type="button"
+                  onClick={handleLeave}
+                  disabled={leaving}
+                  className="px-3.5 py-2 rounded-lg border border-error/30 text-error hover:bg-error/10 font-label-sm text-xs font-bold active:scale-95 transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-60 flex-shrink-0"
+                >
+                  <span className="material-symbols-outlined text-[16px]">logout</span>
+                  <span>
+                    {leaving
+                      ? lang === "fr"
+                        ? "Départ en cours..."
+                        : "Leaving..."
+                      : lang === "fr"
+                        ? "Quitter la cotisation"
+                        : "Leave Cotisation"}
+                  </span>
+                </button>
+              )}
             </div>
           ) : (
             <div className="mt-2 pt-4 border-t border-surface-variant flex items-center gap-2 text-xs text-on-surface-variant bg-surface-container-low p-2.5 rounded-lg">

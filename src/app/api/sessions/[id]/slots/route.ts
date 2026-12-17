@@ -51,16 +51,24 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       return NextResponse.json({ error: "Session not found" }, { status: 404 });
     }
 
-    const allSlots = await prisma.membershipSlot.findMany({
-      where: { membership: { tontineSessionId: tontineSession.id, status: "APPROVED" } },
-      select: { officialPosition: true },
-    });
+    const [allSlots, sessionPayouts] = await Promise.all([
+      prisma.membershipSlot.findMany({
+        where: { membership: { tontineSessionId: tontineSession.id, status: "APPROVED" } },
+        select: { id: true, officialPosition: true },
+      }),
+      prisma.payout.findMany({
+        where: { tontineSessionId: tontineSession.id },
+        select: { membershipSlotId: true, status: true },
+      }),
+    ]);
 
     const isFinished = isSessionCycleFinished({
       status: tontineSession.status,
       type: tontineSession.type,
       startDate: tontineSession.startDate,
       officialPositions: allSlots.map((s) => s.officialPosition),
+      approvedSlotIds: allSlots.map((s) => s.id),
+      payouts: sessionPayouts,
     });
 
     const membership = await prisma.membership.findUnique({
@@ -232,11 +240,13 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         const totalPriorApprovedCount = currentApprovedSlots.length + keptExistingSlots.length;
         const isStartedRunning = tontineSession.status !== "DRAFT" && !isFinished;
 
-        const nextPos = isStartedRunning
-          ? Math.max(maxOfficialPos, totalPriorApprovedCount) + 1
-          : maxOfficialPos > 0
-            ? maxOfficialPos + 1
-            : null;
+        const nextPos = isFinished
+          ? null
+          : isStartedRunning
+            ? Math.max(maxOfficialPos, totalPriorApprovedCount) + 1
+            : maxOfficialPos > 0
+              ? maxOfficialPos + 1
+              : null;
 
         await tx.membershipSlot.createMany({
           data: newNames.map((beneficiaryName, idx) => {

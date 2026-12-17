@@ -309,8 +309,14 @@ export function getCycleDateForRound(type: TontineType, startDate: Date, round: 
  * Determines whether a tontine session's current cycle has completely finished.
  * A session cycle is finished if:
  * 1. The session status is explicitly "CLOSED", OR
- * 2. Drawing is completed (all approved slots have an official position assigned)
- *    and the next due date exceeds the final round's cycle date.
+ * 2. When `payouts` & `approvedSlotIds` are provided:
+ *    - NO payout is still partial (`status === "RELEASED"` awaiting latecomers), AND
+ *    - Every active cycle slot (up to the final beneficiary) has a `CONFIRMED`
+ *      full payout (meaning the last person has eaten 100% of their money).
+ *    (Also treats post-cycle excess slots that already hold a CONFIRMED payout
+ *    after being detached from future positions as completed rather than undrawn.)
+ * 3. Legacy fallback (when `payouts` is omitted in unit mocks): drawing is
+ *    completed and `nextDueDate > sessionEndDate`.
  */
 export function isSessionCycleFinished(params: {
   status: string;
@@ -319,21 +325,47 @@ export function isSessionCycleFinished(params: {
   officialPositions?: (number | null)[];
   maxPosition?: number | null;
   isDrawCompleted?: boolean;
+  approvedSlotIds?: string[];
+  payouts?: Array<{ membershipSlotId?: string | null; status: string }>;
   now?: Date;
 }): boolean {
   if (params.status === "CLOSED") return true;
   if (!params.startDate) return false;
+
+  const confirmedSlotIds = new Set(
+    (params.payouts ?? [])
+      .filter((p) => p.status === "CONFIRMED" && Boolean(p.membershipSlotId))
+      .map((p) => p.membershipSlotId as string),
+  );
+  const hasIncompleteReleased = (params.payouts ?? []).some(
+    (p) => p.status === "RELEASED",
+  );
+
+  // If any partial (18:31) payout is still waiting for latecomers to complete 100%,
+  // the cycle is NOT finished yet.
+  if (params.payouts !== undefined && hasIncompleteReleased) {
+    return false;
+  }
 
   let maxPos = params.maxPosition ?? 0;
   let isDrawn = params.isDrawCompleted;
 
   if (params.officialPositions !== undefined) {
     if (params.officialPositions.length === 0) return false;
-    isDrawn = params.officialPositions.every((p) => p !== null && p > 0);
+    isDrawn = params.officialPositions.every((p, idx) => {
+      if (p !== null && p > 0) return true;
+      const slotId = params.approvedSlotIds?.[idx];
+      return Boolean(slotId && confirmedSlotIds.has(slotId));
+    });
     maxPos = Math.max(0, ...params.officialPositions.map((p) => p ?? 0));
   }
 
   if (!isDrawn || maxPos <= 0) return false;
+
+  if (params.payouts !== undefined && params.approvedSlotIds !== undefined) {
+    if (params.approvedSlotIds.length === 0) return false;
+    return params.approvedSlotIds.every((id) => confirmedSlotIds.has(id));
+  }
 
   const sessionEndDate = getCycleDateForRound(params.type, params.startDate, maxPos);
   const now = params.now ?? new Date();

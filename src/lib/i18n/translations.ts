@@ -1286,7 +1286,7 @@ export const translations = {
     cycleEndRemovedUnpaidFines:
       "The \"{session}\" cycle has ended. You have been automatically removed from this cotisation because you have {amount} in unpaid fines. Until your fines are paid, you cannot continue this cotisation or join another one. Once paid, you will be able to rejoin.",
     cycleEndStayOrLeave:
-      "The \"{session}\" cycle is complete! You have no unpaid fines, so you remain enrolled for the next cycle. You can freely choose to stay or leave this cotisation at any time before the next cycle begins.",
+      "The \"{session}\" cotisation is completely finished (the last beneficiary has received their full payout)! Since you have no unpaid fines, you remain enrolled. Open \"My Registered Names\" in the cotisation to leave, add, edit, or delete names.",
     allFinesSettledRejoinUnlocked:
       "All your fines are now paid! Your account is unblocked and you can join or rejoin cotisations again.",
   },
@@ -2580,7 +2580,7 @@ export const translations = {
     cycleEndRemovedUnpaidFines:
       "Le cycle de « {session} » est terminé. Vous avez été automatiquement retiré(e) de cette cotisation car il vous reste {amount} d'amendes impayées. Vous ne pouvez ni continuer cette cotisation ni intégrer une autre cotisation tant que vos amendes ne sont pas réglées. Dès qu'elles seront payées, vous pourrez réintégrer.",
     cycleEndStayOrLeave:
-      "Le cycle de « {session} » est terminé ! Vous n'avez aucune amende impayée : vous restez donc inscrit(e) dans la cotisation pour la suite. Vous avez la possibilité de rester ou de quitter librement la cotisation.",
+      "Tout le cycle de la cotisation « {session} » est terminé (le dernier bénéficiaire a reçu la totalité de son argent) ! Comme vous n'avez aucune amende impayée, vous restez inscrit(e). Ouvrez « Mes noms enregistrés » dans la cotisation pour quitter la cotisation, ajouter, modifier ou supprimer des noms.",
     allFinesSettledRejoinUnlocked:
       "Toutes vos amendes sont désormais réglées ! Votre compte est débloqué : vous pouvez réintégrer ou rejoindre des cotisations.",
   },

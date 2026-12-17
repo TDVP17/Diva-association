@@ -9,6 +9,7 @@ import { sendEmailSafe } from "@/lib/email/resend";
 import { renderBrandedEmailHtml } from "@/lib/email/template";
 import { formatXAF } from "@/lib/format-currency";
 import { logAudit } from "@/lib/audit";
+import { getWalletFlexibleUsageNote } from "@/lib/wallet-credit-notice";
 
 const decideLoanSchema = z.object({
   decision: z.enum(["APPROVE", "REJECT", "CANCEL_REVERT"]),
@@ -85,6 +86,8 @@ export async function PATCH(
       year: "numeric",
     });
 
+    const walletHint = getWalletFlexibleUsageNote(lang);
+
     await scheduleInAppNotifications({
       type: "LOAN_DISBURSED",
       recipients: [
@@ -92,8 +95,8 @@ export async function PATCH(
           userId: loan.userId,
           message:
             lang === "fr"
-              ? `Votre demande de prêt de ${formatXAF(principal)} a été validée par DIVA Asso ! Votre portefeuille a été crédité. Échéance : ${dueDateLabel} (${formatXAF(totalDue)}).`
-              : `Your loan request of ${formatXAF(principal)} has been approved by DIVA Asso! Your wallet has been credited. Due date: ${dueDateLabel} (${formatXAF(totalDue)}).`,
+              ? `Votre demande de prêt de ${formatXAF(principal)} a été validée par DIVA Asso ! Votre portefeuille a été crédité. Échéance : ${dueDateLabel} (${formatXAF(totalDue)}). ${walletHint}`
+              : `Your loan request of ${formatXAF(principal)} has been approved by DIVA Asso! Your wallet has been credited. Due date: ${dueDateLabel} (${formatXAF(totalDue)}). ${walletHint}`,
           actionUrl: "/loans",
         },
       ],
@@ -104,8 +107,8 @@ export async function PATCH(
         title: lang === "fr" ? "Prêt approuvé et crédité" : "Loan Approved & Credited",
         bodyText:
           lang === "fr"
-            ? `Salut ${loan.user.name},\n\nVotre demande de prêt de ${formatXAF(principal)} a été approuvée par l'administrateur DIVA Asso et créditée dans votre Portefeuille DIVA Asso.\n\n• Montant emprunté : ${formatXAF(principal)}\n• Total à rembourser : ${formatXAF(totalDue)}\n• Date limite de remboursement : ${dueDateLabel} à 18h00\n• Nouveau solde portefeuille : ${formatXAF(ledger.balanceAfter)}.`
-            : `Hello ${loan.user.name},\n\nYour loan request of ${formatXAF(principal)} was approved by DIVA Asso and credited to your DIVA Asso Wallet.\n\n• Principal: ${formatXAF(principal)}\n• Total due: ${formatXAF(totalDue)}\n• Deadline: ${dueDateLabel} at 18:00\n• New balance: ${formatXAF(ledger.balanceAfter)}.`,
+            ? `Salut ${loan.user.name},\n\nVotre demande de prêt de ${formatXAF(principal)} a été approuvée par l'administrateur DIVA Asso et créditée dans votre Portefeuille DIVA Asso.\n\n• Montant emprunté : ${formatXAF(principal)}\n• Total à rembourser : ${formatXAF(totalDue)}\n• Date limite de remboursement : ${dueDateLabel} à 18h00\n• Nouveau solde portefeuille : ${formatXAF(ledger.balanceAfter)}.\n\n${walletHint}`
+            : `Hello ${loan.user.name},\n\nYour loan request of ${formatXAF(principal)} was approved by DIVA Asso and credited to your DIVA Asso Wallet.\n\n• Principal: ${formatXAF(principal)}\n• Total due: ${formatXAF(totalDue)}\n• Deadline: ${dueDateLabel} at 18:00\n• New balance: ${formatXAF(ledger.balanceAfter)}.\n\n${walletHint}`,
         actionUrl: "/loans",
         actionLabel: lang === "fr" ? "Consulter mon prêt" : "View My Loan",
         lang,

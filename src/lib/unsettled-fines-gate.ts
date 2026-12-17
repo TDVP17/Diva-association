@@ -56,11 +56,14 @@ export async function checkUserFinesForJoining(
                   type: true,
                   status: true,
                   startDate: true,
+                  payouts: {
+                    select: { membershipSlotId: true, status: true },
+                  },
                   memberships: {
                     where: { status: "APPROVED" },
                     select: {
                       slots: {
-                        select: { officialPosition: true },
+                        select: { id: true, officialPosition: true },
                       },
                     },
                   },
@@ -85,15 +88,19 @@ export async function checkUserFinesForJoining(
       return true;
     }
 
-    const officialPositions = session.memberships.flatMap((m) =>
-      m.slots.map((s) => s.officialPosition),
-    );
+    const approvedSlots = session.memberships.flatMap((m) => m.slots);
+    const officialPositions = approvedSlots.map((s) => s.officialPosition);
+    const approvedSlotIds = approvedSlots.map((s) => s.id).filter(Boolean) as string[];
     if (
       isSessionCycleFinished({
         status: session.status,
         type: session.type,
         startDate: session.startDate,
         officialPositions,
+        approvedSlotIds: approvedSlotIds.length > 0 ? approvedSlotIds : undefined,
+        payouts: Array.isArray((session as { payouts?: Array<{ membershipSlotId?: string | null; status: string }> }).payouts)
+          ? (session as { payouts: Array<{ membershipSlotId?: string | null; status: string }> }).payouts
+          : undefined,
       })
     ) {
       return true;

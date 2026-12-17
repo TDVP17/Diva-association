@@ -4,6 +4,7 @@ import { scheduleInAppNotifications } from "@/lib/notifications/dispatch";
 import { sendEmailSafe } from "@/lib/email/resend";
 import { renderBrandedEmailHtml } from "@/lib/email/template";
 import { formatXAF } from "@/lib/format-currency";
+import { getWalletFlexibleUsageNote } from "@/lib/wallet-credit-notice";
 
 export interface SettleDepositResult {
   found: boolean;
@@ -163,15 +164,16 @@ export async function settlePendingFapshiDeposit(transId: string): Promise<Settl
     // 5. Send notifications if freshly settled
     if (!creditResult.alreadySettled) {
       try {
-        const lang = existingTx.user.preferredLang || "fr";
+        const lang = existingTx.user.preferredLang === "en" ? "en" : "fr";
+        const walletHint = getWalletFlexibleUsageNote(lang);
         const title =
           lang === "fr"
             ? "Portefeuille rechargé avec succès !"
             : "Wallet successfully topped up!";
         const message =
           lang === "fr"
-            ? `Votre portefeuille a été crédité de +${formatXAF(creditResult.amount)}. Nouveau solde : ${formatXAF(creditResult.newBalance)}.`
-            : `Your wallet was credited with +${formatXAF(creditResult.amount)}. New balance: ${formatXAF(creditResult.newBalance)}.`;
+            ? `Votre portefeuille a été crédité de +${formatXAF(creditResult.amount)}. Nouveau solde : ${formatXAF(creditResult.newBalance)}. ${walletHint}`
+            : `Your wallet was credited with +${formatXAF(creditResult.amount)}. New balance: ${formatXAF(creditResult.newBalance)}. ${walletHint}`;
 
         await scheduleInAppNotifications({
           type: "ADMIN_BROADCAST",

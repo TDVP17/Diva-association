@@ -15,6 +15,7 @@ import { sendEmailSafe } from "@/lib/email/resend";
 import { renderBrandedEmailHtml } from "@/lib/email/template";
 import { formatXAF } from "@/lib/format-currency";
 import { logAudit } from "@/lib/audit";
+import { getWalletFlexibleUsageNote } from "@/lib/wallet-credit-notice";
 
 const requestLoanSchema = z.object({
   amount: z.number().int().min(LOAN_MIN_AMOUNT_XAF, `Montant minimum : ${LOAN_MIN_AMOUNT_XAF} FCFA`),
@@ -267,6 +268,8 @@ export async function POST(request: Request) {
     timeZone: "Africa/Douala",
   });
 
+  const walletHint = getWalletFlexibleUsageNote(lang);
+
   await scheduleInAppNotifications({
     type: "LOAN_DISBURSED",
     recipients: [
@@ -274,8 +277,8 @@ export async function POST(request: Request) {
         userId,
         message:
           lang === "fr"
-            ? `Prêt d'urgence de ${formatXAF(terms.principal)} crédité dans votre Portefeuille DIVA Asso ! Total à rembourser au plus tard le ${dueDateLabel} à 18h00 : ${formatXAF(terms.totalDue)}.`
-            : `Emergency loan of ${formatXAF(terms.principal)} credited to your DIVA Asso Wallet! Total due by ${dueDateLabel} at 18:00: ${formatXAF(terms.totalDue)}.`,
+            ? `Prêt d'urgence de ${formatXAF(terms.principal)} crédité dans votre Portefeuille DIVA Asso ! Total à rembourser au plus tard le ${dueDateLabel} à 18h00 : ${formatXAF(terms.totalDue)}. ${walletHint}`
+            : `Emergency loan of ${formatXAF(terms.principal)} credited to your DIVA Asso Wallet! Total due by ${dueDateLabel} at 18:00: ${formatXAF(terms.totalDue)}. ${walletHint}`,
         actionUrl: "/wallet",
       },
     ],
@@ -286,8 +289,8 @@ export async function POST(request: Request) {
       title: lang === "fr" ? "Prêt d'urgence crédité dans votre portefeuille" : "Emergency Loan Credited",
       bodyText:
         lang === "fr"
-          ? `Salut ${user.name},\n\nVotre prêt d'urgence de ${formatXAF(terms.principal)} a été crédité dans votre Portefeuille DIVA Asso.\n\n• Montant emprunté : ${formatXAF(terms.principal)}\n• Intérêts : ${formatXAF(terms.interestAmount)}\n• Frais DIVA Asso : ${formatXAF(terms.divaFeeAmount)}\n• Total à rembourser : ${formatXAF(terms.totalDue)}\n• Date limite de remboursement : ${dueDateLabel} à 18h00\n• Retard : passé le ${dueDateLabel} à 18h00, +5 % de pénalité après 2 jours de retard.\n\nNouveau solde portefeuille : ${formatXAF(ledger.balanceAfter)}.`
-          : `Hello ${user.name},\n\nYour emergency loan of ${formatXAF(terms.principal)} has been credited to your DIVA Asso Wallet.\n\n• Principal: ${formatXAF(terms.principal)}\n• Interest: ${formatXAF(terms.interestAmount)}\n• DIVA Asso Fee: ${formatXAF(terms.divaFeeAmount)}\n• Total due: ${formatXAF(terms.totalDue)}\n• Repayment deadline: ${dueDateLabel} at 18:00\n\nNew wallet balance: ${formatXAF(ledger.balanceAfter)}.`,
+          ? `Salut ${user.name},\n\nVotre prêt d'urgence de ${formatXAF(terms.principal)} a été crédité dans votre Portefeuille DIVA Asso.\n\n• Montant emprunté : ${formatXAF(terms.principal)}\n• Intérêts : ${formatXAF(terms.interestAmount)}\n• Frais DIVA Asso : ${formatXAF(terms.divaFeeAmount)}\n• Total à rembourser : ${formatXAF(terms.totalDue)}\n• Date limite de remboursement : ${dueDateLabel} à 18h00\n• Retard : passé le ${dueDateLabel} à 18h00, +5 % de pénalité après 2 jours de retard.\n\nNouveau solde portefeuille : ${formatXAF(ledger.balanceAfter)}.\n\n${walletHint}`
+          : `Hello ${user.name},\n\nYour emergency loan of ${formatXAF(terms.principal)} has been credited to your DIVA Asso Wallet.\n\n• Principal: ${formatXAF(terms.principal)}\n• Interest: ${formatXAF(terms.interestAmount)}\n• DIVA Asso Fee: ${formatXAF(terms.divaFeeAmount)}\n• Total due: ${formatXAF(terms.totalDue)}\n• Repayment deadline: ${dueDateLabel} at 18:00\n\nNew wallet balance: ${formatXAF(ledger.balanceAfter)}.\n\n${walletHint}`,
       actionUrl: "/loans",
       actionLabel: lang === "fr" ? "Consulter mon prêt" : "View My Loan",
       lang,

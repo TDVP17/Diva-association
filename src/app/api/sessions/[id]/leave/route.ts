@@ -33,16 +33,24 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
 
     const now = new Date();
 
-    const allSlots = await prisma.membershipSlot.findMany({
-      where: { membership: { tontineSessionId: tontineSession.id, status: "APPROVED" } },
-      select: { officialPosition: true },
-    });
+    const [allSlots, sessionPayouts] = await Promise.all([
+      prisma.membershipSlot.findMany({
+        where: { membership: { tontineSessionId: tontineSession.id, status: "APPROVED" } },
+        select: { id: true, officialPosition: true },
+      }),
+      prisma.payout.findMany({
+        where: { tontineSessionId: tontineSession.id },
+        select: { membershipSlotId: true, status: true },
+      }),
+    ]);
 
     const isFinished = isSessionCycleFinished({
       status: tontineSession.status,
       type: tontineSession.type,
       startDate: tontineSession.startDate,
       officialPositions: allSlots.map((s) => s.officialPosition),
+      approvedSlotIds: allSlots.map((s) => s.id),
+      payouts: sessionPayouts,
       now,
     });
 
