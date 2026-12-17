@@ -63,14 +63,10 @@ export function MemberNamesManager({
   const [items, setItems] = useState<EditableSlotItem[]>(() =>
     buildEditableItems(currentNames, currentSlots),
   );
-  const propsSyncKey = JSON.stringify({
-    currentNames,
-    slots: currentSlots?.map((s) => ({
-      id: s.id,
-      name: s.beneficiaryName,
-      pos: s.officialPosition ?? null,
-    })),
-  });
+  const slotsKey = (currentSlots ?? [])
+    .map((s) => `${s.id}:${s.beneficiaryName}:${s.officialPosition ?? ""}`)
+    .join("\u0000");
+  const propsSyncKey = `${currentNames.join("\u0000")}|${slotsKey}`;
   const [prevPropsSyncKey, setPrevPropsSyncKey] = useState(propsSyncKey);
   if (propsSyncKey !== prevPropsSyncKey) {
     setPrevPropsSyncKey(propsSyncKey);
@@ -272,7 +268,8 @@ export function MemberNamesManager({
         setLeaveError(data.error || t("couldNotLeaveCotisation"));
         return;
       }
-      window.location.href = "/sessions";
+      router.push("/sessions");
+      router.refresh();
     } catch {
       setLeaveError(t("couldNotLeaveCotisation"));
     } finally {
@@ -317,9 +314,8 @@ export function MemberNamesManager({
             {isOpen ? (lang === "fr" ? "Fermer" : "Close") : (lang === "fr" ? "Modifier" : "Edit")}
           </span>
           <span
-            className={`material-symbols-outlined text-2xl transition-transform duration-200 ${
-              isOpen ? "rotate-180" : ""
-            }`}
+            className={`material-symbols-outlined text-2xl transition-transform duration-200 ${isOpen ? "rotate-180" : ""
+              }`}
           >
             expand_more
           </span>

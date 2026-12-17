@@ -43,6 +43,7 @@ import { checkUserFinesForJoining } from "@/lib/unsettled-fines-gate";
 import { enforceCycleCompletionForSession, isAutoRemovedForUnpaidFines } from "@/lib/cycle-fines-lifecycle";
 import { isAdminRole } from "@/lib/constants";
 import { logSecurityEvent } from "@/lib/security";
+import { KycPendingConfirmationCard } from "./kyc-pending-card";
 
 const TONTINE_LABELS: Record<string, string> = {
   HEBDO_SUNDAY: "Weekly Tontine (Sunday)",
@@ -278,14 +279,13 @@ export default async function SessionDetailPage({
 
     if (latestVerification?.status === "PENDING") {
       return (
-        <main className="px-container-padding py-stack-gap-lg max-w-3xl lg:max-w-5xl mx-auto w-full">
+        <main className="px-container-padding py-stack-gap-lg max-w-lg mx-auto w-full">
           <VerificationPollingRefresh verificationId={latestVerification.id} />
-          <section className="bg-surface rounded-xl p-6 shadow-[0px_4px_20px_rgba(30,41,59,0.05)] border border-surface-variant text-center flex flex-col items-center gap-2">
-            <span className="material-symbols-outlined text-primary text-4xl">hourglass_top</span>
-            <h1 className="font-title-md text-title-md text-primary">{t("verificationInProgress")}</h1>
-            <p className="font-body-md text-body-md text-on-surface-variant">
-              {t("verificationInProgressBody", { session: sessionLabel })}
-            </p>
+          <section className="bg-surface-container-lowest rounded-2xl p-6 shadow-sm border border-outline-variant/50">
+            <KycPendingConfirmationCard
+              lang={lang}
+              body={t("verificationInProgressBody", { session: sessionLabel })}
+            />
           </section>
         </main>
       );
@@ -416,24 +416,25 @@ export default async function SessionDetailPage({
   if (myMembership.status === "PENDING") {
     return (
       <main className="px-container-padding py-stack-gap-lg max-w-3xl lg:max-w-5xl mx-auto w-full">
-        <section className="bg-surface rounded-xl p-6 shadow-[0px_4px_20px_rgba(30,41,59,0.05)] border border-surface-variant text-center flex flex-col items-center gap-2">
-          <span className="material-symbols-outlined text-primary text-4xl">hourglass_top</span>
-          <h1 className="font-title-md text-title-md text-primary">{t("approvalPending")}</h1>
-          <h2 className="font-title-sm text-title-sm text-on-surface font-semibold">{sessionLabel}</h2>
-          {tontineSession.description && (
-            <details className="max-w-lg mx-auto w-full">
-              <summary className="cursor-pointer inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200/80 font-medium text-xs hover:bg-emerald-100 transition-colors shadow-2xs list-none [&::-webkit-details-marker]:hidden mx-auto">
-                <span className="text-[13px]">✨</span>
-                <span>{t("seeDescription")}</span>
-              </summary>
-              <p className="font-body-md text-body-md text-on-surface-variant mt-2 bg-surface-container-low/80 p-3 rounded-lg border border-surface-variant text-left whitespace-pre-line">
-                {tontineSession.description}
-              </p>
-            </details>
-          )}
-          <p className="font-body-md text-body-md text-on-surface-variant">
-            {t("approvalPendingBody", { session: sessionLabel })}
-          </p>
+        <section className="bg-surface-container-lowest rounded-2xl p-6 shadow-sm border border-outline-variant/50 max-w-lg mx-auto">
+          <KycPendingConfirmationCard
+            lang={lang}
+            title={t("approvalPending")}
+            subtitle={sessionLabel}
+            body={t("approvalPendingBody", { session: sessionLabel })}
+          >
+            {tontineSession.description && (
+              <details className="max-w-lg mx-auto w-full mb-3">
+                <summary className="cursor-pointer inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200/80 font-medium text-xs hover:bg-emerald-100 transition-colors shadow-2xs list-none [&::-webkit-details-marker]:hidden mx-auto">
+                  <span className="text-[13px]">✨</span>
+                  <span>{t("seeDescription")}</span>
+                </summary>
+                <p className="font-body-md text-body-md text-on-surface-variant mt-2 bg-surface-container-low/80 p-3 rounded-lg border border-surface-variant text-left whitespace-pre-line">
+                  {tontineSession.description}
+                </p>
+              </details>
+            )}
+          </KycPendingConfirmationCard>
         </section>
         <div className="mt-stack-gap-lg">
           <FeesInfoAccordion
