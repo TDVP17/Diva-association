@@ -29,6 +29,19 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       return NextResponse.json({ error: "Only a draft cotisation can start its drawing phase" }, { status: 409 });
     }
 
+    const allSlots = tontineSession.memberships.flatMap((m) => m.slots);
+    if (
+      tontineSession.maxSlots !== null &&
+      allSlots.length < Number(tontineSession.maxSlots)
+    ) {
+      return NextResponse.json(
+        {
+          error: `Impossible de lancer le tirage au sort : le nombre déclaré (${Number(tontineSession.maxSlots)} places) n'est pas encore atteint (${allSlots.length} / ${Number(tontineSession.maxSlots)}).`,
+        },
+        { status: 409 },
+      );
+    }
+
     const now = new Date();
     // Update status to DRAWING and ensure drawDate is active
     await prisma.tontineSession.update({
@@ -39,7 +52,6 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       },
     });
 
-    const allSlots = tontineSession.memberships.flatMap((m) => m.slots);
     const existingSlotIds = new Set(allSlots.map((s) => s.id));
 
     if (submittedOrder && submittedOrder.length > 0) {

@@ -21,6 +21,7 @@ import { formatXAF } from "@/lib/format-currency";
 import { logAudit } from "@/lib/audit";
 import { getEffectiveWithdrawalLimits } from "@/lib/withdrawal-limits";
 import { checkFinancialServiceAvailability } from "@/lib/financial-service-control";
+import { isUserWalletWithdrawalBlocked } from "@/lib/wallet-withdrawal-blocks";
 
 const withdrawSchema = z.object({
   amount: z.number().int().min(100, "Montant de retrait invalide.").max(50_000_000),
@@ -90,6 +91,16 @@ export async function POST(request: Request) {
 
   if (!user || user.isBanned) {
     return NextResponse.json({ error: "Votre compte n'est pas autorisé à effectuer un retrait." }, { status: 403 });
+  }
+
+  const walletBlock = await isUserWalletWithdrawalBlocked(userId);
+  if (walletBlock) {
+    return NextResponse.json(
+      {
+        error: `Les retraits de votre portefeuille sont temporairement bloqués par l'administrateur DIVA Asso${walletBlock.reason ? ` : ${walletBlock.reason}` : "."}`,
+      },
+      { status: 403 },
+    );
   }
 
   // 1. Check 4-digit PIN (2FA Anti-piratage + brute-force lockout after 5 wrong attempts)

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { translate, type Lang } from "@/lib/i18n/translations";
 import { LoadingSpinner } from "@/components/loading-spinner";
 import { ROLE_KEY } from "@/lib/role-label";
+import { AdminWalletTransferModal } from "@/components/admin/admin-wallet-transfer-modal";
 
 interface UserMembershipItem {
   id: string;
@@ -63,6 +64,8 @@ interface AdminUserRow {
   disbursementMethods?: DisbursementItem[];
   isBanned?: boolean;
   bannedAt?: string | null;
+  walletWithdrawalsBlocked?: boolean;
+  walletBlockReason?: string | null;
   createdAt: string;
 }
 
@@ -93,6 +96,8 @@ export function AdminUsersClient({ lang }: { lang: Lang }) {
   const [editingLimitUser, setEditingLimitUser] = useState<AdminUserRow | null>(null);
   const [limitInput, setLimitInput] = useState<string>("");
   const [savingLimit, setSavingLimit] = useState(false);
+  const [transferSourceUserId, setTransferSourceUserId] = useState<string | null>(null);
+  const [togglingBlockUserId, setTogglingBlockUserId] = useState<string | null>(null);
   const [zoomedImage, setZoomedImage] = useState<{ url: string; title: string } | null>(null);
 
   // Historique complet multi-années
@@ -138,6 +143,59 @@ export function AdminUsersClient({ lang }: { lang: Lang }) {
       setEditingLimitUser(null);
     } finally {
       setSavingLimit(false);
+    }
+  }
+
+  async function handleToggleWalletBlock(u: AdminUserRow) {
+    const nextBlocked = !Boolean(u.walletWithdrawalsBlocked);
+    let reason: string | null = null;
+    if (nextBlocked) {
+      const input = window.prompt(
+        lang === "fr"
+          ? `Bloquer les retraits portefeuille pour ${u.name}.\nMotif optionnel (affiché au membre) :`
+          : `Block wallet withdrawals for ${u.name}.\nOptional reason:`,
+      );
+      if (input === null) return;
+      reason = input.trim() || null;
+    } else {
+      if (
+        !window.confirm(
+          lang === "fr"
+            ? `Débloquer les retraits portefeuille de ${u.name} ?`
+            : `Unlock wallet withdrawals for ${u.name}?`,
+        )
+      ) {
+        return;
+      }
+    }
+
+    setTogglingBlockUserId(u.id);
+    try {
+      const res = await fetch(`/api/admin/users/${u.id}/wallet-block`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ blocked: nextBlocked, reason }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        alert(data.error || "Erreur lors de la mise à jour du blocage portefeuille.");
+        return;
+      }
+      setUsers((prev) =>
+        prev
+          ? prev.map((row) =>
+              row.id === u.id
+                ? {
+                    ...row,
+                    walletWithdrawalsBlocked: Boolean(data.walletWithdrawalsBlocked),
+                    walletBlockReason: data.walletBlockReason ?? null,
+                  }
+                : row,
+            )
+          : null,
+      );
+    } finally {
+      setTogglingBlockUserId(null);
     }
   }
 
@@ -533,6 +591,16 @@ export function AdminUsersClient({ lang }: { lang: Lang }) {
                         </span>
                       )}
 
+                      {u.walletWithdrawalsBlocked && (
+                        <span
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md font-label-sm text-[11px] bg-red-100 text-red-800 border border-red-200 font-bold flex-shrink-0"
+                          title={u.walletBlockReason || undefined}
+                        >
+                          <span className="material-symbols-outlined text-[12px]">lock</span>
+                          {lang === "fr" ? "RETRAITS BLOQUÉS" : "WITHDRAWALS BLOCKED"}
+                        </span>
+                      )}
+
                       {/* Cotisation category badge: Publique, Privée, Mixte */}
                       {(() => {
                         const approved = (u.memberships || []).filter((m) => m.status === "APPROVED");
@@ -894,6 +962,47 @@ export function AdminUsersClient({ lang }: { lang: Lang }) {
                                 {u.maxWithdrawalAmount.toLocaleString("fr-FR")} F
                               </span>
                             )}
+                          </span>
+                        </button>
+
+                        {/* 4d. Transférer des fonds portefeuille vers un autre membre */}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setOpenMenuUserId(null);
+                            setTransferSourceUserId(u.id);
+                          }}
+                          className="w-full text-left flex items-center gap-2.5 px-3.5 py-2 text-xs font-medium text-on-surface hover:bg-amber-50 hover:text-amber-900 transition-colors cursor-pointer"
+                        >
+                          <span className="material-symbols-outlined text-[18px] text-amber-700">swap_horiz</span>
+                          <span>{lang === "fr" ? "Transférer fonds vers membre" : "Transfer wallet funds"}</span>
+                        </button>
+
+                        {/* 4e. Bloquer / Débloquer les retraits du portefeuille */}
+                        <button
+                          type="button"
+                          disabled={togglingBlockUserId === u.id}
+                          onClick={() => {
+                            setOpenMenuUserId(null);
+                            handleToggleWalletBlock(u);
+                          }}
+                          className={`w-full text-left flex items-center gap-2.5 px-3.5 py-2 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50 ${
+                            u.walletWithdrawalsBlocked
+                              ? "text-emerald-700 hover:bg-emerald-50"
+                              : "text-red-700 hover:bg-red-50"
+                          }`}
+                        >
+                          <span className="material-symbols-outlined text-[18px]">
+                            {u.walletWithdrawalsBlocked ? "lock_open" : "lock"}
+                          </span>
+                          <span>
+                            {u.walletWithdrawalsBlocked
+                              ? lang === "fr"
+                                ? "Débloquer retraits portefeuille"
+                                : "Unlock wallet withdrawals"
+                              : lang === "fr"
+                                ? "Bloquer retraits portefeuille"
+                                : "Block wallet withdrawals"}
                           </span>
                         </button>
                       </div>
@@ -1722,6 +1831,24 @@ export function AdminUsersClient({ lang }: { lang: Lang }) {
           </div>
         </div>
       )}
+
+      <AdminWalletTransferModal
+        lang={lang}
+        open={transferSourceUserId !== null}
+        initialFromUserId={transferSourceUserId ?? ""}
+        onClose={() => setTransferSourceUserId(null)}
+        onTransferred={({ fromUserId, toUserId, fromBalanceAfter, toBalanceAfter }) => {
+          setUsers((prev) =>
+            prev
+              ? prev.map((row) => {
+                  if (row.id === fromUserId) return { ...row, walletBalance: fromBalanceAfter };
+                  if (row.id === toUserId) return { ...row, walletBalance: toBalanceAfter };
+                  return row;
+                })
+              : null,
+          );
+        }}
+      />
     </div>
   );
 }

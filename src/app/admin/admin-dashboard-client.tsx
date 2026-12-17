@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { translate, type Lang } from "@/lib/i18n/translations";
 import { AdminQrCodeButton } from "@/components/admin/admin-qr-code-card";
+import { AdminWalletTransferButton } from "@/components/admin/admin-wallet-transfer-modal";
 
 interface DashboardCardProps {
   href: string;
@@ -81,11 +82,11 @@ export function AdminDashboardClient({ lang }: { lang: Lang }) {
     fetch("/api/chat/unread-count")
       .then((r) => r.json())
       .then((b) => setSupportCount(typeof b.unread === "number" ? b.unread : 0))
-      .catch(() => {});
+      .catch(() => { });
     fetch("/api/admin/payout-claims")
       .then((r) => r.json())
       .then((b) => setFoodRequestCount((b.claims ?? []).filter((c: { status: string }) => c.status !== "CONFIRMED").length))
-      .catch(() => {});
+      .catch(() => { });
     fetch("/api/admin/disbursement-methods")
       .then((r) => r.json())
       .then((b) =>
@@ -93,11 +94,11 @@ export function AdminDashboardClient({ lang }: { lang: Lang }) {
           (b.methods ?? []).filter((m: { status?: string }) => m.status === "PENDING" || !m.status).length,
         ),
       )
-      .catch(() => {});
+      .catch(() => { });
     fetch("/api/admin/private-tontines")
       .then((r) => r.json())
       .then((b) => setPendingPrivateTontinesCount(typeof b.pendingCount === "number" ? b.pendingCount : 0))
-      .catch(() => {});
+      .catch(() => { });
   }, []);
 
   return (
@@ -138,6 +139,7 @@ export function AdminDashboardClient({ lang }: { lang: Lang }) {
           {t("createAndPublishNewCotisation")}
         </Link>
         <AdminQrCodeButton lang={lang} />
+        <AdminWalletTransferButton lang={lang} />
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-stack-gap-md">

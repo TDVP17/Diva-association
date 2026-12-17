@@ -5,6 +5,7 @@ import { requireAdmin } from "@/lib/require-admin";
 import { detectSqlInjection, extractClientInfo, logSecurityEvent } from "@/lib/security";
 
 import { TONTINE_TYPE_LABELS } from "@/lib/tontine-labels";
+import { getWalletWithdrawalBlocks } from "@/lib/wallet-withdrawal-blocks";
 
 const querySchema = z.object({
   q: z.string().trim().max(100).optional(),
@@ -50,7 +51,7 @@ export async function GET(request: Request) {
       }
     : undefined;
 
-  const [users, total] = await Promise.all([
+  const [users, total, walletBlocks] = await Promise.all([
     prisma.user.findMany({
       where,
       select: {
@@ -125,6 +126,7 @@ export async function GET(request: Request) {
     // user count, independent of the take:200 cap above — the admin
     // dashboard's "All Users" stat reads this, not users.length.
     prisma.user.count({ where }),
+    getWalletWithdrawalBlocks(),
   ]);
 
   return NextResponse.json({
@@ -163,6 +165,8 @@ export async function GET(request: Request) {
       })),
       isBanned: u.isBanned,
       bannedAt: u.bannedAt?.toISOString() ?? null,
+      walletWithdrawalsBlocked: Boolean(walletBlocks[u.id]),
+      walletBlockReason: walletBlocks[u.id]?.reason ?? null,
       createdAt: u.createdAt.toISOString(),
       disbursementMethods: u.savedPaymentMethods || [],
     })),

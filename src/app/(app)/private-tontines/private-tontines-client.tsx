@@ -65,6 +65,18 @@ export interface PrivateTontineItem {
   privateMinParticipants: number | null;
   privateAdditionalFeePayoutPct: number;
   privatePenaltyBeneficiaryPct: number;
+  creatorStats?: {
+    platformFeePct: number;
+    platformFeeAmount: number;
+    payoutFeePct: number;
+    creatorFeePct: number;
+    fineBenPct: number;
+    creatorFinePct: number;
+    collectedCreatorFees: number;
+    collectedCreatorFines: number;
+    totalPaidFines: number;
+    totalUnpaidFines: number;
+  };
   parentSessionId: string | null;
   privateConfig?: {
     country?: string;
@@ -579,10 +591,14 @@ export function PrivateTontinesClient({
                 const isRejectedAdmin = t.privateApprovalStatus === "REJECTED";
                 const isApprovedAdmin = t.privateApprovalStatus === "APPROVED";
 
-                const minParticipants = t.privateMinParticipants || 10;
-                const hasReachedMinParticipants = approvedMembers.length >= minParticipants;
-                const missingCount = Math.max(0, minParticipants - approvedMembers.length);
-                const progressPct = Math.min(100, Math.round((approvedMembers.length / minParticipants) * 100));
+                const minParticipants = t.privateMinParticipants || 2;
+                const approvedSlotsCount = orderedSlots.length;
+                const requiredTarget = t.maxSlots
+                  ? Math.max(minParticipants, t.maxSlots)
+                  : minParticipants;
+                const hasReachedMinParticipants = approvedSlotsCount >= requiredTarget && approvedMembers.length >= minParticipants;
+                const missingCount = Math.max(0, requiredTarget - approvedSlotsCount);
+                const progressPct = Math.min(100, Math.round((approvedSlotsCount / requiredTarget) * 100));
 
                 return (
                   <section
@@ -639,13 +655,13 @@ export function PrivateTontinesClient({
                     <div className="space-y-2">
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-[12px] font-semibold text-on-surface">
-                          {approvedMembers.length} / {minParticipants} requis pour démarrer
+                          {approvedSlotsCount} / {requiredTarget} places requises pour le tirage
                         </span>
                         <span
                           className={`text-[12px] ${hasReachedMinParticipants ? "text-emerald-800 font-semibold" : "text-on-surface-variant"
                             }`}
                         >
-                          {hasReachedMinParticipants ? "✓ Seuil atteint" : `(${missingCount} manquants)`}
+                          {hasReachedMinParticipants ? "✓ Nombre atteint" : `(${missingCount} manquante(s))`}
                         </span>
                       </div>
                       <div className="w-full h-2 bg-surface-container rounded-full overflow-hidden">
@@ -655,6 +671,71 @@ export function PrivateTontinesClient({
                         />
                       </div>
                     </div>
+
+                    {/* Mini Tableau de bord Créateur (% Frais & % Amendes) */}
+                    {t.isCreator && (() => {
+                      const payoutFeePct = t.creatorStats?.payoutFeePct ?? t.privateAdditionalFeePayoutPct ?? 100;
+                      const creatorFeePct = t.creatorStats?.creatorFeePct ?? Math.max(0, 100 - payoutFeePct);
+                      const fineBenPct = t.creatorStats?.fineBenPct ?? t.privatePenaltyBeneficiaryPct ?? 100;
+                      const creatorFinePct = t.creatorStats?.creatorFinePct ?? Math.max(0, 100 - fineBenPct);
+                      const platformFeePct = t.creatorStats?.platformFeePct ?? 5.1;
+
+                      return (
+                        <div className="p-3.5 rounded-2xl bg-emerald-50/70 border border-emerald-200/80 space-y-2.5">
+                          <div className="flex items-center justify-between gap-2 flex-wrap">
+                            <span className="text-xs font-extrabold text-emerald-950 flex items-center gap-1.5">
+                              <span className="material-symbols-outlined text-[16px] text-emerald-700">analytics</span>
+                              Mini tableau de bord · Vos % Frais &amp; Amendes
+                            </span>
+                            <span className="px-2 py-0.5 rounded-full bg-white border border-emerald-200 text-[10px] font-bold text-emerald-900">
+                              Plateforme DIVA : {platformFeePct}%
+                            </span>
+                          </div>
+
+                          <div className="grid grid-cols-2 gap-2.5">
+                            <div className="p-2.5 rounded-xl bg-white border border-emerald-100">
+                              <span className="text-[10px] font-bold uppercase text-slate-500 block">
+                                Frais additionnels ({formatXAF(t.fee)}/part)
+                              </span>
+                              <p className="text-xs font-extrabold text-emerald-900 mt-0.5">
+                                Vous (Créateur) : {creatorFeePct}%
+                              </p>
+                              <p className="text-[11px] text-slate-600">
+                                Bénéficiaire (bouffe) : {payoutFeePct}%
+                              </p>
+                              {t.creatorStats && (
+                                <p className="text-[11px] font-bold text-emerald-700 mt-1">
+                                  Encaissé : {formatXAF(t.creatorStats.collectedCreatorFees)}
+                                </p>
+                              )}
+                            </div>
+
+                            <div className="p-2.5 rounded-xl bg-white border border-amber-100">
+                              <span className="text-[10px] font-bold uppercase text-slate-500 block">
+                                Amendes retard ({formatXAF(t.fineAmountPerPeriod)})
+                              </span>
+                              <p className="text-xs font-extrabold text-amber-900 mt-0.5">
+                                Vous (Créateur) : {creatorFinePct}%
+                              </p>
+                              <p className="text-[11px] text-slate-600">
+                                Bénéficiaire retardé : {fineBenPct}%
+                              </p>
+                              {t.creatorStats && (
+                                <p className="text-[11px] font-bold text-amber-700 mt-1">
+                                  Encaissé : {formatXAF(t.creatorStats.collectedCreatorFines)}
+                                </p>
+                              )}
+                            </div>
+                          </div>
+
+                          {t.creatorStats && t.creatorStats.totalUnpaidFines > 0 && (
+                            <p className="text-[11px] font-semibold text-amber-800">
+                              Amendes impayées en attente : {formatXAF(t.creatorStats.totalUnpaidFines)}
+                            </p>
+                          )}
+                        </div>
+                      );
+                    })()}
 
                     {/* Boutons d'action côte à côte */}
                     <div className="grid grid-cols-2 gap-3">
@@ -878,14 +959,19 @@ export function PrivateTontinesClient({
 
                           <button
                             type="button"
-                            disabled={busyAction !== null || orderedSlots.length < 2}
+                            disabled={busyAction !== null || !hasReachedMinParticipants}
+                            title={
+                              !hasReachedMinParticipants
+                                ? `Impossible de lancer le tirage : ${approvedSlotsCount} / ${requiredTarget} places requises.`
+                                : undefined
+                            }
                             onClick={() => {
                               if (!window.confirm("Effectuer un tirage au sort aléatoire de l'ordre de bouffe ?")) return;
                               runManageAction(
                                 t.id,
                                 { action: "shuffle_order" },
                                 `${t.id}-shuffle`,
-                                "Tirage au sort effectué et membres notifiés !",
+                                "Tirage au sort effectué et membres notifiés (envoi échelonné toutes les 5 min) !",
                               );
                             }}
                             className="px-3 py-1.5 rounded-lg text-xs font-bold bg-emerald-700 text-white hover:bg-emerald-800 cursor-pointer disabled:opacity-40 flex items-center gap-1"
@@ -925,18 +1011,18 @@ export function PrivateTontinesClient({
                             </button>
                           )}
 
-                          {/* Safe Delete Session (Section 12.1) */}
-                          {t.status === "CLOSED" && (
+                          {/* Safe Delete Session (DRAFT, unapproved, or CLOSED with no paid obligations) */}
+                          {(t.status === "CLOSED" || t.status === "DRAFT" || !isApprovedAdmin) && (
                             <button
                               type="button"
                               disabled={busyAction !== null}
                               onClick={() => {
-                                if (!window.confirm("Supprimer définitivement cette cotisation fermée ?")) return;
+                                if (!window.confirm("Supprimer définitivement cette cotisation privée ?")) return;
                                 runManageAction(
                                   t.id,
-                                  { action: "delete_session" },
+                                  { action: "delete_private_session" },
                                   `${t.id}-delete`,
-                                  "Cotisation supprimée.",
+                                  "Cotisation privée supprimée avec succès.",
                                 );
                               }}
                               className="px-3 py-1.5 rounded-lg text-xs font-bold bg-red-600 text-white hover:bg-red-700 cursor-pointer flex items-center gap-1"
@@ -970,33 +1056,42 @@ export function PrivateTontinesClient({
                         <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-50 p-3 rounded-2xl">
                           <span className="text-xs font-bold text-slate-700">Statut du cycle :</span>
                           <div className="flex items-center gap-1.5 flex-wrap">
-                            {(["DRAFT", "DRAWING", "ACTIVE", "CLOSED"] as const).map((st) => (
-                              <button
-                                key={st}
-                                type="button"
-                                disabled={busyAction !== null || t.status === st}
-                                onClick={() =>
-                                  runManageAction(
-                                    t.id,
-                                    { action: "set_status", status: st },
-                                    `${t.id}-${st}`,
-                                    "Statut du cycle mis à jour.",
-                                  )
-                                }
-                                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer transition-colors ${t.status === st
-                                    ? "bg-emerald-700 text-white"
-                                    : "bg-white border border-slate-200 text-slate-700 hover:bg-slate-100"
-                                  }`}
-                              >
-                                {st === "DRAFT"
-                                  ? "Préparation"
-                                  : st === "DRAWING"
-                                    ? "Tirage"
-                                    : st === "ACTIVE"
-                                      ? "Actif"
-                                      : "Clôturé"}
-                              </button>
-                            ))}
+                            {(["DRAFT", "DRAWING", "ACTIVE", "CLOSED"] as const).map((st) => {
+                              const needsTarget = st === "DRAWING" || st === "ACTIVE";
+                              const disabledForCount = needsTarget && !hasReachedMinParticipants;
+                              return (
+                                <button
+                                  key={st}
+                                  type="button"
+                                  disabled={busyAction !== null || t.status === st || disabledForCount}
+                                  title={
+                                    disabledForCount
+                                      ? `Nombre déclaré requis non atteint (${approvedSlotsCount}/${requiredTarget})`
+                                      : undefined
+                                  }
+                                  onClick={() =>
+                                    runManageAction(
+                                      t.id,
+                                      { action: "set_status", status: st },
+                                      `${t.id}-${st}`,
+                                      "Statut du cycle mis à jour.",
+                                    )
+                                  }
+                                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer transition-colors disabled:opacity-40 ${t.status === st
+                                      ? "bg-emerald-700 text-white"
+                                      : "bg-white border border-slate-200 text-slate-700 hover:bg-slate-100"
+                                    }`}
+                                >
+                                  {st === "DRAFT"
+                                    ? "Préparation"
+                                    : st === "DRAWING"
+                                      ? "Tirage"
+                                      : st === "ACTIVE"
+                                        ? "Actif"
+                                        : "Clôturé"}
+                                </button>
+                              );
+                            })}
                           </div>
                         </div>
 
@@ -1092,7 +1187,7 @@ export function PrivateTontinesClient({
                         <div className="p-3.5 rounded-2xl border border-slate-200 bg-slate-50/70 flex flex-col gap-2">
                           <h4 className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
                             <span className="material-symbols-outlined text-[16px] text-emerald-700">campaign</span>
-                            <span>Envoyer une annonce à tous les membres</span>
+                            <span>Envoyer une annonce personnalisée aux membres (5 min entre chaque envoi)</span>
                           </h4>
                           <div className="flex flex-col sm:flex-row gap-2">
                             <input
@@ -1443,7 +1538,7 @@ export function PrivateTontinesClient({
                       onClick={() => {
                         runManageAction(
                           transferTontineId,
-                          { action: "transfer_ownership", targetUserId: transferTargetUserId },
+                          { action: "transfer_ownership", newOwnerUserId: transferTargetUserId },
                           `transfer-${transferTontineId}`,
                           "Gestion transférée avec succès !",
                         );

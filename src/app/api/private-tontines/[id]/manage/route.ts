@@ -11,6 +11,7 @@ import { isStartDateValidForCycle } from "@/lib/cycle-date-validation";
 import { evaluatePrivateLaunchReadiness } from "@/lib/private-tontine-finance";
 import { checkUserFinesForJoining } from "@/lib/unsettled-fines-gate";
 import { enforceCycleCompletionForSession } from "@/lib/cycle-fines-lifecycle";
+import { getCycleDateForRound } from "@/lib/tontine-engine";
 
 const slotPositionSchema = z.object({
   slotId: z.string().min(1),
@@ -119,6 +120,10 @@ export async function PATCH(
   const minParticipants = Math.max(tontine.privateMinParticipants ?? adminConfig.minSlots, adminConfig.minSlots);
   const approvedMembers = tontine.memberships.filter((m) => m.status === "APPROVED");
   const approvedCount = approvedMembers.length;
+  const approvedSlotsCount = approvedMembers.reduce((sum, m) => sum + m.slots.length, 0);
+  const declaredTarget = tontine.maxSlots
+    ? Math.max(minParticipants, Number(tontine.maxSlots))
+    : minParticipants;
 
   // 1. Decide membership (approve/reject pending join request)
   if (payload.action === "decide_membership") {
@@ -296,6 +301,15 @@ export async function PATCH(
     }
 
     if (payload.status === "DRAWING" || payload.status === "ACTIVE") {
+      if (approvedSlotsCount < declaredTarget) {
+        return NextResponse.json(
+          {
+            error: `Impossible de lancer cette cotisation ou le tirage : le nombre déclaré (${declaredTarget} places) n'est pas encore atteint (${approvedSlotsCount} / ${declaredTarget}).`,
+          },
+          { status: 400 },
+        );
+      }
+
       const readiness = evaluatePrivateLaunchReadiness({
         approvedMembersCount: approvedCount,
         minParticipants,
@@ -379,7 +393,7 @@ export async function PATCH(
     });
   }
 
-  // 7. Random Draw (creator-initiated, audited, no duplicate positions, enforces minimum participants!)
+  // 7. Random Draw (creator-initiated, audited, no duplicate positions, enforces declared slot target!)
   if (payload.action === "shuffle_order") {
     if (tontine.privateApprovalStatus !== "APPROVED") {
       return NextResponse.json(
@@ -388,10 +402,10 @@ export async function PATCH(
       );
     }
 
-    if (approvedCount < minParticipants) {
+    if (approvedSlotsCount < declaredTarget || approvedCount < minParticipants) {
       return NextResponse.json(
         {
-          error: `Impossible de lancer le tirage : au moins ${minParticipants} participants validés sont requis (actuellement ${approvedCount}).`,
+          error: `Impossible de lancer le tirage au sort : le nombre déclaré (${declaredTarget} places) n'est pas encore atteint (${approvedSlotsCount} / ${declaredTarget}).`,
         },
         { status: 400 },
       );
@@ -426,6 +440,7 @@ export async function PATCH(
       beneficiaryName: slot.beneficiaryName,
       position: idx + 1,
     }));
+    const positionBySlotId = new Map(drawRecord.map((d) => [d.slotId, d.position]));
 
     await logAudit({
       actorId: session.user.id,
@@ -442,23 +457,49 @@ export async function PATCH(
       await scheduleInAppNotifications({
         tontineSessionId: tontine.id,
         type: "DRAW_LAUNCHED",
-        recipients: approvedMembers.map((m) => ({
-          userId: m.userId,
-          message: `Le tirage au sort de la cotisation privée « ${tontine.title || "Cotisation privée"} » a été effectué ! Consultez votre rang de passage.`,
-          actionUrl: `/sessions/${tontine.id}`,
-        })),
+        staggerMs: 5 * 60 * 1000,
+        recipients: approvedMembers.map((m) => {
+          const summary = m.slots
+            .map((s) => {
+              const pos = positionBySlotId.get(s.id) ?? 1;
+              const dateStr = tontine.startDate
+                ? getCycleDateForRound(tontine.type, tontine.startDate, pos).toLocaleDateString("fr-FR", {
+                    day: "numeric",
+                    month: "short",
+                    year: "numeric",
+                  })
+                : null;
+              return dateStr
+                ? `${s.beneficiaryName} : rang #${pos} (bouffe prévue le ${dateStr})`
+                : `${s.beneficiaryName} : rang #${pos}`;
+            })
+            .join(" · ");
+          return {
+            userId: m.userId,
+            message: `Le tirage au sort de la cotisation privée « ${tontine.title || "Cotisation privée"} » est terminé !\n\nVos places attribuées : ${summary}.`,
+            actionUrl: `/sessions/${tontine.id}`,
+          };
+        }),
       }).catch(() => {});
     }
 
     return NextResponse.json({
       ok: true,
       drawRecord,
-      message: "Tirage au sort aléatoire effectué et enregistré !",
+      message: "Tirage au sort aléatoire effectué et membres notifiés (envoi échelonné toutes les 5 min) !",
     });
   }
 
-  // 8. Manual ordering (strictly no duplicate positions)
+  // 8. Manual ordering (strictly no duplicate positions, enforces declared count)
   if (payload.action === "set_order") {
+    if (approvedSlotsCount < declaredTarget || approvedCount < minParticipants) {
+      return NextResponse.json(
+        {
+          error: `Impossible de classer les tours : le nombre déclaré (${declaredTarget} places) n'est pas encore atteint (${approvedSlotsCount} / ${declaredTarget}).`,
+        },
+        { status: 400 },
+      );
+    }
     const list = payload.positions ?? payload.slotOrders ?? [];
     if (list.length === 0) {
       return NextResponse.json({ error: "Aucune position fournie." }, { status: 400 });
@@ -497,7 +538,7 @@ export async function PATCH(
     return NextResponse.json({ ok: true, message: "Ordre de passage mis à jour." });
   }
 
-  // 9. Broadcast announcement to members
+  // 9. Broadcast announcement to members (personalized per recipient + 5-min spacing & 5-min cooldown)
   if (payload.action === "broadcast_members") {
     const memberIds = approvedMembers
       .map((m) => m.userId)
@@ -507,20 +548,60 @@ export async function PATCH(
       return NextResponse.json({ error: "Aucun autre membre validé à notifier." }, { status: 400 });
     }
 
+    const fiveMinsAgo = new Date(Date.now() - 5 * 60 * 1000);
+    const recentBroadcast = await prisma.auditLog.findFirst({
+      where: {
+        tontineSessionId: tontine.id,
+        action: "private_tontine_broadcast_sent",
+        createdAt: { gte: fiveMinsAgo },
+      },
+      orderBy: { createdAt: "desc" },
+      select: { createdAt: true },
+    });
+
+    if (recentBroadcast) {
+      const waitSecs = Math.max(
+        1,
+        Math.ceil((recentBroadcast.createdAt.getTime() + 5 * 60 * 1000 - Date.now()) / 1000),
+      );
+      const waitMins = Math.ceil(waitSecs / 60);
+      return NextResponse.json(
+        {
+          error: `Veuillez patienter encore ${waitMins} minute(s) avant d'envoyer une nouvelle annonce (intervalle minimum de 5 minutes entre chaque envoi).`,
+        },
+        { status: 429 },
+      );
+    }
+
+    const subjectTitle = `📢 Annonce — ${tontine.title || "Cotisation privée"}`;
+
     await scheduleInAppNotifications({
       tontineSessionId: tontine.id,
       type: "ADMIN_BROADCAST",
+      staggerMs: 5 * 60 * 1000,
+      dedupWindowMs: 5 * 60 * 1000,
       recipients: memberIds.map((uid) => ({
         userId: uid,
-        message: `Annonce (${tontine.title || "Cotisation privée"}) : ${payload.message}`,
+        message: `${subjectTitle}\n\n${payload.message}`,
         actionUrl: `/sessions/${tontine.id}`,
       })),
     }).catch(() => {});
 
+    await logAudit({
+      actorId: session.user.id,
+      actorRole: session.user.role,
+      action: "private_tontine_broadcast_sent",
+      targetType: "TontineSession",
+      targetId: tontine.id,
+      tontineSessionId: tontine.id,
+      metadata: { notifiedCount: memberIds.length },
+      request,
+    });
+
     return NextResponse.json({
       ok: true,
       notifiedCount: memberIds.length,
-      message: `Annonce envoyée à ${memberIds.length} membre(s).`,
+      message: `Annonce personnalisée envoyée à ${memberIds.length} membre(s) (5 min entre chaque e-mail).`,
     });
   }
 
@@ -603,23 +684,32 @@ export async function PATCH(
     });
   }
 
-  // 12. Creator safe deletion (Section 9.2 — ONLY when CLOSED and zero pending financial obligations!)
+  // 12. Creator safe deletion (allowed when DRAFT/PENDING/REJECTED with 0 paid contributions, OR when CLOSED with 0 pending obligations)
   if (payload.action === "delete_private_session") {
-    if (tontine.status !== "CLOSED") {
+    const canDeleteDraftOrUnapproved =
+      tontine.status === "DRAFT" || tontine.privateApprovalStatus !== "APPROVED";
+
+    if (tontine.status !== "CLOSED" && !canDeleteDraftOrUnapproved) {
       return NextResponse.json(
         {
           error:
-            "Impossible de supprimer cette cotisation tant qu'elle n'est pas terminée (clôturée). Clôturez d'abord tous les tours.",
+            "Impossible de supprimer cette cotisation tant qu'un cycle actif ou de tirage est en cours. Clôturez d'abord le cycle.",
         },
         { status: 409 },
       );
     }
 
-    const [unpaidFinesCount, pendingPayoutsCount] = await Promise.all([
+    const [paidContribsCount, unpaidFinesCount, pendingPayoutsCount] = await Promise.all([
+      prisma.contribution.count({
+        where: {
+          membershipSlot: { membership: { tontineSessionId: tontine.id } },
+          status: "PAID",
+        },
+      }),
       prisma.fine.count({
         where: {
           membershipSlot: { membership: { tontineSessionId: tontine.id } },
-          status: "UNPAID",
+          status: { in: ["UNPAID", "FAILED"] },
         },
       }),
       prisma.payout.count({
@@ -629,6 +719,16 @@ export async function PATCH(
         },
       }),
     ]);
+
+    if (tontine.status !== "CLOSED" && paidContribsCount > 0) {
+      return NextResponse.json(
+        {
+          error:
+            "Impossible de supprimer cette cotisation car des cotisations ont déjà été payées. Clôturez d'abord tous les tours.",
+        },
+        { status: 409 },
+      );
+    }
 
     if (unpaidFinesCount > 0 || pendingPayoutsCount > 0) {
       return NextResponse.json(
@@ -645,6 +745,20 @@ export async function PATCH(
       data: { softDeletedAt: new Date(), inviteToken: null },
     });
 
+    const otherMembers = approvedMembers.filter((m) => m.userId !== session.user.id);
+    if (otherMembers.length > 0) {
+      await scheduleInAppNotifications({
+        tontineSessionId: tontine.id,
+        type: "ADMIN_BROADCAST",
+        staggerMs: 5 * 60 * 1000,
+        recipients: otherMembers.map((m) => ({
+          userId: m.userId,
+          message: `Cotisation privée supprimée\n\nLa cotisation privée « ${tontine.title || "Cotisation privée"} » a été supprimée par son créateur.`,
+          actionUrl: "/private-tontines",
+        })),
+      }).catch(() => {});
+    }
+
     await logAudit({
       actorId: session.user.id,
       actorRole: session.user.role,
@@ -657,7 +771,7 @@ export async function PATCH(
 
     return NextResponse.json({
       ok: true,
-      message: "Cotisation privée supprimée de votre espace actif (historique financier conservé pour audit).",
+      message: "Cotisation privée supprimée avec succès.",
     });
   }
 

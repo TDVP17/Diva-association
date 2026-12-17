@@ -64,6 +64,8 @@ interface WalletClientProps {
   olderOperationsCount: number;
   initialHasPin: boolean;
   withdrawalLockRemainingHours: number;
+  isWalletWithdrawalBlocked?: boolean;
+  walletBlockReason?: string | null;
   withdrawalLimits: {
     minAmount: number;
     maxAmount: number;
@@ -116,6 +118,8 @@ export function WalletClient({
   olderOperationsCount,
   initialHasPin,
   withdrawalLockRemainingHours,
+  isWalletWithdrawalBlocked = false,
+  walletBlockReason = null,
   withdrawalLimits,
   operatorSuspension,
   activeLoan,
@@ -826,10 +830,20 @@ export function WalletClient({
               </button>
               <button
                 type="button"
+                disabled={isWalletWithdrawalBlocked}
                 onClick={() => setIsWithdrawOpen(true)}
-                className="inline-flex items-center justify-center gap-1 px-2 py-2 rounded-xl bg-emerald-600/40 hover:bg-emerald-600/60 text-white border border-emerald-300/30 font-bold text-[11px] sm:text-xs active:scale-95 transition-all cursor-pointer whitespace-nowrap"
+                title={
+                  isWalletWithdrawalBlocked
+                    ? lang === "fr"
+                      ? "Retraits temporairement bloqués par l'administrateur"
+                      : "Withdrawals temporarily blocked by admin"
+                    : undefined
+                }
+                className="inline-flex items-center justify-center gap-1 px-2 py-2 rounded-xl bg-emerald-600/40 hover:bg-emerald-600/60 text-white border border-emerald-300/30 font-bold text-[11px] sm:text-xs active:scale-95 transition-all cursor-pointer whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                <span className="material-symbols-outlined text-[15px]">payments</span>
+                <span className="material-symbols-outlined text-[15px]">
+                  {isWalletWithdrawalBlocked ? "lock" : "payments"}
+                </span>
                 <span>{lang === "fr" ? "Retirer" : "Withdraw"}</span>
               </button>
               <button
@@ -853,6 +867,26 @@ export function WalletClient({
       {/* ── Zone scrollable uniquement (Historiques & Prêts) ── */}
       <div className="flex-1 overflow-y-auto overscroll-contain min-h-0 px-4 pt-4 pb-8">
         <div className="max-w-xl mx-auto w-full flex flex-col gap-5">
+
+      {isWalletWithdrawalBlocked && (
+        <div className="bg-red-50 border border-red-300 rounded-2xl p-4 flex items-start gap-3">
+          <span className="material-symbols-outlined text-red-600 text-[22px] flex-shrink-0 mt-0.5">
+            lock
+          </span>
+          <div className="text-xs text-red-900 leading-relaxed">
+            <strong className="block font-bold">
+              {lang === "fr"
+                ? "Retraits portefeuille temporairement bloqués"
+                : "Wallet withdrawals temporarily blocked"}
+            </strong>
+            <p className="mt-0.5">
+              {lang === "fr"
+                ? `L'administrateur DIVA Asso a bloqué les retraits depuis votre portefeuille.${walletBlockReason ? ` Motif : ${walletBlockReason}` : ""} Vos autres opérations restent accessibles.`
+                : `The DIVA Asso administrator has blocked withdrawals from your wallet.${walletBlockReason ? ` Reason: ${walletBlockReason}` : ""}`}
+            </p>
+          </div>
+        </div>
+      )}
 
       {/* ── Retraits en attente de validation Admin ── */}
       {withdrawals.some((w) => w.status === "PENDING_ADMIN") && (

@@ -108,6 +108,15 @@ export async function GET() {
           include: {
             user: { select: { id: true, name: true, phone: true, email: true } },
             slots: {
+              include: {
+                contributions: {
+                  where: { status: "PAID" },
+                  select: { feePaid: true },
+                },
+                fines: {
+                  select: { amount: true, paidAmount: true, status: true },
+                },
+              },
               orderBy: { officialPosition: "asc" },
             },
           },
@@ -143,6 +152,34 @@ export async function GET() {
         Number(t.fee),
         t.privateAdditionalFeePayoutPct ?? 100,
       );
+      const payoutFeePct = t.privateAdditionalFeePayoutPct ?? 100;
+      const creatorFeePct = Math.max(0, 100 - payoutFeePct);
+      const fineBenPct = t.privatePenaltyBeneficiaryPct ?? 100;
+      const creatorFinePct = Math.max(0, 100 - fineBenPct);
+
+      const allApprovedSlots = t.memberships
+        .filter((m) => m.status === "APPROVED")
+        .flatMap((m) => m.slots);
+      const totalFeeCollected = allApprovedSlots.reduce(
+        (sum, s) => sum + s.contributions.reduce((cs, c) => cs + Number(c.feePaid || 0), 0),
+        0,
+      );
+      const totalPaidFines = allApprovedSlots.reduce(
+        (sum, s) =>
+          sum +
+          s.fines
+            .filter((f) => f.status === "PAID" || f.status === "DEDUCTED")
+            .reduce((fs, f) => fs + Number(f.amount || 0), 0),
+        0,
+      );
+      const totalUnpaidFines = allApprovedSlots.reduce(
+        (sum, s) =>
+          sum +
+          s.fines
+            .filter((f) => f.status === "UNPAID" || f.status === "FAILED")
+            .reduce((fs, f) => fs + Math.max(0, Number(f.amount || 0) - Number(f.paidAmount ?? 0)), 0),
+        0,
+      );
 
       return {
         id: t.id,
@@ -156,8 +193,20 @@ export async function GET() {
         isLocked: t.lockedAt !== null,
         creatorParticipates: t.creatorParticipates,
         privateMinParticipants: minParticipants,
-        privateAdditionalFeePayoutPct: t.privateAdditionalFeePayoutPct ?? 100,
-        privatePenaltyBeneficiaryPct: t.privatePenaltyBeneficiaryPct ?? 100,
+        privateAdditionalFeePayoutPct: payoutFeePct,
+        privatePenaltyBeneficiaryPct: fineBenPct,
+        creatorStats: t.creatorId === userId ? {
+          platformFeePct: 5.1,
+          platformFeeAmount: platformFee.platformFeeAmount,
+          payoutFeePct,
+          creatorFeePct,
+          fineBenPct,
+          creatorFinePct,
+          collectedCreatorFees: Math.round((totalFeeCollected * creatorFeePct) / 100),
+          collectedCreatorFines: Math.round((totalPaidFines * creatorFinePct) / 100),
+          totalPaidFines,
+          totalUnpaidFines,
+        } : undefined,
         privateFinancialRulesLockedAt: t.privateFinancialRulesLockedAt?.toISOString() ?? null,
         parentSessionId: t.parentSessionId,
         privateApprovalStatus: t.privateApprovalStatus,

@@ -11,8 +11,8 @@ import {
 import { NOTIFICATION_TYPE_KEY } from "@/lib/notifications/type-labels";
 import { translate, translations, type Lang, type TranslationKey } from "@/lib/i18n/translations";
 
-// 3-minute stagger for outgoing broadcast messages to prevent email spam flags
-export const STAGGER_MS = 3 * 60 * 1000;
+// 5-minute stagger for outgoing broadcast/group messages to prevent email spam flags
+export const STAGGER_MS = 5 * 60 * 1000;
 
 export interface NotificationRecipient {
   userId: string;
@@ -45,14 +45,16 @@ export async function scheduleNotifications(params: {
   type: NotificationEventType;
   recipients: NotificationRecipient[];
   staggerMs?: number;
+  dedupWindowMs?: number;
 }): Promise<number> {
   if (params.recipients.length === 0) return 0;
 
-  // Deduplicate: ignore identical notifications scheduled within 10 minutes
+  // Deduplicate: ignore identical notifications scheduled within dedupWindowMs (default 10 min)
   let uniqueRecipients = params.recipients;
-  if (typeof prisma?.notification?.findMany === "function") {
+  const dedupMs = typeof params.dedupWindowMs === "number" ? params.dedupWindowMs : 10 * 60 * 1000;
+  if (dedupMs > 0 && typeof prisma?.notification?.findMany === "function") {
     const userIds = params.recipients.map((r) => r.userId);
-    const tenMinutesAgo = new Date(Date.now() - 10 * 60 * 1000);
+    const cutoff = new Date(Date.now() - dedupMs);
 
     const existingRecent = await prisma.notification.findMany({
       where: {
@@ -60,7 +62,7 @@ export async function scheduleNotifications(params: {
         tontineSessionId: params.tontineSessionId,
         channel: params.channel,
         type: params.type,
-        createdAt: { gte: tenMinutesAgo },
+        createdAt: { gte: cutoff },
       },
       select: { userId: true },
     });
@@ -102,7 +104,9 @@ export async function scheduleNotifications(params: {
     let msg =
       r.messageKey && r.messageKey in translations[lang]
         ? translate(lang, r.messageKey as TranslationKey, vars)
-        : r.message;
+        : r.message
+            .replace(/\{name\}/gi, firstName || "")
+            .replace(/\{prenom\}/gi, firstName || "");
 
     if (params.type === "ADMIN_BROADCAST" && msg.includes("\n\n")) {
       const [rawSubject, ...rest] = msg.split("\n\n");
@@ -343,6 +347,7 @@ export async function scheduleInAppNotifications(params: {
   type: NotificationEventType;
   recipients: NotificationRecipient[];
   staggerMs?: number;
+  dedupWindowMs?: number;
 }): Promise<number> {
   const count = await scheduleNotifications({ ...params, channel: "IN_APP" });
   if (count === 0) return 0;

@@ -7,6 +7,7 @@ import { getWithdrawalLockStatus } from "@/lib/wallet-pin";
 import { getEffectiveWithdrawalLimits } from "@/lib/withdrawal-limits";
 import { getFallbackPaymentConfig } from "@/lib/fallback-payment-config";
 import { syncLoanPenaltiesForUser } from "@/lib/loans";
+import { isUserWalletWithdrawalBlocked } from "@/lib/wallet-withdrawal-blocks";
 import { WalletClient } from "./wallet-client";
 
 export const dynamic = "force-dynamic";
@@ -31,6 +32,7 @@ export default async function WalletPage() {
     operatorConfig,
     activeLoanRows,
     partialPayoutRows,
+    walletWithdrawalBlock,
   ] = await Promise.all([
     getUserWalletData(userId, { lang }),
     prisma.user.findUnique({
@@ -82,6 +84,7 @@ export default async function WalletPage() {
       },
       orderBy: { releasedAt: "desc" },
     }),
+    isUserWalletWithdrawalBlocked(userId),
   ]);
 
   const partialPayoutItems = await Promise.all(
@@ -148,6 +151,8 @@ export default async function WalletPage() {
         olderOperationsCount={walletData.olderOperationsCount}
         initialHasPin={Boolean(securityUser?.walletPinHash)}
         withdrawalLockRemainingHours={lockStatus.remainingHours}
+        isWalletWithdrawalBlocked={Boolean(walletWithdrawalBlock)}
+        walletBlockReason={walletWithdrawalBlock?.reason ?? null}
         withdrawalLimits={{
           minAmount: withdrawalLimits.minAmount,
           maxAmount: withdrawalLimits.maxAmount,
