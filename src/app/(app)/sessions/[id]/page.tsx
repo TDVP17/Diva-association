@@ -884,28 +884,39 @@ export default async function SessionDetailPage({
             lang={lang}
           />
 
-          {tontineSession.description && (
-            <details className="mt-1.5 max-w-xl mx-auto w-full">
-              <summary className="cursor-pointer inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200/80 font-medium text-[11px] hover:bg-emerald-100 transition-colors shadow-2xs list-none [&::-webkit-details-marker]:hidden">
-                <span className="text-[12px]">✨</span>
-                <span>{t("seeDescription")}</span>
-              </summary>
-              <p className="font-body-sm text-xs text-on-surface-variant mt-1.5 whitespace-pre-line leading-relaxed bg-surface-container-low/80 p-2.5 rounded-xl border border-surface-variant">
-                {tontineSession.description}
-              </p>
-            </details>
+          {/* 2. Barre compacte : Voir la description (gauche) + Tours à bouffe (droite) */}
+          {isDraftOrPending && (
+            <>
+              <TonTourBanner
+                mySlots={[]}
+                sessionType={tontineSession.type}
+                startDate={tontineSession.startDate}
+                tontineSessionId={id}
+                showTurns={false}
+                description={tontineSession.description}
+                lang={lang}
+              />
+              <div className="bg-amber-50 border border-amber-200/80 rounded-2xl p-3 my-2 text-center flex items-center justify-center gap-2 text-amber-900 text-xs sm:text-sm font-semibold shadow-2xs">
+                <span className="material-symbols-outlined text-[20px] text-amber-700">hourglass_top</span>
+                <span>
+                  {isPrivatePending
+                    ? (lang === "fr" ? "Cette cotisation privée est en attente de validation administrative." : "This private tontine is pending administrative validation.")
+                    : (lang === "fr" ? "Cette cotisation est en phase de préparation. Le tirage au sort n'a pas encore débuté." : "This session is being prepared. Lucky draw has not started yet.")}
+                </span>
+              </div>
+            </>
           )}
 
-          {/* 2. Bannière Ton tour */}
-          {isDraftOrPending && (
-            <div className="bg-amber-50 border border-amber-200/80 rounded-2xl p-3 my-2 text-center flex items-center justify-center gap-2 text-amber-900 text-xs sm:text-sm font-semibold shadow-2xs">
-              <span className="material-symbols-outlined text-[20px] text-amber-700">hourglass_top</span>
-              <span>
-                {isPrivatePending
-                  ? (lang === "fr" ? "Cette cotisation privée est en attente de validation administrative." : "This private tontine is pending administrative validation.")
-                  : (lang === "fr" ? "Cette cotisation est en phase de préparation. Le tirage au sort n'a pas encore débuté." : "This session is being prepared. Lucky draw has not started yet.")}
-              </span>
-            </div>
+          {isSessionFinished && !isDraftOrPending && (
+            <TonTourBanner
+              mySlots={[]}
+              sessionType={tontineSession.type}
+              startDate={tontineSession.startDate}
+              tontineSessionId={id}
+              showTurns={false}
+              description={tontineSession.description}
+              lang={lang}
+            />
           )}
 
           {!isSessionFinished && !isDraftOrPending && (() => {
@@ -938,6 +949,8 @@ export default async function SessionDetailPage({
                   isBeneficiaryTurn={isBeneficiaryTurn}
                   designatedSlotId={myDesignatedSlot?.id}
                   isPrivate={Boolean(tontineSession.isPrivate)}
+                  showTurns={true}
+                  description={tontineSession.description}
                   lang={lang}
                 />
 

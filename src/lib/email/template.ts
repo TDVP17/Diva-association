@@ -13,7 +13,7 @@ export interface BrandedEmailParams {
   recipientName?: string;
 }
 
-export const ASSO_TITLE_BADGE = "Salut mon Asso 🌿";
+export const ASSO_TITLE_BADGE = "Mon Asso 🌿";
 
 /**
  * Enriches email messages with stylish, professional emojis between key words and phrases

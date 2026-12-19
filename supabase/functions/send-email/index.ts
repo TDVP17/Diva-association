@@ -45,7 +45,7 @@ function htmlToPlainText(html: string): string {
     .trim();
 }
 
-const ASSO_TITLE_BADGE = "Salut mon Asso 🌿";
+const ASSO_TITLE_BADGE = "Mon Asso 🌿";
 
 function enrichWithEmailEmojis(text: string): string {
   if (!text) return "";
