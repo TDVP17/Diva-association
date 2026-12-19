@@ -1,6 +1,7 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import {
   runAutoDispatcher,
+  runAutoWalletTask,
   runCheckPenaltiesTask,
   runCycleEndFinesEnforcementTask,
   runFoodTurnTask,
@@ -125,6 +126,9 @@ Deno.serve(async (req: Request) => {
     const now = new Date();
 
     switch (taskName) {
+      case "auto-wallet":
+        return jsonResponse(await runAutoWalletTask(supabase, now));
+
       case "turn-reminder":
         return jsonResponse(await runTurnReminderTask(supabase, now));
 
@@ -165,6 +169,7 @@ Deno.serve(async (req: Request) => {
 
       case "all": {
         const results = [
+          await runAutoWalletTask(supabase, now),
           await runTurnReminderTask(supabase, now),
           await runReminderEveTask(supabase, now),
           await runReminderNoonTask(supabase, now),
