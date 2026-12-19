@@ -47,7 +47,11 @@ export async function GET(request: Request) {
         paidByUser: { select: { name: true } },
         recordedByAdmin: { select: { name: true } },
       },
-      orderBy: [{ proofUploadedAt: { sort: "desc", nulls: "last" } }, { dueDate: "desc" }],
+      orderBy: [
+        { paidAt: { sort: "desc", nulls: "last" } },
+        { proofUploadedAt: { sort: "desc", nulls: "last" } },
+        { updatedAt: "desc" },
+      ],
       skip: (page - 1) * PAGE_SIZE,
       take: PAGE_SIZE,
     }),

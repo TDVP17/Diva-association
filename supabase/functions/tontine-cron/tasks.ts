@@ -36,6 +36,266 @@ interface TaskResult {
 }
 
 // ---------------------------------------------------------------------------
+// 0. TÂCHE : Cotisation automatique J-1 depuis le Portefeuille (08h00 WAT)
+// Uniquement pour ceux qui n'ont pas encore cotisé ET ont un solde > 0 :
+// - Solde >= total dû -> débite automatiquement tous les noms & notifie
+// - 0 < solde < total dû -> ne prélève rien & notifie du solde insuffisant
+// - Solde === 0 -> aucune action, aucune notification
+// ---------------------------------------------------------------------------
+export async function runAutoWalletJMinus1Task(
+  supabase: SupabaseClient,
+  now = new Date(),
+): Promise<{ paidSlotsCount: number; warnedInsufficientCount: number }> {
+  const parts = getCameroonDateParts(now);
+  if (parts.hours < 8) {
+    return { paidSlotsCount: 0, warnedInsufficientCount: 0 };
+  }
+  const cmrDayStartIso = new Date(
+    Date.UTC(parts.year, parts.month - 1, parts.day) - 3600 * 1000,
+  ).toISOString();
+
+  const { data: activeSessions } = await supabase
+    .from("tontine_sessions")
+    .select("id, title, type, amount, fee, isPrivate, privateApprovalStatus, privateConfig")
+    .eq("status", "ACTIVE")
+    .eq("isPaused", false)
+    .is("softDeletedAt", null);
+
+  let paidSlotsCount = 0;
+  let warnedInsufficientCount = 0;
+
+  for (const sess of (activeSessions || []) as any[]) {
+    if (sess.isPrivate && sess.privateApprovalStatus !== "APPROVED") continue;
+    const privCfg = sess.privateConfig as { selectedActions?: string[] } | null;
+    if (
+      sess.isPrivate &&
+      Array.isArray(privCfg?.selectedActions) &&
+      !privCfg.selectedActions.includes("allow_wallet_auto")
+    ) {
+      continue;
+    }
+
+    const nextDue = getNextDueDate(sess.type as TontineType, now);
+    const diffDays = Math.round(
+      (toDueDateKey(nextDue).getTime() - toDueDateKey(now).getTime()) / (24 * 60 * 60 * 1000),
+    );
+    if (diffDays !== 1) continue;
+
+    const dueDateIso = toDueDateKey(nextDue).toISOString();
+    const amount = Number(sess.amount || 0);
+    const fee = Number(sess.fee || 0);
+    const totalPerSlot = amount + fee;
+    if (totalPerSlot <= 0) continue;
+
+    const { data: approvedMembers } = await supabase
+      .from("memberships")
+      .select(`
+        id,
+        userId,
+        user:users!inner(id, name, email, walletBalance, preferredLang, isBanned),
+        slots:membership_slots(id, beneficiaryName, officialPosition)
+      `)
+      .eq("tontineSessionId", sess.id)
+      .eq("status", "APPROVED");
+
+    const allSlots = (approvedMembers || []).flatMap((m: any) => m.slots || []);
+    if (allSlots.length === 0) continue;
+
+    const { data: alreadyPaidRows } = await supabase
+      .from("contributions")
+      .select("membershipSlotId")
+      .in("membershipSlotId", allSlots.map((s: any) => s.id))
+      .eq("dueDate", dueDateIso)
+      .eq("status", "PAID");
+    const paidSet = new Set((alreadyPaidRows || []).map((r: any) => r.membershipSlotId));
+
+    const sessionTitle = sess.title || sess.type;
+
+    for (const m of (approvedMembers || []) as any[]) {
+      const user = m.user;
+      if (!user || user.isBanned) continue;
+      const unpaidSlots = (m.slots || []).filter((s: any) => !paidSet.has(s.id));
+      if (unpaidSlots.length === 0) continue;
+
+      const { data: freshUser } = await supabase
+        .from("users")
+        .select("id, walletBalance")
+        .eq("id", user.id)
+        .maybeSingle<{ id: string; walletBalance: number | string }>();
+      const available = Number(freshUser?.walletBalance ?? 0);
+
+      // Uniquement pour ceux qui ont de l'argent dans le portefeuille (> 0)
+      if (available <= 0) continue;
+
+      const totalNeeded = unpaidSlots.length * totalPerSlot;
+      const allNamesList = unpaidSlots.map((s: any) => s.beneficiaryName).join(", ");
+      const lang = user.preferredLang === "en" ? "en" : "fr";
+      const nowIso = new Date().toISOString();
+
+      if (available < totalNeeded) {
+        const { data: alreadyWarned } = await supabase
+          .from("notifications")
+          .select("id")
+          .eq("userId", user.id)
+          .eq("tontineSessionId", sess.id)
+          .eq("channel", "IN_APP")
+          .eq("messageKey", "autoWalletInsufficientJMinus1")
+          .gte("createdAt", cmrDayStartIso)
+          .maybeSingle();
+
+        if (!alreadyWarned) {
+          const warnMsg =
+            lang === "fr"
+              ? `Votre solde disponible dans le Portefeuille est de ${formatXAF(available)}, impossible de cotiser automatiquement vos noms (${allNamesList}) dans « ${sessionTitle} » (${formatXAF(totalNeeded)} requis). Merci de cotiser ou de recharger votre Portefeuille.`
+              : `Your available Wallet balance is ${formatXAF(available)}, unable to automatically pay your slots (${allNamesList}) in "${sessionTitle}" (${formatXAF(totalNeeded)} required). Please contribute directly or top up your Wallet.`;
+
+          await supabase.from("notifications").insert({
+            id: createId(),
+            userId: user.id,
+            tontineSessionId: sess.id,
+            channel: "IN_APP",
+            type: "CONTRIBUTION_REMINDER",
+            status: "SENT",
+            message: warnMsg,
+            messageKey: "autoWalletInsufficientJMinus1",
+            messageVars: {
+              available: formatXAF(available),
+              needed: formatXAF(totalNeeded),
+              session: sessionTitle,
+            },
+            actionUrl: "/wallet",
+            createdAt: nowIso,
+          });
+
+          if (user.email) {
+            await supabase.from("notifications").insert({
+              id: createId(),
+              userId: user.id,
+              tontineSessionId: sess.id,
+              channel: "EMAIL",
+              type: "CONTRIBUTION_REMINDER",
+              status: "SCHEDULED",
+              scheduledAt: nowIso,
+              message: warnMsg,
+              actionUrl: "/wallet",
+              createdAt: nowIso,
+            });
+          }
+          warnedInsufficientCount++;
+        }
+        continue;
+      }
+
+      // Solde suffisant -> débit atomique + marquage PAID de tous les noms
+      const balAfter = available - totalNeeded;
+      const { data: debited } = await supabase
+        .from("users")
+        .update({ walletBalance: balAfter, updatedAt: nowIso })
+        .eq("id", user.id)
+        .eq("walletBalance", freshUser!.walletBalance)
+        .select("id");
+
+      if (!debited || debited.length === 0) continue;
+
+      const ref = `AUTO-${createId().slice(-10).toUpperCase()}`;
+      await supabase.from("wallet_transactions").insert({
+        id: createId(),
+        userId: user.id,
+        amount: totalNeeded,
+        fee: 0,
+        balanceBefore: available,
+        balanceAfter: balAfter,
+        reference: ref,
+        status: "COMPLETED",
+        type: "CONTRIBUTION",
+        description: `Cotisation automatique Portefeuille J-1 · ${sessionTitle} (${allNamesList})`,
+        metadata: {
+          tontineSessionId: sess.id,
+          slotIds: unpaidSlots.map((s: any) => s.id),
+          dueDate: dueDateIso,
+          autoDebit: true,
+        },
+        createdAt: nowIso,
+      });
+
+      for (const s of unpaidSlots as any[]) {
+        await supabase.from("contributions").upsert(
+          {
+            id: createId(),
+            membershipSlotId: s.id,
+            dueDate: dueDateIso,
+            amountPaid: amount,
+            feePaid: fee,
+            finePaid: 0,
+            status: "PAID",
+            paidAt: nowIso,
+            payerPhone: "DIVA_WALLET_AUTO",
+            providerFeeAmount: 0,
+            providerShareAmount: 0,
+            presidentFeeShareAmount: 0,
+            failureReason: null,
+            updatedAt: nowIso,
+          },
+          { onConflict: "membershipSlotId,dueDate" },
+        );
+      }
+
+      await supabase.from("audit_logs").insert({
+        id: createId(),
+        actorId: user.id,
+        action: "auto_wallet_contribution_j_minus_1",
+        targetType: "TontineSession",
+        targetId: sess.id,
+        tontineSessionId: sess.id,
+        status: "SUCCESS",
+        metadata: { reference: ref, amount: totalNeeded, slotCount: unpaidSlots.length },
+        createdAt: nowIso,
+      });
+
+      const okMsg =
+        lang === "fr"
+          ? `Cotisation automatique effectuée depuis votre Portefeuille (0 % frais) : ${allNamesList} (${sessionTitle}) — Montant prélevé : ${formatXAF(totalNeeded)}. Nouveau solde : ${formatXAF(balAfter)}.`
+          : `Automatic contribution paid from your Wallet (0% fee): ${allNamesList} (${sessionTitle}) — Amount: ${formatXAF(totalNeeded)}. New balance: ${formatXAF(balAfter)}.`;
+
+      await supabase.from("notifications").insert({
+        id: createId(),
+        userId: user.id,
+        tontineSessionId: sess.id,
+        channel: "IN_APP",
+        type: "PAYMENT_SUCCESS",
+        status: "SENT",
+        message: okMsg,
+        actionUrl: `/sessions/${sess.id}`,
+        createdAt: nowIso,
+      });
+
+      if (user.email) {
+        const emailSubject =
+          lang === "fr"
+            ? `Cotisation automatique effectuée (${formatXAF(totalNeeded)})`
+            : `Automatic Contribution Paid (${formatXAF(totalNeeded)})`;
+        await supabase.from("notifications").insert({
+          id: createId(),
+          userId: user.id,
+          tontineSessionId: sess.id,
+          channel: "EMAIL",
+          type: "ADMIN_BROADCAST",
+          status: "SCHEDULED",
+          scheduledAt: nowIso,
+          message: `${emailSubject}\n\n${okMsg}`,
+          actionUrl: `/sessions/${sess.id}`,
+          createdAt: nowIso,
+        });
+      }
+
+      paidSlotsCount += unpaidSlots.length;
+    }
+  }
+
+  return { paidSlotsCount, warnedInsufficientCount };
+}
+
+// ---------------------------------------------------------------------------
 // 1. TÂCHE : Rappel du tour de cagnotte (J-1) & Cotisation en avance (J-3, J-2, J-1)
 // Horaires prévus : 07:00 UTC (08:00 WAT)
 // ---------------------------------------------------------------------------
@@ -43,6 +303,10 @@ export async function runTurnReminderTask(
   supabase: SupabaseClient,
   now = new Date(),
 ): Promise<TaskResult> {
+  const autoWallet = await runAutoWalletJMinus1Task(supabase, now).catch((err) => {
+    console.error("[tontine-cron] autoWallet J-1 error:", err);
+    return { paidSlotsCount: 0, warnedInsufficientCount: 0 };
+  });
   const tomorrow = new Date(now.getTime() + 24 * 60 * 60 * 1000);
   const tomorrowKeyIso = toDueDateKey(tomorrow).toISOString();
   let turnBeneficiariesNotified = 0;
@@ -60,7 +324,7 @@ export async function runTurnReminderTask(
       task: "turn-reminder",
       ok: false,
       checkedAt: now.toISOString(),
-      details: {},
+      details: { autoWallet },
       error: sessErr.message,
     };
   }

@@ -153,9 +153,33 @@ export async function runAutoWalletContributionsSweep(options?: {
         continue;
       }
 
-      // Rule 2: Balance > 0 but insufficient to cover ALL unpaid names -> ALL-OR-NOTHING (pay 0 names) + notify!
+      // Rule 2: Balance > 0 but insufficient to cover ALL unpaid names -> ALL-OR-NOTHING (pay 0 names) + notify once per day!
       if (available < totalNeeded) {
         skippedInsufficientCount += unpaidSlots.length;
+
+        const cmrDayStart = new Date(
+          Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()) - CMR_OFFSET_MS,
+        );
+        const alreadyWarnedToday = prisma.notification?.findFirst
+          ? await prisma.notification.findFirst({
+              where: {
+                userId: user.id,
+                tontineSessionId: sess.id,
+                channel: "IN_APP",
+                messageKey: "autoWalletInsufficientJMinus1",
+                createdAt: { gte: cmrDayStart },
+              },
+              select: { id: true },
+            })
+          : null;
+        if (alreadyWarnedToday) {
+          continue;
+        }
+
+        const inAppMsg =
+          lang === "fr"
+            ? `Votre solde disponible dans le Portefeuille est de ${formatXAF(available)}, impossible de cotiser automatiquement vos noms (${allNamesList}) dans « ${sessionTitle} » (${formatXAF(totalNeeded)} requis). Merci de cotiser ou de recharger votre Portefeuille.`
+            : `Your available Wallet balance is ${formatXAF(available)}, unable to automatically pay your slots (${allNamesList}) in "${sessionTitle}" (${formatXAF(totalNeeded)} required). Please contribute directly or top up your Wallet.`;
 
         await scheduleInAppNotifications({
           tontineSessionId: sess.id,
@@ -163,10 +187,13 @@ export async function runAutoWalletContributionsSweep(options?: {
           recipients: [
             {
               userId: user.id,
-              message:
-                lang === "fr"
-                  ? `Solde principal insuffisant (${formatXAF(available)}) pour cotiser automatiquement l'ensemble de vos noms (${allNamesList}) dans « ${sessionTitle} » (${formatXAF(totalNeeded)} requis). Aucun nom n'a été prélevé. Rechargez votre Portefeuille DIVA Asso ou cotisez directement.`
-                  : `Insufficient main balance (${formatXAF(available)}) to auto-pay all your slots (${allNamesList}) in "${sessionTitle}" (${formatXAF(totalNeeded)} required). No slot was debited.`,
+              message: inAppMsg,
+              messageKey: "autoWalletInsufficientJMinus1",
+              messageVars: {
+                available: formatXAF(available),
+                needed: formatXAF(totalNeeded),
+                session: sessionTitle,
+              },
               actionUrl: "/wallet",
             },
           ],
@@ -179,8 +206,8 @@ export async function runAutoWalletContributionsSweep(options?: {
               : `Insufficient Wallet Balance (${sessionTitle})`;
           const bodyText =
             lang === "fr"
-              ? `Salut, ${user.name} 👋\n\nVotre cotisation dans « ${sessionTitle} » a lieu demain. Votre solde actuel dans le Portefeuille (${formatXAF(available)}) est insuffisant pour régler l'ensemble de vos noms (${allNamesList}).\n\n• Montant total requis : ${formatXAF(totalNeeded)}\n• Solde disponible : ${formatXAF(available)}\n\nAucun nom n'a été cotisé automatiquement. Veuillez recharger votre Portefeuille ou régler directement par Mobile Money afin d'éviter toute amende.`
-              : `Hello, ${user.name} 👋\n\nYour contribution in "${sessionTitle}" is due tomorrow. Your current Wallet balance (${formatXAF(available)}) is insufficient to cover all your slots (${allNamesList}, total required: ${formatXAF(totalNeeded)}). No slot was debited. Please top up your wallet or pay directly.`;
+              ? `Salut, ${user.name} 👋\n\nVotre cotisation dans « ${sessionTitle} » a lieu demain. Votre solde disponible dans le Portefeuille est de ${formatXAF(available)} : il est impossible de cotiser automatiquement pour l'ensemble de vos noms (${allNamesList}).\n\n• Montant requis : ${formatXAF(totalNeeded)}\n• Solde disponible : ${formatXAF(available)}\n\nAucun nom n'a été prélevé. Merci de cotiser directement par Mobile Money ou de recharger votre Portefeuille.`
+              : `Hello, ${user.name} 👋\n\nYour contribution in "${sessionTitle}" is due tomorrow. Your available Wallet balance is ${formatXAF(available)}, which is not enough to cover all your slots (${allNamesList}, required: ${formatXAF(totalNeeded)}). No slot was debited. Please contribute or top up your Wallet.`;
           const html = renderBrandedEmailHtml({
             title: subject,
             bodyText,

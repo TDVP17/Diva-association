@@ -50,6 +50,54 @@ function createId(): string {
 }
 
 /**
+ * Écrit systématiquement une trace dans `audit_logs` ET dans les logs Supabase (`console.info`)
+ * pour chaque paiement (initiation, succès, échec, amende, groupé) afin que les paiements
+ * récents soient toujours visibles immédiatement dans Supabase et le tableau de bord Admin.
+ */
+async function logPaymentTrace(
+  supabase: SupabaseClient,
+  input: {
+    actorId?: string | null;
+    action: string;
+    targetType: string;
+    targetId?: string | null;
+    tontineSessionId?: string | null;
+    status?: "SUCCESS" | "FAILED" | "BLOCKED";
+    failureReason?: string | null;
+    metadata?: Record<string, unknown>;
+  },
+): Promise<void> {
+  try {
+    console.info(
+      "[fapshi-pay] trace:",
+      JSON.stringify({
+        action: input.action,
+        targetType: input.targetType,
+        targetId: input.targetId ?? null,
+        status: input.status ?? "SUCCESS",
+        actorId: input.actorId ?? null,
+        tontineSessionId: input.tontineSessionId ?? null,
+        ...(input.metadata ?? {}),
+      }),
+    );
+    await supabase.from("audit_logs").insert({
+      id: createId(),
+      actorId: input.actorId ?? null,
+      action: input.action,
+      targetType: input.targetType,
+      targetId: input.targetId ?? null,
+      tontineSessionId: input.tontineSessionId ?? null,
+      metadata: input.metadata ?? null,
+      status: input.status ?? "SUCCESS",
+      failureReason: input.failureReason ?? null,
+      createdAt: new Date().toISOString(),
+    });
+  } catch (err) {
+    console.error("[fapshi-pay] logPaymentTrace error:", err);
+  }
+}
+
+/**
  * Les colonnes Prisma `DateTime` sont stockées en `timestamp without time zone` (UTC).
  * PostgREST renvoie `"2026-11-08T00:00:00"` sans suffixe `Z` : on force l'interprétation UTC.
  */
@@ -1201,10 +1249,36 @@ async function initiateSlotPaymentCore(
       }),
     ]);
 
+    await logPaymentTrace(supabase, {
+      actorId: params.paidByUserId,
+      action: "payment_initiated",
+      targetType: "Contribution",
+      targetId: contributionId,
+      tontineSessionId: session.id,
+      status: "SUCCESS",
+      metadata: {
+        transId: result.transId,
+        amount: providerFee.totalCharged,
+        payerPhone: normalizedPhone,
+        beneficiaryName: slot.beneficiaryName,
+        isPrivate: Boolean(session.isPrivate),
+      },
+    });
+
     return jsonResponse({ transId: result.transId, link: result.link });
   } catch (err) {
     const reason =
       err instanceof FapshiError ? err.message : "Payment initiation failed";
+    await logPaymentTrace(supabase, {
+      actorId: params.paidByUserId,
+      action: "payment_initiation_failed",
+      targetType: "Contribution",
+      targetId: contributionId,
+      tontineSessionId: session.id,
+      status: "FAILED",
+      failureReason: reason,
+      metadata: { payerPhone: normalizedPhone, beneficiaryName: slot.beneficiaryName },
+    });
     await supabase
       .from("contributions")
       .update({
@@ -1624,10 +1698,33 @@ async function handleBulkInitiate(
       }),
     ]);
 
+    await logPaymentTrace(supabase, {
+      actorId: userId,
+      action: "bulk_payment_initiated",
+      targetType: "BulkPayment",
+      targetId: bulkPaymentId,
+      status: "SUCCESS",
+      metadata: {
+        transId: result.transId,
+        amount: combinedFee.totalCharged,
+        slotCount: prepared.length,
+        payerPhone: normalizedPhone,
+      },
+    });
+
     return jsonResponse({ transId: result.transId, link: result.link });
   } catch (err) {
     const reason =
       err instanceof FapshiError ? err.message : "Payment initiation failed";
+    await logPaymentTrace(supabase, {
+      actorId: userId,
+      action: "bulk_payment_initiation_failed",
+      targetType: "BulkPayment",
+      targetId: bulkPaymentId,
+      status: "FAILED",
+      failureReason: reason,
+      metadata: { payerPhone: normalizedPhone, slotCount: prepared.length },
+    });
     const failIso = new Date().toISOString();
     await Promise.all([
       supabase
@@ -1828,6 +1925,16 @@ async function handleFineInitiate(
         updatedAt: attemptIso,
       }),
     ]);
+
+    await logPaymentTrace(supabase, {
+      actorId: userId,
+      action: "fine_payment_initiated",
+      targetType: "Fine",
+      targetId: fine.id,
+      tontineSessionId: fine.membershipSlot.membership.tontineSessionId,
+      status: "SUCCESS",
+      metadata: { transId: result.transId, amount: providerFee.totalCharged, payerPhone: normalizedPhone },
+    });
 
     return jsonResponse({ transId: result.transId, link: result.link });
   } catch (err) {
@@ -2461,6 +2568,20 @@ async function finalizeContributionSettlement(
       updatedAt: new Date().toISOString(),
     })
     .eq("id", typed.id);
+
+  await logPaymentTrace(supabase, {
+    actorId: typed.paidByUserId ?? owner.id,
+    action: "contribution_payment_settled",
+    targetType: "Contribution",
+    targetId: typed.id,
+    tontineSessionId: sessionId,
+    status: "SUCCESS",
+    metadata: {
+      transId: typed.fapshiTxRef,
+      beneficiaryName: typed.membershipSlot.beneficiaryName,
+      amount: Number(typed.amountPaid) + Number(typed.feePaid) + Number(typed.finePaid),
+    },
+  });
 
   if (Number(typed.finePaid) > 0) {
     const { data: paidFines } = await supabase
