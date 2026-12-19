@@ -8,6 +8,7 @@ import { sendEmailSafe } from "@/lib/email/resend";
 import { renderBrandedEmailHtml } from "@/lib/email/template";
 import { enforceCycleCompletionForSession } from "@/lib/cycle-fines-lifecycle";
 import { getWalletFlexibleUsageNote } from "@/lib/wallet-credit-notice";
+import { getBeneficiaryFeeShareRatio } from "@/lib/private-tontine-finance";
 import {
   getCutoffInstant,
   getCycleDateForRound,
@@ -170,7 +171,9 @@ export async function executeWalletPayoutForSlot(params: {
 
   const perSlotAmount = Number(session.amount);
   const perSlotFee = Number(session.fee ?? 0);
-  const expectedTotalPot = Math.round(totalSlots * (perSlotAmount + 0.25 * perSlotFee));
+  const feeRatio = getBeneficiaryFeeShareRatio(session);
+  const expectedBeneficiaryFeeTotal = Math.round(totalSlots * perSlotFee * feeRatio);
+  const expectedTotalPot = Math.round(totalSlots * perSlotAmount) + expectedBeneficiaryFeeTotal;
 
   let collectedAmountSum = 0;
   let collectedFeeSum = 0;
@@ -178,7 +181,11 @@ export async function executeWalletPayoutForSlot(params: {
     collectedAmountSum += item.amountPaid;
     collectedFeeSum += item.feePaid;
   }
-  const collectedPot = Math.round(collectedAmountSum + 0.25 * collectedFeeSum);
+  const collectedBeneficiaryFee = Math.round(collectedFeeSum * feeRatio);
+  const collectedCreatorFee = session.isPrivate
+    ? Math.max(0, Math.round(collectedFeeSum) - collectedBeneficiaryFee)
+    : 0;
+  const collectedPot = Math.round(collectedAmountSum) + collectedBeneficiaryFee;
 
   const existingPayout = await prisma.payout.findFirst({
     where: {
@@ -218,8 +225,17 @@ export async function executeWalletPayoutForSlot(params: {
     let finalizedInTx = false;
 
     await prisma.$transaction(async (tx) => {
+      // Lock & claim the RELEASED payout BEFORE mutating loans/wallets to avoid concurrent duplicate deductions
+      const claimed = await tx.payout.updateMany({
+        where: { id: existingPayout.id, status: "RELEASED" },
+        data: { status: "CONFIRMED" },
+      });
+      if (claimed.count === 0) {
+        return;
+      }
+
       const fresh = await tx.payout.findUnique({ where: { id: existingPayout.id } });
-      if (!fresh || fresh.status !== "RELEASED") {
+      if (!fresh) {
         return;
       }
 
@@ -235,8 +251,8 @@ export async function executeWalletPayoutForSlot(params: {
       extraLoanDeducted = loanRes.totalLoanDeducted;
       totalNetCredited = Number(fresh.netPayout || 0) + supplementNet;
 
-      const claimed = await tx.payout.updateMany({
-        where: { id: fresh.id, status: "RELEASED" },
+      await tx.payout.update({
+        where: { id: fresh.id },
         data: {
           status: "CONFIRMED",
           pot: collectedPot,
@@ -246,7 +262,6 @@ export async function executeWalletPayoutForSlot(params: {
           confirmedByAdmin: true,
         },
       });
-      if (claimed.count === 0) return;
 
       finalizedInTx = true;
       if (supplementNet > 0) {
@@ -264,6 +279,42 @@ export async function executeWalletPayoutForSlot(params: {
             deducted: Number(fresh.deducted || 0) + extraLoanDeducted,
           },
         });
+      }
+
+      // Crédit complémentaire éventuel de la part créateur sur cotisation privée
+      if (session.isPrivate && session.creatorId && collectedCreatorFee > 0) {
+        const priorCreatorTxs = await tx.walletTransaction.findMany({
+          where: {
+            userId: session.creatorId,
+            type: "PAYOUT",
+            ...(fresh.releasedAt
+              ? { createdAt: { gte: new Date(fresh.releasedAt.getTime() - 60_000) } }
+              : {}),
+          },
+          select: { amount: true, metadata: true },
+        });
+        const alreadyCreditedCreator = priorCreatorTxs
+          .filter((w) => {
+            const meta = w.metadata as Record<string, unknown> | null;
+            return meta?.payoutId === fresh.id && meta?.role === "CREATOR_FEE";
+          })
+          .reduce((sum, w) => sum + Number(w.amount || 0), 0);
+        const creatorSupplement = Math.max(0, collectedCreatorFee - alreadyCreditedCreator);
+        if (creatorSupplement > 0) {
+          await creditWalletTx(tx, {
+            userId: session.creatorId,
+            amount: creatorSupplement,
+            fee: 0,
+            type: "PAYOUT",
+            description: `Complément part gestionnaire frais additionnels (${sessionLabel} · ${slot.beneficiaryName})`,
+            metadata: {
+              payoutId: fresh.id,
+              role: "CREATOR_FEE",
+              stage: "SUPPLEMENT",
+              tontineSessionId,
+            },
+          });
+        }
       }
     });
 
@@ -328,6 +379,7 @@ export async function executeWalletPayoutForSlot(params: {
   let grossPotToCredit = collectedPot;
   let baseDeducted = 0;
   let toDeductContributions: Array<{ slotId: string; beneficiaryName: string; amount: number; fee: number }> = [];
+  let stage1CreatorFee = collectedCreatorFee;
 
   if (allPaid) {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -335,6 +387,7 @@ export async function executeWalletPayoutForSlot(params: {
     grossPotToCredit = preview.netPayout;
     baseDeducted = preview.deducted;
     toDeductContributions = preview.toDeductContributions;
+    stage1CreatorFee = preview.creatorAdditionalFeeShare ?? collectedCreatorFee;
   }
 
   let finalNetPayout = grossPotToCredit;
@@ -422,6 +475,24 @@ export async function executeWalletPayoutForSlot(params: {
           expectedTotalPot,
           remainingExpected: Math.max(0, expectedTotalPot - collectedPot),
           deducted: finalDeducted,
+        },
+      });
+    }
+
+    // Crédit part gestionnaire des frais additionnels sur cotisation privée
+    if (session.isPrivate && session.creatorId && stage1CreatorFee > 0) {
+      await creditWalletTx(tx, {
+        userId: session.creatorId,
+        amount: stage1CreatorFee,
+        fee: 0,
+        type: "PAYOUT",
+        description: `Part gestionnaire frais additionnels (${sessionLabel} · ${slot.beneficiaryName})`,
+        metadata: {
+          payoutId: p.id,
+          role: "CREATOR_FEE",
+          stage: allPaid ? "FULL" : "PARTIAL_18H31",
+          tontineSessionId,
+          privateAdditionalFeePayoutPct: session.privateAdditionalFeePayoutPct ?? 100,
         },
       });
     }

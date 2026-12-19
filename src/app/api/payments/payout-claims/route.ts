@@ -49,9 +49,15 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Part introuvable" }, { status: 404 });
   }
 
-  if (slot.ballDrawn === null) {
+  if (!slot.membership.tontineSession.isPrivate && slot.ballDrawn === null) {
     return NextResponse.json(
       { error: "Vous devez d'abord tirer votre boule avant de pouvoir bouffer la cagnotte." },
+      { status: 409 },
+    );
+  }
+  if (slot.officialPosition === null) {
+    return NextResponse.json(
+      { error: "Votre position de passage n'a pas encore été attribuée." },
       { status: 409 },
     );
   }

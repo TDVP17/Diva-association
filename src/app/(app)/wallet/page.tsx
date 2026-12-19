@@ -8,6 +8,7 @@ import { getEffectiveWithdrawalLimits } from "@/lib/withdrawal-limits";
 import { getFallbackPaymentConfig } from "@/lib/fallback-payment-config";
 import { syncLoanPenaltiesForUser } from "@/lib/loans";
 import { isUserWalletWithdrawalBlocked } from "@/lib/wallet-withdrawal-blocks";
+import { getBeneficiaryFeeShareRatio } from "@/lib/private-tontine-finance";
 import { WalletClient } from "./wallet-client";
 
 export const dynamic = "force-dynamic";
@@ -21,7 +22,7 @@ export default async function WalletPage() {
   const userId = session.user.id;
   const lang = await getLang();
 
-  await syncLoanPenaltiesForUser(userId).catch(() => {});
+  await syncLoanPenaltiesForUser(userId).catch(() => { });
 
   const [
     walletData,
@@ -75,6 +76,8 @@ export default async function WalletPage() {
             type: true,
             amount: true,
             fee: true,
+            isPrivate: true,
+            privateAdditionalFeePayoutPct: true,
             memberships: {
               where: { status: "APPROVED" },
               select: { slots: { select: { id: true } } },
@@ -91,8 +94,9 @@ export default async function WalletPage() {
     partialPayoutRows.map(async (p) => {
       const slotIds = p.tontineSession.memberships.flatMap((m) => m.slots.map((s) => s.id));
       const totalSlots = Math.max(1, slotIds.length);
+      const feeRatio = getBeneficiaryFeeShareRatio(p.tontineSession);
       const expectedPot = Math.round(
-        totalSlots * (Number(p.tontineSession.amount) + 0.25 * Number(p.tontineSession.fee ?? 0)),
+        totalSlots * (Number(p.tontineSession.amount) + feeRatio * Number(p.tontineSession.fee ?? 0)),
       );
       const collectedPot = Number(p.pot ?? 0);
       const remainingExpected = Math.max(0, expectedPot - collectedPot);
@@ -176,16 +180,16 @@ export default async function WalletPage() {
         activeLoan={
           activeLoanRows.length > 0
             ? {
-                id: activeLoanRows[0].id,
-                remainingDue: activeLoanRows.reduce(
-                  (sum, l) => sum + Math.max(0, Number(l.totalDue) - Number(l.totalPaid || 0)),
-                  0,
-                ),
-                dueDate: activeLoanRows[0].dueDate.toISOString(),
-                status: activeLoanRows.some((l) => l.status === "OVERDUE")
-                  ? "OVERDUE"
-                  : activeLoanRows[0].status,
-              }
+              id: activeLoanRows[0].id,
+              remainingDue: activeLoanRows.reduce(
+                (sum, l) => sum + Math.max(0, Number(l.totalDue) - Number(l.totalPaid || 0)),
+                0,
+              ),
+              dueDate: activeLoanRows[0].dueDate.toISOString(),
+              status: activeLoanRows.some((l) => l.status === "OVERDUE")
+                ? "OVERDUE"
+                : activeLoanRows[0].status,
+            }
             : null
         }
         partialPayouts={activePartialPayouts}

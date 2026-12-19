@@ -50,8 +50,10 @@ export async function runTurnReminderTask(
 
   const { data: activeSessions, error: sessErr } = await supabase
     .from("tontine_sessions")
-    .select("id, title, type, amount, fee, startDate, status")
-    .eq("status", "ACTIVE");
+    .select("id, title, type, amount, fee, startDate, status, isPrivate, privateApprovalStatus, privateAdditionalFeePayoutPct")
+    .eq("status", "ACTIVE")
+    .eq("isPaused", false)
+    .is("softDeletedAt", null);
 
   if (sessErr) {
     return {
@@ -64,10 +66,11 @@ export async function runTurnReminderTask(
   }
 
   for (const session of activeSessions || []) {
+    if (session.isPrivate && session.privateApprovalStatus !== "APPROVED") continue;
     const sessionTitle = session.title || session.type;
 
     // --- A. Bénéficiaire de la cagnotte de demain ---
-    const { data: designatedSlots } = await supabase
+    let slotsQuery = supabase
       .from("membership_slots")
       .select(`
         id,
@@ -78,14 +81,20 @@ export async function runTurnReminderTask(
           id,
           userId,
           tontineSessionId,
+          status,
           user:users!inner(id, name, email, preferredLang)
         ),
         payouts(id)
       `)
       .eq("membership.tontineSessionId", session.id)
-      .not("officialPosition", "is", null)
-      .not("ballDrawn", "is", null)
-      .order("officialPosition", { ascending: true });
+      .eq("membership.status", "APPROVED")
+      .not("officialPosition", "is", null);
+
+    if (!session.isPrivate) {
+      slotsQuery = slotsQuery.not("ballDrawn", "is", null);
+    }
+
+    const { data: designatedSlots } = await slotsQuery.order("officialPosition", { ascending: true });
 
     const openSlot = (designatedSlots || []).find(
       (s: any) => !s.payouts || s.payouts.length === 0,
@@ -116,7 +125,7 @@ export async function runTurnReminderTask(
             sentAt: new Date().toISOString(),
           });
 
-          // Compter le nombre de parts approuvées pour estimer le pot
+          // Compter le nombre de parts approuvées pour estimer le pot (inclut part frais public 25% ou privé %)
           const { count: totalApprovedSlots } = await supabase
             .from("membership_slots")
             .select("id, membership:memberships!inner(tontineSessionId, status)", {
@@ -126,8 +135,12 @@ export async function runTurnReminderTask(
             .eq("membership.tontineSessionId", session.id)
             .eq("membership.status", "APPROVED");
 
-          const potEstimate =
-            Number(session.amount) * (totalApprovedSlots || 1);
+          const feeRatio = session.isPrivate
+            ? Math.max(0, Math.min(100, Math.round(Number(session.privateAdditionalFeePayoutPct ?? 100)))) / 100
+            : 0.25;
+          const potEstimate = Math.round(
+            (totalApprovedSlots || 1) * (Number(session.amount) + feeRatio * Number(session.fee || 0)),
+          );
           const lang = openSlot.membership?.user?.preferredLang === "en" ? "en" : "fr";
           const rawName = openSlot.membership?.user?.name || "Membre";
           const firstName = rawName.trim().split(/\s+/)[0] || rawName;
@@ -607,12 +620,16 @@ export async function runFoodTurnTask(
 
     const { data: sessions } = await supabase
       .from("tontine_sessions")
-      .select("id, title, type, amount, fee, startDate")
+      .select("id, title, type, amount, fee, startDate, isPrivate, privateApprovalStatus, privateAdditionalFeePayoutPct, creatorId")
       .eq("type", type)
-      .eq("status", "ACTIVE");
+      .eq("status", "ACTIVE")
+      .eq("isPaused", false)
+      .is("softDeletedAt", null);
 
     for (const session of (sessions || []) as any[]) {
-      const { data: designatedSlots } = await supabase
+      if (session.isPrivate && session.privateApprovalStatus !== "APPROVED") continue;
+
+      let foodSlotsQuery = supabase
         .from("membership_slots")
         .select(`
           id,
@@ -623,18 +640,46 @@ export async function runFoodTurnTask(
             id,
             userId,
             tontineSessionId,
+            status,
             user:users!inner(id, name, email, preferredLang)
           ),
           payouts(id)
         `)
         .eq("membership.tontineSessionId", session.id)
-        .not("officialPosition", "is", null)
-        .not("ballDrawn", "is", null)
-        .order("officialPosition", { ascending: true });
+        .eq("membership.status", "APPROVED")
+        .not("officialPosition", "is", null);
 
-      const winnerSlot = (designatedSlots || []).find(
-        (s: any) => !s.payouts || s.payouts.length === 0,
-      );
+      if (!session.isPrivate) {
+        foodSlotsQuery = foodSlotsQuery.not("ballDrawn", "is", null);
+      }
+
+      const { data: designatedSlots } = await foodSlotsQuery.order("officialPosition", { ascending: true });
+      if (!designatedSlots || designatedSlots.length === 0) continue;
+
+      const { data: existingPayout } = await supabase
+        .from("payouts")
+        .select("id, status, releasedAt, membershipSlotId")
+        .eq("tontineSessionId", session.id)
+        .eq("dueDate", dueDateIso)
+        .maybeSingle<{ id: string; status: string; releasedAt: string | null; membershipSlotId: string }>();
+
+      let winnerSlot: any = existingPayout?.membershipSlotId
+        ? designatedSlots.find((s: any) => s.id === existingPayout.membershipSlotId)
+        : null;
+
+      if (!winnerSlot && session.startDate) {
+        for (let r = 1; r <= designatedSlots.length + 5; r++) {
+          const rDate = getCycleDateForRound(type, new Date(session.startDate), r);
+          if (toDueDateKey(rDate).toISOString() === dueDateIso) {
+            winnerSlot = designatedSlots.find((s: any) => s.officialPosition === r) ?? null;
+            break;
+          }
+        }
+      }
+
+      if (!winnerSlot) {
+        winnerSlot = designatedSlots.find((s: any) => !s.payouts || s.payouts.length === 0);
+      }
 
       if (!winnerSlot) continue;
 
@@ -648,11 +693,14 @@ export async function runFoodTurnTask(
       const slotIds = (allSlots || []).map((s: any) => s.id);
       if (slotIds.length === 0) continue;
 
+      const dueStart = new Date(dueDate.getTime() - 12 * 3600 * 1000).toISOString();
+      const dueEnd = new Date(dueDate.getTime() + 36 * 3600 * 1000).toISOString();
       const { data: paidContribs } = await supabase
         .from("contributions")
         .select("id, membershipSlotId, amountPaid, feePaid")
         .in("membershipSlotId", slotIds)
-        .eq("dueDate", dueDateIso)
+        .gte("dueDate", dueStart)
+        .lte("dueDate", dueEnd)
         .eq("status", "PAID");
 
       const paidBySlot = new Map<string, { amountPaid: number; feePaid: number }>();
@@ -674,13 +722,6 @@ export async function runFoodTurnTask(
         continue;
       }
 
-      const { data: existingPayout } = await supabase
-        .from("payouts")
-        .select("id, status, releasedAt")
-        .eq("tontineSessionId", session.id)
-        .eq("dueDate", dueDateIso)
-        .maybeSingle<{ id: string; status: string; releasedAt: string | null }>();
-
       const alreadyReleased = Boolean(
         existingPayout &&
           (existingPayout.status === "CONFIRMED" ||
@@ -695,10 +736,16 @@ export async function runFoodTurnTask(
           paidAmount += item.amountPaid;
           paidFees += item.feePaid;
         }
-        const collectedPot = Math.round(paidAmount + 0.25 * paidFees);
-        const expectedTotalPot = Math.round(
-          totalSlots * (Number(session.amount || 0) + 0.25 * Number(session.fee || 0)),
-        );
+        const feeRatio = session.isPrivate
+          ? Math.max(0, Math.min(100, Math.round(Number(session.privateAdditionalFeePayoutPct ?? 100)))) / 100
+          : 0.25;
+        const collectedBeneficiaryFee = Math.round(paidFees * feeRatio);
+        const collectedCreatorFee = session.isPrivate
+          ? Math.max(0, Math.round(paidFees) - collectedBeneficiaryFee)
+          : 0;
+        const collectedPot = Math.round(paidAmount) + collectedBeneficiaryFee;
+        const expectedBeneficiaryFeeTotal = Math.round(totalSlots * Number(session.fee || 0) * feeRatio);
+        const expectedTotalPot = Math.round(totalSlots * Number(session.amount || 0)) + expectedBeneficiaryFeeTotal;
         const remainingExpected = allPaid ? 0 : Math.max(0, expectedTotalPot - collectedPot);
         const unpaidCount = Math.max(0, totalSlots - paidCount);
 
@@ -706,7 +753,51 @@ export async function runFoodTurnTask(
         const nowIso = new Date().toISOString();
         const targetStatus = allPaid ? "CONFIRMED" : "RELEASED";
 
-        // Déduction éventuelle des prêts actifs/en retard
+        // 1. Réclamer/créer le payout EN PREMIER pour éviter toute double déduction de prêt en concurrence
+        let payoutClaimed = false;
+        if (existingPayout) {
+          const { data: updP } = await supabase
+            .from("payouts")
+            .update({
+              payoutPhone: "DIVA_WALLET",
+              payoutAccountName: winnerSlot.membership.user?.name || "Membre",
+              status: targetStatus,
+              pot: collectedPot,
+              deducted: 0,
+              netPayout: collectedPot,
+              releasedAt: nowIso,
+              memberConfirmedAt: allPaid ? nowIso : null,
+              confirmedByAdmin: allPaid,
+            })
+            .eq("id", existingPayout.id)
+            .eq("status", "DETAILS_SUBMITTED")
+            .select("id");
+          payoutClaimed = Boolean(updP && updP.length > 0);
+        } else {
+          const { error: insPErr } = await supabase.from("payouts").insert({
+            id: targetPayoutId,
+            tontineSessionId: session.id,
+            membershipSlotId: winnerSlot.id,
+            dueDate: dueDateIso,
+            payoutPhone: "DIVA_WALLET",
+            payoutAccountName: winnerSlot.membership.user?.name || "Membre",
+            status: targetStatus,
+            pot: collectedPot,
+            deducted: 0,
+            netPayout: collectedPot,
+            detailsSubmittedAt: nowIso,
+            releasedAt: nowIso,
+            memberConfirmedAt: allPaid ? nowIso : null,
+            confirmedByAdmin: allPaid,
+          });
+          payoutClaimed = !insPErr;
+        }
+
+        if (!payoutClaimed) {
+          continue;
+        }
+
+        // 2. Déduction éventuelle des prêts actifs/en retard uniquement après verrouillage du payout
         let remainingPot = collectedPot;
         let totalLoanDeducted = 0;
         const { data: openLoans } = await supabase
@@ -754,43 +845,52 @@ export async function runFoodTurnTask(
         }
 
         const finalNetPayout = Math.max(0, remainingPot);
-        let payoutClaimed = false;
-        if (existingPayout) {
-          const { data: updP } = await supabase
+        if (totalLoanDeducted > 0) {
+          await supabase
             .from("payouts")
-            .update({
-              payoutPhone: "DIVA_WALLET",
-              payoutAccountName: winnerSlot.membership.user?.name || "Membre",
-              status: targetStatus,
-              pot: collectedPot,
-              deducted: totalLoanDeducted,
-              netPayout: finalNetPayout,
-              releasedAt: nowIso,
-              memberConfirmedAt: allPaid ? nowIso : null,
-              confirmedByAdmin: allPaid,
-            })
-            .eq("id", existingPayout.id)
-            .eq("status", "DETAILS_SUBMITTED")
-            .select("id");
-          payoutClaimed = Boolean(updP && updP.length > 0);
-        } else {
-          const { error: insPErr } = await supabase.from("payouts").insert({
-            id: targetPayoutId,
-            tontineSessionId: session.id,
-            membershipSlotId: winnerSlot.id,
-            dueDate: dueDateIso,
-            payoutPhone: "DIVA_WALLET",
-            payoutAccountName: winnerSlot.membership.user?.name || "Membre",
-            status: targetStatus,
-            pot: collectedPot,
-            deducted: totalLoanDeducted,
-            netPayout: finalNetPayout,
-            detailsSubmittedAt: nowIso,
-            releasedAt: nowIso,
-            memberConfirmedAt: allPaid ? nowIso : null,
-            confirmedByAdmin: allPaid,
-          });
-          payoutClaimed = !insPErr;
+            .update({ deducted: totalLoanDeducted, netPayout: finalNetPayout })
+            .eq("id", targetPayoutId);
+        }
+
+        if (session.isPrivate && session.creatorId && collectedCreatorFee > 0) {
+          for (let attempt = 0; attempt < 5; attempt++) {
+            const { data: creatorRow } = await supabase
+              .from("users")
+              .select("id, walletBalance")
+              .eq("id", session.creatorId)
+              .maybeSingle<{ id: string; walletBalance: number | string }>();
+            if (!creatorRow) break;
+            const cBefore = Number(creatorRow.walletBalance ?? 0);
+            const cAfter = cBefore + collectedCreatorFee;
+            const { data: updC } = await supabase
+              .from("users")
+              .update({ walletBalance: cAfter, updatedAt: nowIso })
+              .eq("id", session.creatorId)
+              .eq("walletBalance", creatorRow.walletBalance)
+              .select("id");
+            if (updC && updC.length > 0) {
+              await supabase.from("wallet_transactions").insert({
+                id: createId(),
+                userId: session.creatorId,
+                amount: collectedCreatorFee,
+                fee: 0,
+                balanceBefore: cBefore,
+                balanceAfter: cAfter,
+                reference: `CRFEE-${createId().slice(-9).toUpperCase()}`,
+                status: "COMPLETED",
+                type: "PAYOUT",
+                description: `Part gestionnaire frais additionnels (${session.title || session.type} · ${winnerSlot.beneficiaryName})`,
+                metadata: {
+                  payoutId: targetPayoutId,
+                  role: "CREATOR_FEE",
+                  stage: allPaid ? "FULL" : "PARTIAL_18H31",
+                  tontineSessionId: session.id,
+                },
+                createdAt: nowIso,
+              });
+              break;
+            }
+          }
         }
 
         if (payoutClaimed && finalNetPayout > 0) {

@@ -221,7 +221,8 @@ export async function POST(request: Request) {
     }
 
     // Répartition du montant additionnel déclaré en cotisation privée (Section 5.1)
-    let privateAdditionalToPayout = 0;
+    // Note : computePayoutPreview inclut déjà la part bénéficiaire exacte (privateAdditionalFeePayoutPct %)
+    // dans netPayout ; ici on calcule uniquement la part créateur (100 - pct) à créditer au gestionnaire.
     let privateAdditionalToCreator = 0;
     if (claim.tontineSession.isPrivate && Number(claim.tontineSession.fee) > 0) {
       const totalCycleAdditionalFee = Number(claim.tontineSession.fee) * allApprovedSlots.length;
@@ -229,7 +230,6 @@ export async function POST(request: Request) {
         totalCycleAdditionalFee,
         claim.tontineSession.privateAdditionalFeePayoutPct ?? 100,
       );
-      privateAdditionalToPayout = split.toPayout;
       privateAdditionalToCreator = split.toCreatorWallet;
     }
 
@@ -237,7 +237,7 @@ export async function POST(request: Request) {
     const loanRes = await deductActiveLoansFromPayoutTx(tx, {
       userId: user.id,
       payoutId: payoutClaimId,
-      availableNetPayout: netPayout + privateAdditionalToPayout,
+      availableNetPayout: netPayout,
       now: nowForLoans,
     });
     totalLoanDeducted = loanRes.totalLoanDeducted;
@@ -255,7 +255,6 @@ export async function POST(request: Request) {
         metadata: {
           payoutId: payoutClaimId,
           pot,
-          privateAdditionalToPayout,
           totalDeducted,
           loanDeducted: totalLoanDeducted,
         },
@@ -336,7 +335,7 @@ export async function POST(request: Request) {
           actionUrl: "/loans",
         },
       ],
-    }).catch(() => {});
+    }).catch(() => { });
   }
 
   if (user.email) {
@@ -380,81 +379,81 @@ export async function POST(request: Request) {
         include: { user: true },
       });
       if (newBeneficiaryMembership) {
-      const totalApprovedSlots = approvedMemberships.reduce(
-        (sum, m) => sum + (m.slotCount ? Number(m.slotCount) : 0),
-        0,
-      );
-      const estimatedPot = Number(claim.tontineSession.amount) * totalApprovedSlots;
-      const nextDueDate = getNextDueDate(claim.tontineSession.type, new Date());
-      const beneficiaryUser = newBeneficiaryMembership.user;
-      const sessionLabel =
-        claim.tontineSession.title || TONTINE_TYPE_LABELS[claim.tontineSession.type] || claim.tontineSession.type;
-      const beneficiaryLang = beneficiaryUser.preferredLang === "en" ? "en" : "fr";
-      const firstName = beneficiaryUser.name.trim().split(/\s+/)[0] ?? beneficiaryUser.name;
-      const dateLabel = nextDueDate.toLocaleDateString(beneficiaryLang === "fr" ? "fr-FR" : "en-GB", {
-        timeZone: "Africa/Douala",
-        day: "numeric",
-        month: "long",
-        year: "numeric",
-      });
+        const totalApprovedSlots = approvedMemberships.reduce(
+          (sum, m) => sum + (m.slotCount ? Number(m.slotCount) : 0),
+          0,
+        );
+        const estimatedPot = Number(claim.tontineSession.amount) * totalApprovedSlots;
+        const nextDueDate = getNextDueDate(claim.tontineSession.type, new Date());
+        const beneficiaryUser = newBeneficiaryMembership.user;
+        const sessionLabel =
+          claim.tontineSession.title || TONTINE_TYPE_LABELS[claim.tontineSession.type] || claim.tontineSession.type;
+        const beneficiaryLang = beneficiaryUser.preferredLang === "en" ? "en" : "fr";
+        const firstName = beneficiaryUser.name.trim().split(/\s+/)[0] ?? beneficiaryUser.name;
+        const dateLabel = nextDueDate.toLocaleDateString(beneficiaryLang === "fr" ? "fr-FR" : "en-GB", {
+          timeZone: "Africa/Douala",
+          day: "numeric",
+          month: "long",
+          year: "numeric",
+        });
 
-      const newDesignatedPosition = newDesignatedSlot.officialPosition!;
-      const fullPayoutTurnMessage = payoutTurnMessage(
-        beneficiaryLang,
-        firstName,
-        sessionLabel,
-        estimatedPot,
-        dateLabel,
-        newDesignatedPosition,
-      );
+        const newDesignatedPosition = newDesignatedSlot.officialPosition!;
+        const fullPayoutTurnMessage = payoutTurnMessage(
+          beneficiaryLang,
+          firstName,
+          sessionLabel,
+          estimatedPot,
+          dateLabel,
+          newDesignatedPosition,
+        );
 
 
-      if (beneficiaryUser.email) {
-        const potEmailHtml = renderBrandedEmailHtml({
-          title:
+        if (beneficiaryUser.email) {
+          const potEmailHtml = renderBrandedEmailHtml({
+            title:
+              beneficiaryLang === "fr"
+                ? "DIVA Asso — C'est votre tour de bouffer la cagnotte ! 🎉"
+                : "DIVA Asso — It's your turn to receive the payout! 🎉",
+            bodyText: fullPayoutTurnMessage,
+            actionUrl: `/sessions/${claim.tontineSessionId}`,
+            actionLabel:
+              beneficiaryLang === "fr"
+                ? "Voir ma session & renseigner mes coordonnées"
+                : "View Session & Enter Account Details",
+            lang: beneficiaryLang,
+          });
+          await sendEmailSafe(
+            beneficiaryUser.email,
             beneficiaryLang === "fr"
               ? "DIVA Asso — C'est votre tour de bouffer la cagnotte ! 🎉"
               : "DIVA Asso — It's your turn to receive the payout! 🎉",
-          bodyText: fullPayoutTurnMessage,
-          actionUrl: `/sessions/${claim.tontineSessionId}`,
-          actionLabel:
-            beneficiaryLang === "fr"
-              ? "Voir ma session & renseigner mes coordonnées"
-              : "View Session & Enter Account Details",
-          lang: beneficiaryLang,
-        });
-        await sendEmailSafe(
-          beneficiaryUser.email,
-          beneficiaryLang === "fr"
-            ? "DIVA Asso — C'est votre tour de bouffer la cagnotte ! 🎉"
-            : "DIVA Asso — It's your turn to receive the payout! 🎉",
-          potEmailHtml,
-        );
-      }
-      await scheduleInAppNotifications({
-        tontineSessionId: claim.tontineSessionId,
-        type: "PAYOUT_TURN",
-        recipients: [
-          {
-            userId: beneficiaryUser.id,
-            message:
-              beneficiaryLang === "fr"
-                ? `C'est votre tour de bouffer la cagnotte de ${sessionLabel} ! 🎉 Votre compte principal (Portefeuille DIVA Asso) sera rechargé automatiquement dès clôture des cotisations.`
-                : `It's your turn to receive the ${sessionLabel} payout! 🎉 Your DIVA Asso Wallet will be credited automatically as soon as contributions are complete.`,
-            messageKey: "payoutTurnNotifMessage",
-            messageVars: {
-              cotisation: sessionLabel,
-              amount: formatXAF(estimatedPot),
-              date: dateLabel,
-              position: String(newDesignatedPosition),
+            potEmailHtml,
+          );
+        }
+        await scheduleInAppNotifications({
+          tontineSessionId: claim.tontineSessionId,
+          type: "PAYOUT_TURN",
+          recipients: [
+            {
+              userId: beneficiaryUser.id,
+              message:
+                beneficiaryLang === "fr"
+                  ? `C'est votre tour de bouffer la cagnotte de ${sessionLabel} ! 🎉 Votre compte principal (Portefeuille DIVA Asso) sera rechargé automatiquement dès clôture des cotisations.`
+                  : `It's your turn to receive the ${sessionLabel} payout! 🎉 Your DIVA Asso Wallet will be credited automatically as soon as contributions are complete.`,
+              messageKey: "payoutTurnNotifMessage",
+              messageVars: {
+                cotisation: sessionLabel,
+                amount: formatXAF(estimatedPot),
+                date: dateLabel,
+                position: String(newDesignatedPosition),
+              },
+              actionUrl: `/sessions/${claim.tontineSessionId}`,
             },
-            actionUrl: `/sessions/${claim.tontineSessionId}`,
-          },
-        ],
-      });
+          ],
+        });
+      }
     }
   }
-}
 
   await logAudit({
     actorId: admin.user.id,
@@ -476,7 +475,7 @@ export async function POST(request: Request) {
     request,
   });
 
-  await enforceCycleCompletionForSession(claim.tontineSessionId).catch(() => {});
+  await enforceCycleCompletionForSession(claim.tontineSessionId).catch(() => { });
 
   return NextResponse.json({
     pot,

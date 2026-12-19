@@ -43,6 +43,17 @@ export interface AdditionalFeeSplitResult {
  * Calcule la répartition du montant additionnel déclaré (ex: 100 FCFA/tour) selon le pourcentage choisi par le créateur (0% à 100%).
  * Exemple : 100 FCFA à 50 % -> 50 FCFA dans la bouffe du bénéficiaire + 50 FCFA dans le portefeuille du créateur.
  */
+export function getBeneficiaryFeeShareRatio(session: {
+  isPrivate?: boolean | null;
+  privateAdditionalFeePayoutPct?: number | null;
+}): number {
+  if (session.isPrivate) {
+    const pct = Math.max(0, Math.min(100, Math.round(session.privateAdditionalFeePayoutPct ?? 100)));
+    return pct / 100;
+  }
+  return 0.25;
+}
+
 export function calculateAdditionalFeeSplit(
   additionalFee: number,
   payoutPercentage: number,

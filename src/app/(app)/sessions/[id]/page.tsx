@@ -37,6 +37,7 @@ import { RejoinButton } from "./rejoin-button";
 import { SessionBackButton } from "@/components/session-back-button";
 import { getDesignatedSlot, assertPriorCyclePaidOut } from "@/lib/round-robin-lock";
 import { maybeAutoCreditPayoutForCycle } from "@/lib/execute-wallet-payout";
+import { getBeneficiaryFeeShareRatio } from "@/lib/private-tontine-finance";
 import { sessionStatusKey } from "@/lib/session-status-label";
 import { assertJoinable, sumRegisteredSlots } from "@/lib/session-joinability";
 import { checkUserFinesForJoining } from "@/lib/unsettled-fines-gate";
@@ -608,14 +609,17 @@ export default async function SessionDetailPage({
       : tontineSession.maxSlots
         ? Number(tontineSession.maxSlots)
         : (allSlotsFlat.length || 1);
-  // Le montant à bouffer (pot) = montant à cotiser + 25% des frais (ex: 2 500 FCFA + 25% de 100 FCFA = 2 525 FCFA par part)
-  const perSlotPotToEat = perSlotAmount + (0.25 * perSlotFee);
+  // Le montant à bouffer (pot) = montant à cotiser + part bénéficiaire des frais (25 % en public, privateAdditionalFeePayoutPct % en privé)
+  const beneficiaryFeeRatio = getBeneficiaryFeeShareRatio(tontineSession);
+  const perSlotPotToEat = perSlotAmount + perSlotFee * beneficiaryFeeRatio;
   const totalPotAmount = Math.round(slotCountForPot * perSlotPotToEat);
 
   const mySlots = [...myMembership.slots].sort((a, b) =>
     a.beneficiaryName.localeCompare(b.beneficiaryName, "fr", { sensitivity: "base" }),
   );
-  const myUndrawnSlots = mySlots.filter((s) => s.ballDrawn === null);
+  const myUndrawnSlots = tontineSession.isPrivate
+    ? mySlots.filter((s) => s.officialPosition === null)
+    : mySlots.filter((s) => s.ballDrawn === null);
   const hasUndrawnSlots = myUndrawnSlots.length > 0;
 
   // "Designated" (zero payout rows yet) gates the initial "submit your
@@ -626,7 +630,9 @@ export default async function SessionDetailPage({
   const designatedSlot = await getDesignatedSlot(id);
   const myDesignatedSlot = designatedSlot && mySlots.some((s) => s.id === designatedSlot.id) ? designatedSlot : null;
   const isBeneficiaryTurn =
-    !hasUndrawnSlots && !!myDesignatedSlot && myDesignatedSlot.ballDrawn !== null;
+    !hasUndrawnSlots &&
+    !!myDesignatedSlot &&
+    (tontineSession.isPrivate ? myDesignatedSlot.officialPosition !== null : myDesignatedSlot.ballDrawn !== null);
 
   const memberStatusSlots = allSlotsFlat.map((s) => {
     const slotContributions = contributions.filter((c) => c.membershipSlotId === s.id);
@@ -734,7 +740,15 @@ export default async function SessionDetailPage({
         ),
       ).length;
       if (rCutoffPassed || rPaidCount >= allSlotsFlat.length) {
-        await maybeAutoCreditPayoutForCycle(id, rDueDate, now).catch(() => {});
+        const autoRes = await maybeAutoCreditPayoutForCycle(id, rDueDate, now).catch(() => ({
+          triggered: false,
+        }));
+        if (autoRes?.triggered) {
+          tontineSession.payouts = await prisma.payout.findMany({
+            where: { tontineSessionId: id },
+            select: { id: true, status: true, dueDate: true, releasedAt: true, membershipSlotId: true },
+          });
+        }
       }
     }
   }
@@ -783,9 +797,10 @@ export default async function SessionDetailPage({
     paidContribution = await loadPaidContribution(paymentId, userId);
   }
 
-  // Check if every slot in the group has drawn its lucky ball AND has an assigned position
+  // Check if every slot in the group has drawn its lucky ball (public) AND has an assigned position
   const hasAllBallsDrawn =
-    allSlotsFlat.length > 0 && allSlotsFlat.every((s) => s.ballDrawn !== null);
+    allSlotsFlat.length > 0 &&
+    (tontineSession.isPrivate || allSlotsFlat.every((s) => s.ballDrawn !== null));
   const hasAllPositions =
     allSlotsFlat.length > 0 && allSlotsFlat.every((s) => s.officialPosition !== null);
   const isDrawCompleted =
@@ -898,7 +913,9 @@ export default async function SessionDetailPage({
             const totalSlotsCount = allSlotsFlat.length > 0 ? allSlotsFlat.length : (totalRegisteredSlots || 1);
             const isAllPaid = paidCount >= totalSlotsCount;
             const isBeneficiaryTurn =
-              !hasUndrawnSlots && !!myDesignatedSlot && myDesignatedSlot.ballDrawn !== null;
+              !hasUndrawnSlots &&
+              !!myDesignatedSlot &&
+              (tontineSession.isPrivate ? myDesignatedSlot.officialPosition !== null : myDesignatedSlot.ballDrawn !== null);
             const canFillPayoutDetails = isBeneficiaryTurn && isAllPaid;
 
             return (
@@ -920,10 +937,12 @@ export default async function SessionDetailPage({
                   tontineSessionId={id}
                   isBeneficiaryTurn={isBeneficiaryTurn}
                   designatedSlotId={myDesignatedSlot?.id}
+                  isPrivate={Boolean(tontineSession.isPrivate)}
                   lang={lang}
                 />
 
-                {(tontineSession.status === "DRAWING" || tontineSession.status === "ACTIVE") &&
+                {!tontineSession.isPrivate &&
+                  (tontineSession.status === "DRAWING" || tontineSession.status === "ACTIVE") &&
                   myUndrawnSlots.length > 0 && (
                     <Link
                       href={`/sessions/${id}/draw`}

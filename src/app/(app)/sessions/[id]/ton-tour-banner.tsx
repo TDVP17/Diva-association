@@ -23,6 +23,7 @@ export function TonTourBanner({
   tontineSessionId,
   isBeneficiaryTurn = false,
   designatedSlotId,
+  isPrivate = false,
   lang,
 }: {
   mySlots: MemberSlotInfo[];
@@ -31,6 +32,7 @@ export function TonTourBanner({
   tontineSessionId?: string;
   isBeneficiaryTurn?: boolean;
   designatedSlotId?: string | null;
+  isPrivate?: boolean;
   lang: Lang;
 }) {
   const router = useRouter();
@@ -39,30 +41,42 @@ export function TonTourBanner({
 
   if (!mySlots || mySlots.length === 0) return null;
 
-  // Crucial requirement: No positions or "tour de bouffer" message may ever be visible
-  // until the member has selected their lucky ball(s) (ballDrawn !== null).
-  const hasUndrawnSlots = mySlots.some((s) => s.ballDrawn === null);
+  // Public cotisations require drawing a lucky ball; private cotisations rely on officialPosition set by the manager.
+  const hasUndrawnSlots = isPrivate
+    ? mySlots.some((s) => s.officialPosition === null)
+    : mySlots.some((s) => s.ballDrawn === null);
 
   if (hasUndrawnSlots) {
-    const headline = lang === "fr" ? "Tirage au sort du cycle" : "Cycle Lucky Draw";
-    const subtitle =
-      lang === "fr"
+    const headline = isPrivate
+      ? lang === "fr"
+        ? "Classement des tours en attente"
+        : "Payout order pending"
+      : lang === "fr"
+        ? "Tirage au sort du cycle"
+        : "Cycle Lucky Draw";
+    const subtitle = isPrivate
+      ? lang === "fr"
+        ? "Le gestionnaire n'a pas encore attribué les positions de passage."
+        : "The manager has not assigned payout positions yet."
+      : lang === "fr"
         ? "Tirez votre boule chanceuse pour découvrir votre position !"
         : "Pick your lucky ball to discover your position!";
 
     return (
       <div
         onClick={() => {
-          if (tontineSessionId) router.push(`/sessions/${tontineSessionId}/draw`);
+          if (!isPrivate && tontineSessionId) router.push(`/sessions/${tontineSessionId}/draw`);
         }}
-        role="button"
-        tabIndex={0}
+        role={isPrivate ? undefined : "button"}
+        tabIndex={isPrivate ? undefined : 0}
         onKeyDown={(e) => {
-          if ((e.key === "Enter" || e.key === " ") && tontineSessionId) {
+          if (!isPrivate && (e.key === "Enter" || e.key === " ") && tontineSessionId) {
             router.push(`/sessions/${tontineSessionId}/draw`);
           }
         }}
-        className="bg-white rounded-2xl p-2.5 sm:p-3 shadow-sm border border-slate-100 flex items-center gap-2.5 my-2 cursor-pointer hover:bg-slate-50/80 active:scale-[0.99] transition-all select-none"
+        className={`bg-white rounded-2xl p-2.5 sm:p-3 shadow-sm border border-slate-100 flex items-center gap-2.5 my-2 select-none ${
+          isPrivate ? "" : "cursor-pointer hover:bg-slate-50/80 active:scale-[0.99] transition-all"
+        }`}
       >
         <div className="w-9 h-9 rounded-full bg-amber-100/90 flex items-center justify-center flex-shrink-0 text-lg shadow-xs">
           🎲

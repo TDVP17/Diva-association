@@ -1,4 +1,6 @@
 import { prisma } from "@/lib/prisma";
+import { getBeneficiaryFeeShareRatio } from "@/lib/private-tontine-finance";
+import { toDueDateKey } from "@/lib/tontine-engine";
 import type { TontineSession, MembershipSlot, Membership, User } from "@/generated/prisma/client";
 
 export interface DeductedContributionItem {
@@ -17,9 +19,18 @@ export interface PayoutPreview {
   dueDate: Date;
   toDeductFineIds: string[];
   toDeductContributions: DeductedContributionItem[];
+  creatorAdditionalFeeShare?: number;
 }
 
 type SlotWithMembership = MembershipSlot & { membership: Membership & { user: User } };
+
+function buildPreviewDueDateRange(dueDate: Date): { gte: Date; lte: Date } {
+  const key = toDueDateKey(dueDate);
+  return {
+    gte: new Date(key.getTime() - 12 * 60 * 60 * 1000),
+    lte: new Date(key.getTime() + 36 * 60 * 60 * 1000),
+  };
+}
 
 /**
  * Pure computation, no side effects — shared by the preview (GET) and
@@ -27,20 +38,22 @@ type SlotWithMembership = MembershipSlot & { membership: Membership & { user: Us
  * payout claim's own cycle (set when the beneficiary submitted their
  * details).
  *
- * Si le membre bénéficiaire n'a pas encore cotisé pour ses parts ("son nom ou ses noms")
- * pour ce cycle, sa cotisation (montant + frais) est déduite de la cagnotte reçue
- * et sera automatiquement marquée comme PAYÉE lors de la libération du versement.
+ * - Cotisation publique : 25 % des frais reviennent au bénéficiaire (75 % association).
+ * - Cotisation privée : `privateAdditionalFeePayoutPct` % (0 à 100 %) des frais reviennent
+ *   au bénéficiaire, et le reste `(100 - pct) %` revient au créateur (`creatorAdditionalFeeShare`).
+ * - Ne déduit JAMAIS les amendes impayées du gain du bénéficiaire.
  */
 export async function computePayoutPreview(
   tontineSession: TontineSession,
   slot: SlotWithMembership,
   dueDate: Date,
 ): Promise<PayoutPreview> {
+  const dueRange = buildPreviewDueDateRange(dueDate);
   const [potAgg, unpaidFines, memberSlots] = await Promise.all([
     prisma.contribution.aggregate({
       where: {
         membershipSlot: { membership: { tontineSessionId: tontineSession.id } },
-        dueDate,
+        dueDate: dueRange,
         status: "PAID",
       },
       _sum: { amountPaid: true, feePaid: true },
@@ -53,11 +66,12 @@ export async function computePayoutPreview(
       where: { membershipId: slot.membershipId },
       include: {
         contributions: {
-          where: { dueDate, status: "PAID" },
+          where: { dueDate: dueRange, status: "PAID" },
         },
       },
     }),
   ]);
+  void unpaidFines;
 
   // Identifier les parts du bénéficiaire non encore payées pour ce cycle
   const toDeductContributions: DeductedContributionItem[] = [];
@@ -81,9 +95,15 @@ export async function computePayoutPreview(
 
   const paidAmount = Number(potAgg._sum.amountPaid ?? 0);
   const paidFees = Number(potAgg._sum.feePaid ?? 0);
+  const totalFees = paidFees + unpaidContribFee;
+  const feeRatio = getBeneficiaryFeeShareRatio(tontineSession);
 
-  // Cagnotte brute : montant à cotiser + 25% des frais (ex: 2 500 FCFA + 25 FCFA de frais par part)
-  const grossPotAmount = paidAmount + unpaidContribAmount + 0.25 * (paidFees + unpaidContribFee);
+  // Cagnotte brute : montant à cotiser + part bénéficiaire des frais (25 % en public, privateAdditionalFeePayoutPct % en privé)
+  const beneficiaryFeeShare = Math.round(totalFees * feeRatio);
+  const creatorAdditionalFeeShare = tontineSession.isPrivate
+    ? Math.max(0, Math.round(totalFees) - beneficiaryFeeShare)
+    : 0;
+  const grossPotAmount = paidAmount + unpaidContribAmount + beneficiaryFeeShare;
   const pot = Math.round(grossPotAmount);
 
   // Déductions : cotisations propres non payées à déduire
@@ -99,12 +119,13 @@ export async function computePayoutPreview(
 
   return {
     pot,
-    deductedFines: 0,
+    deductedFines,
     deductedContributions,
     deducted,
     netPayout,
     dueDate,
-    toDeductFineIds: [],
+    toDeductFineIds,
     toDeductContributions,
+    creatorAdditionalFeeShare,
   };
 }
