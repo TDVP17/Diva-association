@@ -28,6 +28,7 @@ interface Quote {
   fee?: number;
   fineAmount?: number;
   baseTotal: number;
+  feeRatePercent?: number;
   providerFeeAmount?: number;
   totalCharged?: number;
 }
@@ -217,8 +218,11 @@ export function PaymentConfirmDialog({
     : null;
   const isOperatorInvalid = usingNewNumber && operatorInfo.status === "unknown";
 
-  const providerFeeAmount = quote ? Math.round(quote.baseTotal * 0.031) : 0;
-  const totalCharged = quote ? quote.baseTotal + providerFeeAmount : 0;
+  const feeRatePercent = quote?.feeRatePercent ?? 3.1;
+  const providerFeeAmount = quote
+    ? (quote.providerFeeAmount ?? Math.round(quote.baseTotal * (feeRatePercent / 100)))
+    : 0;
+  const totalCharged = quote ? (quote.totalCharged ?? quote.baseTotal + providerFeeAmount) : 0;
 
   const operatorFeeLabel = operatorInfo.provider === "ORANGE"
     ? (lang === "fr" ? "Frais Orange" : "Orange fees")
@@ -709,7 +713,9 @@ export function PaymentConfirmDialog({
                   <div className="flex justify-between items-center text-sm">
                     <span className="font-body-md text-body-md text-on-surface-variant flex items-center gap-1.5">
                       <span>{operatorFeeLabel}</span>
-                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 font-semibold font-numeric-data">3,1%</span>
+                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 font-semibold font-numeric-data">
+                        {feeRatePercent.toString().replace(".", ",")}%
+                      </span>
                     </span>
                     <span className="font-label-md text-label-md text-on-surface font-semibold text-amber-950">
                       +{formatXAF(providerFeeAmount)}

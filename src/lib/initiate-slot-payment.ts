@@ -19,6 +19,8 @@ export interface SlotPaymentQuote {
   /** amount + fee + fineAmount, before the payment-gateway fee. */
   baseTotal: number;
   provider: PaymentProvider;
+  /** Applied fee rate (3.1% public, 5.1% private). */
+  feeRatePercent?: number;
   /** Total gateway fee only — never the internal gateway/president split. */
   providerFeeAmount: number;
   /** baseTotal + providerFeeAmount — what actually gets deducted. */
@@ -171,7 +173,9 @@ export async function getSlotPaymentQuote(
 
   // Les amendes ne sont pas obligatoires sur-le-champ lors du paiement de cotisation.
   const baseTotal = amount + fee;
-  const providerFee = computeProviderFee(provider, baseTotal);
+  const providerFee = computeProviderFee(provider, baseTotal, {
+    isPrivate: Boolean(tontineSession.isPrivate),
+  });
 
   return {
     ok: true,
@@ -181,6 +185,7 @@ export async function getSlotPaymentQuote(
       fineAmount: 0,
       baseTotal,
       provider,
+      feeRatePercent: providerFee.feeRatePercent,
       providerFeeAmount: providerFee.providerFeeAmount,
       totalCharged: providerFee.totalCharged,
     },
@@ -267,7 +272,9 @@ export async function initiateSlotPayment(
   const baseTotal = amount + fee;
 
   const provider: PaymentProvider = "FAPSHI";
-  const providerFee = computeProviderFee(provider, baseTotal);
+  const providerFee = computeProviderFee(provider, baseTotal, {
+    isPrivate: Boolean(tontineSession.isPrivate),
+  });
 
   // Row-locks the slot for the duration of this check-and-claim so two
   // concurrent payment attempts for the same slot+cycle (e.g. the member

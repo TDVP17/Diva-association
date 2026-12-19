@@ -973,7 +973,9 @@ async function handleSlotQuote(
   const amount = Number(session.amount);
   const fee = Number(session.fee);
   const baseTotal = amount + fee;
-  const providerFee = computeProviderFee(baseTotal);
+  const providerFee = computeProviderFee(baseTotal, {
+    isPrivate: Boolean(session.isPrivate),
+  });
 
   return jsonResponse({
     amount,
@@ -981,6 +983,7 @@ async function handleSlotQuote(
     fineAmount: 0,
     baseTotal,
     provider: "FAPSHI",
+    feeRatePercent: providerFee.feeRatePercent,
     providerFeeAmount: providerFee.providerFeeAmount,
     totalCharged: providerFee.totalCharged,
   });
@@ -1086,7 +1089,9 @@ async function initiateSlotPaymentCore(
   const amount = Number(session.amount);
   const fee = Number(session.fee);
   const baseTotal = amount + fee;
-  const providerFee = computeProviderFee(baseTotal);
+  const providerFee = computeProviderFee(baseTotal, {
+    isPrivate: Boolean(session.isPrivate),
+  });
 
   const { data: existing } = await supabase
     .from("contributions")
@@ -1403,16 +1408,33 @@ async function handleBulkQuote(
       fee,
       fineAmount: 0,
       baseTotal: slotBase,
+      isPrivate: Boolean(session.isPrivate),
     });
   }
 
-  const combinedFee = computeProviderFee(baseTotal);
+  const allPrivate = items.length > 0 && items.every((i) => i.isPrivate);
+  const allPublic = items.length > 0 && items.every((i) => !i.isPrivate);
+  let providerFeeAmount: number;
+  let totalCharged: number;
+  if (allPrivate || allPublic) {
+    const combinedFee = computeProviderFee(baseTotal, { isPrivate: allPrivate });
+    providerFeeAmount = combinedFee.providerFeeAmount;
+    totalCharged = combinedFee.totalCharged;
+  } else {
+    providerFeeAmount = items.reduce(
+      (sum, i) => sum + computeProviderFee(i.baseTotal, { isPrivate: Boolean(i.isPrivate) }).providerFeeAmount,
+      0,
+    );
+    totalCharged = baseTotal + providerFeeAmount;
+  }
+
   return jsonResponse({
     items,
     baseTotal,
     provider: "FAPSHI",
-    providerFeeAmount: combinedFee.providerFeeAmount,
-    totalCharged: combinedFee.totalCharged,
+    feeRatePercent: allPrivate ? 5.1 : allPublic ? 3.1 : null,
+    providerFeeAmount,
+    totalCharged,
   });
 }
 
@@ -1447,6 +1469,7 @@ async function handleBulkInitiate(
     existingId?: string;
     amount: number;
     fee: number;
+    isPrivate: boolean;
   }[] = [];
   let baseTotal = 0;
 
@@ -1486,10 +1509,23 @@ async function handleBulkInitiate(
       existingId: existing?.id,
       amount,
       fee,
+      isPrivate: Boolean(session.isPrivate),
     });
   }
 
-  const combinedFee = computeProviderFee(baseTotal);
+  const allPrivate = prepared.length > 0 && prepared.every((i) => i.isPrivate);
+  const allPublic = prepared.length > 0 && prepared.every((i) => !i.isPrivate);
+  let bulkTotalCharged: number;
+  if (allPrivate || allPublic) {
+    bulkTotalCharged = computeProviderFee(baseTotal, { isPrivate: allPrivate }).totalCharged;
+  } else {
+    const mixedFeeSum = prepared.reduce(
+      (sum, i) => sum + computeProviderFee(i.amount + i.fee, { isPrivate: i.isPrivate }).providerFeeAmount,
+      0,
+    );
+    bulkTotalCharged = baseTotal + mixedFeeSum;
+  }
+  const combinedFee = { totalCharged: bulkTotalCharged };
   const nowIso = new Date().toISOString();
   const bulkPaymentId = createId();
 
@@ -1507,7 +1543,9 @@ async function handleBulkInitiate(
   }
 
   for (const item of prepared) {
-    const slotFee = computeProviderFee(item.amount + item.fee);
+    const slotFee = computeProviderFee(item.amount + item.fee, {
+      isPrivate: item.isPrivate,
+    });
     const data = {
       amountPaid: item.amount,
       feePaid: item.fee,
@@ -1696,10 +1734,12 @@ async function handleFineQuote(
   if (baseTotal <= 0) {
     return jsonResponse({ error: "This fine has already been settled" }, 409);
   }
-  const providerFee = computeProviderFee(baseTotal);
+  const isPrivate = Boolean(fine.membershipSlot.membership.tontineSession.isPrivate);
+  const providerFee = computeProviderFee(baseTotal, { isPrivate });
   return jsonResponse({
     baseTotal,
     provider: "FAPSHI",
+    feeRatePercent: providerFee.feeRatePercent,
     providerFeeAmount: providerFee.providerFeeAmount,
     totalCharged: providerFee.totalCharged,
   });
@@ -1745,7 +1785,8 @@ async function handleFineInitiate(
   if (baseTotal <= 0) {
     return jsonResponse({ error: "This fine has already been settled" }, 409);
   }
-  const providerFee = computeProviderFee(baseTotal);
+  const isPrivate = Boolean(fine.membershipSlot.membership.tontineSession.isPrivate);
+  const providerFee = computeProviderFee(baseTotal, { isPrivate });
   const claimIso = new Date().toISOString();
 
   await supabase

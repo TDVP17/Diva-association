@@ -1,44 +1,44 @@
 import type { PaymentProvider } from "@/generated/prisma/enums";
 
 /**
- * Fapshi's payment-processing fee, charged to the payer on top of the
- * contribution amount they already owe: 3.1% of the amount.
- *
- *   Fapshi: 3.1% total = 2.8% Fapshi + 0.3% President
+ * Payment-processing fee charged on top of the contribution base amount:
+ * - Public cotisations: 3.1%
+ * - Private cotisations: 5.1%
+ * Wallet payments remain strictly 0%.
  */
 export const PROVIDER_FEE_CONFIG: Record<PaymentProvider, { totalRate: number; presidentRate: number }> = {
   FAPSHI: { totalRate: 0.031, presidentRate: 0.003 },
 };
 
+export const PRIVATE_PROVIDER_FEE_RATE = 0.051;
+export const PRIVATE_PRESIDENT_FEE_RATE = 0.023;
+
 export interface ProviderFeeBreakdown {
-  /** The amount the fee is calculated on — contribution + service fee + any fine, before the provider fee itself. */
   baseAmount: number;
-  /** Total fee charged to the payer (e.g. 330 F on a 10,000 F base at Fapshi's 3.3%). This alone is what users may see. */
+  feeRatePercent: number;
   providerFeeAmount: number;
-  /** The gateway's own cut of providerFeeAmount — President-only visibility. */
   providerShareAmount: number;
-  /** The President's cut of providerFeeAmount — President-only visibility. */
   presidentFeeShareAmount: number;
-  /** baseAmount + providerFeeAmount — what actually gets charged/deducted. */
   totalCharged: number;
 }
 
-/**
- * Computes a payment gateway's processing fee and its internal split.
- * Rounds each amount to the nearest whole franc (XAF has no subunit in
- * practice, and the app already stores/displays whole-franc amounts
- * everywhere) — providerShareAmount is derived by subtraction rather than
- * rounded independently, so providerShareAmount + presidentFeeShareAmount
- * always equals providerFeeAmount exactly, with no rounding drift.
- */
-export function computeProviderFee(provider: PaymentProvider, baseAmount: number): ProviderFeeBreakdown {
+export function computeProviderFee(
+  provider: PaymentProvider,
+  baseAmount: number,
+  options?: { isPrivate?: boolean },
+): ProviderFeeBreakdown {
+  const isPrivate = Boolean(options?.isPrivate);
   const config = PROVIDER_FEE_CONFIG[provider];
-  const providerFeeAmount = Math.round(baseAmount * config.totalRate);
-  const presidentFeeShareAmount = Math.round(baseAmount * config.presidentRate);
+  const totalRate = isPrivate ? PRIVATE_PROVIDER_FEE_RATE : config.totalRate;
+  const presidentRate = isPrivate ? PRIVATE_PRESIDENT_FEE_RATE : config.presidentRate;
+
+  const providerFeeAmount = Math.round(baseAmount * totalRate);
+  const presidentFeeShareAmount = Math.round(baseAmount * presidentRate);
   const providerShareAmount = providerFeeAmount - presidentFeeShareAmount;
 
   return {
     baseAmount,
+    feeRatePercent: isPrivate ? 5.1 : 3.1,
     providerFeeAmount,
     providerShareAmount,
     presidentFeeShareAmount,

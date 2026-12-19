@@ -21,12 +21,14 @@ export interface BulkPaymentQuoteItem {
   fee: number;
   fineAmount: number;
   baseTotal: number;
+  isPrivate?: boolean;
 }
 
 export interface BulkPaymentQuote {
   items: BulkPaymentQuoteItem[];
   baseTotal: number;
   provider: PaymentProvider;
+  feeRatePercent?: number | null;
   providerFeeAmount: number;
   totalCharged: number;
 }
@@ -226,16 +228,38 @@ export async function getBulkPaymentQuote(
       fee,
       fineAmount: 0,
       baseTotal,
+      isPrivate: Boolean(tontineSession.isPrivate),
     });
   }
 
   const baseTotal = items.reduce((sum, item) => sum + item.baseTotal, 0);
   const provider: PaymentProvider = "FAPSHI";
-  const combinedFee = computeProviderFee(provider, baseTotal);
+  const allPrivate = items.length > 0 && items.every((i) => i.isPrivate);
+  const allPublic = items.length > 0 && items.every((i) => !i.isPrivate);
+  let providerFeeAmount: number;
+  let totalCharged: number;
+  if (allPrivate || allPublic) {
+    const combinedFee = computeProviderFee(provider, baseTotal, { isPrivate: allPrivate });
+    providerFeeAmount = combinedFee.providerFeeAmount;
+    totalCharged = combinedFee.totalCharged;
+  } else {
+    providerFeeAmount = items.reduce(
+      (sum, item) => sum + computeProviderFee(provider, item.baseTotal, { isPrivate: Boolean(item.isPrivate) }).providerFeeAmount,
+      0,
+    );
+    totalCharged = baseTotal + providerFeeAmount;
+  }
 
   return {
     ok: true,
-    quote: { items, baseTotal, provider, providerFeeAmount: combinedFee.providerFeeAmount, totalCharged: combinedFee.totalCharged },
+    quote: {
+      items,
+      baseTotal,
+      provider,
+      feeRatePercent: allPrivate ? 5.1 : allPublic ? 3.1 : null,
+      providerFeeAmount,
+      totalCharged,
+    },
   };
 }
 
@@ -281,7 +305,7 @@ export async function initiateBulkPayment(
         await tx.$queryRaw`SELECT id FROM membership_slots WHERE id = ${id} FOR UPDATE`;
       }
 
-      const items: { slotId: string; beneficiaryName: string; dueDate: Date; amount: number; fee: number; fineAmount: number }[] = [];
+      const items: { slotId: string; beneficiaryName: string; dueDate: Date; amount: number; fee: number; fineAmount: number; isPrivate: boolean }[] = [];
       let baseTotal = 0;
       for (const slot of slots) {
         const { tontineSession } = slot.membership;
@@ -301,22 +325,36 @@ export async function initiateBulkPayment(
 
         const { amount, fee } = getContributionTotal({ amount: Number(tontineSession.amount), fee: Number(tontineSession.fee) });
         baseTotal += amount + fee;
-        items.push({ slotId: slot.id, beneficiaryName: slot.beneficiaryName, dueDate, amount, fee, fineAmount: 0 });
+        items.push({
+          slotId: slot.id,
+          beneficiaryName: slot.beneficiaryName,
+          dueDate,
+          amount,
+          fee,
+          fineAmount: 0,
+          isPrivate: Boolean(tontineSession.isPrivate),
+        });
       }
 
-      const combinedFee = computeProviderFee(provider, baseTotal);
-      totalCharged = combinedFee.totalCharged;
+      const allPrivate = items.length > 0 && items.every((i) => i.isPrivate);
+      const allPublic = items.length > 0 && items.every((i) => !i.isPrivate);
+      if (allPrivate || allPublic) {
+        const combinedFee = computeProviderFee(provider, baseTotal, { isPrivate: allPrivate });
+        totalCharged = combinedFee.totalCharged;
+      } else {
+        const mixedFeeSum = items.reduce(
+          (sum, item) => sum + computeProviderFee(provider, item.amount + item.fee, { isPrivate: item.isPrivate }).providerFeeAmount,
+          0,
+        );
+        totalCharged = baseTotal + mixedFeeSum;
+      }
 
       const created = await tx.bulkPayment.create({
-        data: { userId, payerPhone: normalizedPhone, amount: combinedFee.totalCharged, status: "PENDING" },
+        data: { userId, payerPhone: normalizedPhone, amount: totalCharged, status: "PENDING" },
       });
 
       for (const item of items) {
-        // Each slot's own fee/share breakdown is computed on ITS OWN base
-        // total (not a proportional slice of the combined fee) — matches
-        // Fapshi's real per-slot economics closely enough for reporting,
-        // may differ from the combined total by a franc or two of rounding.
-        const slotFee = computeProviderFee(provider, item.amount + item.fee);
+        const slotFee = computeProviderFee(provider, item.amount + item.fee, { isPrivate: item.isPrivate });
         const data = {
           amountPaid: item.amount,
           feePaid: item.fee,

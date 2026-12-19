@@ -35,6 +35,7 @@ interface QuoteItem {
 interface Quote {
   items: QuoteItem[];
   baseTotal: number;
+  feeRatePercent?: number | null;
   providerFeeAmount: number;
   totalCharged: number;
 }
@@ -68,7 +69,8 @@ export function BulkPaymentDialog({
   const t = (key: TranslationKey, vars?: Record<string, string>) => translate(lang, key, vars);
   const [selectedSlotIds, setSelectedSlotIds] = useState<string[]>(membershipSlotIds);
   const [allSlots, setAllSlots] = useState<QuoteItem[]>([]);
-  const [quote, setQuote] = useState<Quote | null>(null);
+  const [rawQuote, setQuote] = useState<Quote | null>(null);
+  const quote = selectedSlotIds.length === 0 ? null : rawQuote;
   const [quoteError, setQuoteError] = useState<string | null>(null);
   const [phone, setPhone] = useState(defaultPhone ?? "");
   const [phoneError, setPhoneError] = useState<string | null>(null);
@@ -120,7 +122,6 @@ export function BulkPaymentDialog({
   useEffect(() => {
     let cancelled = false;
     if (selectedSlotIds.length === 0) {
-      setQuote(null);
       return;
     }
     void (async () => {
@@ -488,8 +489,9 @@ export function BulkPaymentDialog({
           ? "Frais opérateur"
           : "Operator fees";
 
-  const providerFeeAmount = quote ? Math.round(quote.baseTotal * 0.031) : 0;
-  const totalCharged = quote ? quote.baseTotal + providerFeeAmount : 0;
+  const feeRatePercent = quote?.feeRatePercent;
+  const providerFeeAmount = quote ? (quote.providerFeeAmount ?? Math.round(quote.baseTotal * 0.031)) : 0;
+  const totalCharged = quote ? (quote.totalCharged ?? quote.baseTotal + providerFeeAmount) : 0;
   const isOperatorInvalid = operatorInfo.status === "unknown";
 
   const potTotal =
@@ -624,7 +626,11 @@ export function BulkPaymentDialog({
                   <div className="flex justify-between items-center text-sm">
                     <span className="font-body-md text-body-md text-on-surface-variant flex items-center gap-1.5">
                       <span>{operatorFeeLabel}</span>
-                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 font-semibold font-numeric-data">3,1%</span>
+                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 font-semibold font-numeric-data">
+                        {feeRatePercent != null
+                          ? `${feeRatePercent.toString().replace(".", ",")}%`
+                          : "3,1% / 5,1%"}
+                      </span>
                     </span>
                     <span className="font-label-md text-label-md text-on-surface font-semibold text-amber-950">
                       +{formatXAF(providerFeeAmount)}

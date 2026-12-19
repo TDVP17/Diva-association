@@ -14,7 +14,7 @@ Toute nouvelle cotisation privée doit obligatoirement être vérifiée et valid
 Chaque personne invitée via le lien sécurisé doit obligatoirement créer et posséder un compte vérifié sur DIVA Asso avant de pouvoir intégrer la cotisation privée.
 
 4. Frais de gestion (5,1 %) :
-Les transactions liées aux cotisations privées incluent des frais de 5,1 % (3,1 % frais opérateur + 2 % frais de plateforme DIVA Asso).
+Les paiements directs Mobile Money liés aux cotisations privées incluent des frais de transaction de 5,1 %. Aucun frais supplémentaire (0 %) n'est appliqué lorsque vous cotisez depuis votre Portefeuille DIVA Asso.
 
 5. Isolation financière :
 Les cotisations privées sont strictement indépendantes de la caisse publique DIVA Asso et ne donnent pas accès aux prêts d'urgence de la caisse publique.

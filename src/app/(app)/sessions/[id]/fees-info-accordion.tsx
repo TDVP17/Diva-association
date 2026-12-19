@@ -83,18 +83,18 @@ export function FeesInfoAccordion({
                     {isFr ? "Frais de paiement" : "Payment Fees"}
                   </h3>
                   <span className="text-[11px] font-bold text-primary">
-                    {isPrivate ? "0% Portefeuille" : "0% Portefeuille · 3,1% Mobile"}
+                    {isPrivate ? "0% Portefeuille · 5,1% Mobile" : "0% Portefeuille · 3,1% Mobile"}
                   </span>
                 </div>
               </div>
               <p className="text-xs text-on-surface-variant leading-relaxed">
                 {isFr
                   ? (isPrivate
-                      ? "0% de frais via votre Portefeuille virtuel DIVA Asso, ou frais standards de l'opérateur en Mobile Money."
-                      : "0% de frais par Portefeuille DIVA Asso. 3,1% de frais d'opérateur en paiement direct Orange/MTN.")
+                      ? "0% de frais via votre Portefeuille virtuel DIVA Asso. 5,1% de frais lors d'un paiement direct Orange/MTN."
+                      : "0% de frais par Portefeuille DIVA Asso. 3,1% de frais en paiement direct Orange/MTN.")
                   : (isPrivate
-                      ? "0% fees via DIVA Wallet, or standard operator fees via Mobile Money."
-                      : "0% fees with DIVA Wallet. 3.1% telecom fee on direct Mobile Money payments.")}
+                      ? "0% fees via DIVA Wallet. 5.1% transaction fee on direct Orange/MTN payments."
+                      : "0% fees with DIVA Wallet. 3.1% fee on direct Orange/MTN payments.")}
               </p>
             </div>
 
@@ -109,7 +109,7 @@ export function FeesInfoAccordion({
                     {isFr ? "À la bouffe" : "When Eating the Pot"}
                   </h3>
                   <span className="text-[11px] font-bold text-emerald-700">
-                    {isPrivate ? "Règles personnalisées" : "+ 25 % des frais"}
+                    {isPrivate ? (isFr ? "Géré par le créateur" : "Managed by creator") : "+ 25 % des frais"}
                   </span>
                 </div>
               </div>

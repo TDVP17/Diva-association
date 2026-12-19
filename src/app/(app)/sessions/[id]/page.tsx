@@ -969,6 +969,7 @@ export default async function SessionDetailPage({
                     expectedTotalPot={totalPotAmount}
                     remainingExpected={myClaimRemainingExpected}
                     lateSlotsCount={myClaimLateSlotsCount}
+                    isPrivate={Boolean(tontineSession.isPrivate)}
                     lang={lang}
                   />
                 )}

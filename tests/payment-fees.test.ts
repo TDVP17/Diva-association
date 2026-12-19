@@ -41,4 +41,12 @@ describe("computeProviderFee", () => {
   it("matches the confirmed business rate exactly", () => {
     expect(PROVIDER_FEE_CONFIG.FAPSHI).toEqual({ totalRate: 0.031, presidentRate: 0.003 });
   });
+
+  it("charges 5.1% total on private cotisations without rounding drift", () => {
+    const result = computeProviderFee("FAPSHI", 10000, { isPrivate: true });
+    expect(result.feeRatePercent).toBe(5.1);
+    expect(result.providerFeeAmount).toBe(510);
+    expect(result.providerShareAmount + result.presidentFeeShareAmount).toBe(result.providerFeeAmount);
+    expect(result.totalCharged).toBe(10510);
+  });
 });

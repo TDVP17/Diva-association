@@ -13,6 +13,7 @@ export function PayoutTurnPanel({
   expectedTotalPot,
   remainingExpected = 0,
   lateSlotsCount = 0,
+  isPrivate = false,
   lang,
 }: {
   membershipSlotId: string;
@@ -23,6 +24,7 @@ export function PayoutTurnPanel({
   expectedTotalPot?: number;
   remainingExpected?: number;
   lateSlotsCount?: number;
+  isPrivate?: boolean;
   lang: Lang;
 }) {
   const isPartial = status === "RELEASED" && remainingExpected > 0;
@@ -117,8 +119,8 @@ export function PayoutTurnPanel({
             ) : (
               <p className="font-body-sm text-xs sm:text-sm text-emerald-900/90 mt-1 leading-relaxed">
                 {lang === "fr"
-                  ? `${creditedAmount !== undefined ? `Votre cagnotte complète de ${formatXAF(creditedAmount)} a été rechargée sur votre Portefeuille.` : "Votre cagnotte a été rechargée automatiquement sur votre Portefeuille (+25% des frais inclus)."} Vous pouvez effectuer votre retrait à tout moment, ou laisser vos fonds pour cotiser automatiquement.`
-                  : `${creditedAmount !== undefined ? `Your full pot of ${formatXAF(creditedAmount)} has been credited to your Wallet.` : "Your pot has been automatically credited to your Wallet (+25% fees included)."} You can withdraw your funds anytime or leave them to contribute automatically.`}
+                  ? `${creditedAmount !== undefined ? `Votre cagnotte complète de ${formatXAF(creditedAmount)} a été rechargée sur votre Portefeuille.` : isPrivate ? "Votre cagnotte a été rechargée automatiquement sur votre Portefeuille." : "Votre cagnotte a été rechargée automatiquement sur votre Portefeuille (+25% des frais inclus)."} Vous pouvez effectuer votre retrait à tout moment, ou laisser vos fonds pour cotiser automatiquement.`
+                  : `${creditedAmount !== undefined ? `Your full pot of ${formatXAF(creditedAmount)} has been credited to your Wallet.` : isPrivate ? "Your pot has been automatically credited to your Wallet." : "Your pot has been automatically credited to your Wallet (+25% fees included)."} You can withdraw your funds anytime or leave them to contribute automatically.`}
               </p>
             )}
           </div>

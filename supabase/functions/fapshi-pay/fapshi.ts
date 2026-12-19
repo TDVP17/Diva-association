@@ -87,6 +87,7 @@ export interface PayoutResult {
 
 export interface ProviderFeeBreakdown {
   baseAmount: number;
+  feeRatePercent: number;
   providerFeeAmount: number;
   providerShareAmount: number;
   presidentFeeShareAmount: number;
@@ -236,18 +237,24 @@ export function fapshiMediumFor(
 }
 
 /**
- * Frais Fapshi identiques au backend existant :
- * 3.1% au total = 2.8% Fapshi + 0.3% Présidente (arrondis au franc entier).
+ * Frais de transaction :
+ * - Cotisation publique : 3.1%
+ * - Cotisation privée : 5.1%
  */
-export function computeProviderFee(baseAmount: number): ProviderFeeBreakdown {
-  const totalRate = 0.031;
-  const presidentRate = 0.003;
+export function computeProviderFee(
+  baseAmount: number,
+  options?: { isPrivate?: boolean },
+): ProviderFeeBreakdown {
+  const isPrivate = Boolean(options?.isPrivate);
+  const totalRate = isPrivate ? 0.051 : 0.031;
+  const presidentRate = isPrivate ? 0.023 : 0.003;
   const providerFeeAmount = Math.round(baseAmount * totalRate);
   const presidentFeeShareAmount = Math.round(baseAmount * presidentRate);
   const providerShareAmount = providerFeeAmount - presidentFeeShareAmount;
 
   return {
     baseAmount,
+    feeRatePercent: isPrivate ? 5.1 : 3.1,
     providerFeeAmount,
     providerShareAmount,
     presidentFeeShareAmount,
