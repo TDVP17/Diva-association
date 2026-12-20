@@ -965,27 +965,6 @@ export default async function SessionDetailPage({
                       <span className="material-symbols-outlined">casino</span>
                     </Link>
                   )}
-
-                {/* PayoutTurnPanel renders once Stage-1 (18:31 partial) or full pot is credited */}
-                {myActivePayoutClaim &&
-                  (myActivePayoutClaim.status === "CONFIRMED" ||
-                    myActivePayoutClaim.status === "RELEASED") && (
-                  <PayoutTurnPanel
-                    membershipSlotId={myActivePayoutClaim.membershipSlotId}
-                    beneficiaryName={
-                      mySlots.find((s) => s.id === myActivePayoutClaim.membershipSlotId)
-                        ?.beneficiaryName
-                    }
-                    payoutId={myActivePayoutClaim.id}
-                    status={myActivePayoutClaim.status}
-                    creditedAmount={Number(myActivePayoutClaim.netPayout ?? 0)}
-                    expectedTotalPot={totalPotAmount}
-                    remainingExpected={myClaimRemainingExpected}
-                    lateSlotsCount={myClaimLateSlotsCount}
-                    isPrivate={Boolean(tontineSession.isPrivate)}
-                    lang={lang}
-                  />
-                )}
               </>
             );
           })()}
@@ -995,6 +974,28 @@ export default async function SessionDetailPage({
       {/* Scrollable Members & Details Section */}
       <div className="flex-1 overflow-y-auto overscroll-contain min-h-0 px-container-padding pt-3 pb-8">
         <div className="max-w-3xl lg:max-w-5xl mx-auto w-full">
+          {/* PayoutTurnPanel renders in scrollable area once Stage-1 (18:31 partial) or full pot is credited */}
+          {!isSessionFinished &&
+            !isDraftOrPending &&
+            myActivePayoutClaim &&
+            (myActivePayoutClaim.status === "CONFIRMED" ||
+              myActivePayoutClaim.status === "RELEASED") && (
+              <PayoutTurnPanel
+                membershipSlotId={myActivePayoutClaim.membershipSlotId}
+                beneficiaryName={
+                  mySlots.find((s) => s.id === myActivePayoutClaim.membershipSlotId)
+                    ?.beneficiaryName
+                }
+                payoutId={myActivePayoutClaim.id}
+                status={myActivePayoutClaim.status}
+                creditedAmount={Number(myActivePayoutClaim.netPayout ?? 0)}
+                expectedTotalPot={totalPotAmount}
+                remainingExpected={myClaimRemainingExpected}
+                lateSlotsCount={myClaimLateSlotsCount}
+                isPrivate={Boolean(tontineSession.isPrivate)}
+                lang={lang}
+              />
+            )}
           {/* Bannière Cotisation terminée */}
           {isSessionFinished && (
             <div className="bg-gradient-to-r from-emerald-950 via-emerald-900 to-teal-950 text-white rounded-2xl p-5 shadow-lg border border-emerald-500/30 mb-4 flex items-start gap-4">
