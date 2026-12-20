@@ -88,6 +88,7 @@ interface Ledger {
 interface PayoutClaim {
   id: string;
   status: "DETAILS_SUBMITTED" | "RELEASED" | "CONFIRMED";
+  dueDate?: string;
   membershipSlotId?: string;
   beneficiaryName: string;
   memberName: string;
@@ -97,12 +98,22 @@ interface PayoutClaim {
   payoutMtnName?: string | null;
   payoutOrangePhone?: string | null;
   payoutOrangeName?: string | null;
+  pot?: number | null;
+  deducted?: number;
   netPayout: number | null;
+  expectedTotalPot?: number;
   fapshiTransId?: string | null;
   detailsSubmittedAt: string;
   releasedAt: string | null;
   memberConfirmedAt: string | null;
   confirmedByAdmin: boolean;
+  walletCredits?: Array<{
+    id: string;
+    amount: number;
+    stage: string | null;
+    description: string | null;
+    createdAt: string;
+  }>;
 }
 
 interface Transaction {
@@ -415,6 +426,18 @@ export function ContributionDetailClient({ tontineSessionId, lang }: { tontineSe
       day: "numeric",
       month: "short",
       year: "numeric",
+    });
+  }
+
+  function formatDateTimeCmr(iso?: string | null): string | null {
+    if (!iso) return null;
+    return new Date(iso).toLocaleString(lang === "fr" ? "fr-FR" : "en-GB", {
+      timeZone: "Africa/Douala",
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
     });
   }
 
@@ -3618,11 +3641,18 @@ export function ContributionDetailClient({ tontineSessionId, lang }: { tontineSe
                         {t("foodTurnActionRequired")}
                       </div>
                     )}
-                    <div className="flex items-center justify-between">
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
                       <div className="min-w-0">
                         <p className="font-label-md text-label-md text-on-surface truncate font-bold">
                           {c.beneficiaryName} ({c.memberName})
                         </p>
+                        {c.dueDate && (
+                          <p className="text-[11px] font-semibold text-primary/80 mt-0.5">
+                            {lang === "fr"
+                              ? `Tour du ${formatShortDate(c.dueDate)}`
+                              : `Round of ${formatShortDate(c.dueDate)}`}
+                          </p>
+                        )}
                       </div>
                       <div className="text-right flex-shrink-0 ml-2">
                         <span
@@ -3639,6 +3669,93 @@ export function ContributionDetailClient({ tontineSessionId, lang }: { tontineSe
                         )}
                       </div>
                     </div>
+
+                    {/* Suivi horodaté complet du versement (1er versement & totalité reçue) */}
+                    {(c.status === "CONFIRMED" || c.status === "RELEASED" || (c.walletCredits && c.walletCredits.length > 0)) && (() => {
+                      const expectedPot = c.expectedTotalPot ?? c.pot ?? c.netPayout ?? 0;
+                      const currentPot = c.pot ?? c.netPayout ?? 0;
+                      const remainingToReceive = c.status === "CONFIRMED" ? 0 : Math.max(0, expectedPot - currentPot);
+                      const lastCredit = c.walletCredits && c.walletCredits.length > 0 ? c.walletCredits[c.walletCredits.length - 1] : null;
+                      const completedAtIso = c.status === "CONFIRMED" ? (c.memberConfirmedAt || lastCredit?.createdAt || c.releasedAt) : null;
+
+                      return (
+                        <div
+                          className={`rounded-lg border p-3 text-xs flex flex-col gap-1.5 ${
+                            c.status === "CONFIRMED"
+                              ? "bg-emerald-50/90 border-emerald-300 text-emerald-950"
+                              : "bg-amber-50/90 border-amber-300 text-amber-950"
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2 flex-wrap">
+                            <span className="font-bold flex items-center gap-1.5">
+                              <span className="material-symbols-outlined text-[16px]">
+                                {c.status === "CONFIRMED" ? "verified" : "schedule"}
+                              </span>
+                              {c.status === "CONFIRMED"
+                                ? lang === "fr"
+                                  ? `Totalité reçue${completedAtIso ? ` le ${formatDateTimeCmr(completedAtIso)}` : ""}`
+                                  : `Full pot received${completedAtIso ? ` on ${formatDateTimeCmr(completedAtIso)}` : ""}`
+                                : lang === "fr"
+                                  ? `Versement partiel reçu${c.releasedAt ? ` le ${formatDateTimeCmr(c.releasedAt)}` : ""} · En attente du reste`
+                                  : `Partial payout received${c.releasedAt ? ` on ${formatDateTimeCmr(c.releasedAt)}` : ""} · Balance pending`}
+                            </span>
+                            {c.netPayout !== null && (
+                              <span className="font-extrabold tabular-nums">
+                                {formatXAF(c.netPayout)}
+                                {c.status === "RELEASED" && remainingToReceive > 0
+                                  ? ` / ${formatXAF(expectedPot)}`
+                                  : ""}
+                              </span>
+                            )}
+                          </div>
+
+                          {c.status === "RELEASED" && remainingToReceive > 0 && (
+                            <p className="text-[11px] font-semibold text-amber-900">
+                              {lang === "fr"
+                                ? `Déjà crédité : ${formatXAF(c.netPayout ?? currentPot)} · Reste attendu des retardataires : ${formatXAF(remainingToReceive)}`
+                                : `Already credited: ${formatXAF(c.netPayout ?? currentPot)} · Remaining from latecomers: ${formatXAF(remainingToReceive)}`}
+                            </p>
+                          )}
+
+                          {c.deducted !== undefined && c.deducted > 0 && (
+                            <p className="text-[11px] opacity-85">
+                              {lang === "fr"
+                                ? `Retenue (prêt / cotisation) : ${formatXAF(c.deducted)}`
+                                : `Deducted (loan / contribution): ${formatXAF(c.deducted)}`}
+                            </p>
+                          )}
+
+                          {c.walletCredits && c.walletCredits.length > 0 && (
+                            <div className="mt-1 pt-1.5 border-t border-black/10 flex flex-col gap-1">
+                              {c.walletCredits.map((wc) => (
+                                <div key={wc.id} className="flex items-center justify-between gap-2 text-[11px]">
+                                  <span className="truncate">
+                                    •{" "}
+                                    {wc.stage === "SUPPLEMENT"
+                                      ? lang === "fr"
+                                        ? "Complément final reçu"
+                                        : "Final supplement received"
+                                      : wc.stage === "PARTIAL_18H31"
+                                        ? lang === "fr"
+                                          ? "1er versement (18h31)"
+                                          : "1st partial payout (18:31)"
+                                        : lang === "fr"
+                                          ? "Crédit total sur Portefeuille"
+                                          : "Full Wallet credit"}{" "}
+                                    <span className="opacity-80">
+                                      ({formatDateTimeCmr(wc.createdAt)})
+                                    </span>
+                                  </span>
+                                  <span className="font-bold tabular-nums flex-shrink-0">
+                                    +{formatXAF(wc.amount)}
+                                  </span>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })()}
 
                     {/* Coordonnees Fapshi avec boutons copier */}
                     <div className="rounded-lg border border-slate-200 bg-white p-3 flex flex-col gap-2.5 shadow-2xs">
