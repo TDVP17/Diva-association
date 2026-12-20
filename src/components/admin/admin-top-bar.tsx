@@ -62,7 +62,7 @@ export async function AdminTopBar({
   ];
 
   return (
-    <header className="w-full top-0 sticky bg-primary text-on-primary flex items-center justify-between px-container-padding h-16 z-40 shadow-md">
+    <header className="w-full top-0 sticky bg-primary text-on-primary flex items-center justify-between px-container-padding h-16 z-50 shadow-md">
       <div className="flex items-center gap-2 sm:gap-3 min-w-0">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/new-logo.png?v=2" alt="DIVA Asso" className="w-8 h-8 sm:w-9 sm:h-9 object-contain flex-shrink-0" />

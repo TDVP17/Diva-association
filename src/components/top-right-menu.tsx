@@ -76,7 +76,7 @@ export function TopRightMenu({
       </button>
 
       {open && (
-        <div className="absolute right-0 top-12 z-50 w-64 max-h-[calc(100dvh-5rem)] flex flex-col bg-surface-container-lowest text-on-surface rounded-xl shadow-lg border border-outline-variant overflow-hidden">
+        <div className="absolute right-0 top-12 z-[60] w-64 max-h-[calc(100dvh-11.5rem)] md:max-h-[calc(100dvh-5.5rem)] flex flex-col bg-surface-container-lowest text-on-surface rounded-xl shadow-lg border border-outline-variant overflow-hidden">
           <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain flex flex-col py-1">
             {items.map((item) => (
               <Link
