@@ -1,9 +1,10 @@
 import Link from "next/link";
-import { signOut } from "@/auth";
 import { LanguageToggle } from "@/components/language-toggle";
 import { QuickSearch } from "@/components/quick-search";
 import { NotificationBell } from "@/components/notification-bell";
 import { TopRightMenu, type TopRightMenuItem } from "@/components/top-right-menu";
+import { SignOutButton } from "@/components/sign-out-button";
+import { signOutToLoginAction } from "@/lib/auth-actions";
 import { translate, type Lang } from "@/lib/i18n/translations";
 import { prisma } from "@/lib/prisma";
 
@@ -92,14 +93,12 @@ export async function AdminTopBar({
           )}
         </Link>
         <NotificationBell lang={lang} unreadCount={unreadNotifications} href="/admin/notifications" dark />
+        <SignOutButton lang={lang} onLogout={signOutToLoginAction} variant="topbar" />
         <TopRightMenu
           lang={lang}
           items={menuItems}
           dark
-          onLogout={async () => {
-            "use server";
-            await signOut({ redirectTo: "/login" });
-          }}
+          onLogout={signOutToLoginAction}
         />
       </nav>
     </header>

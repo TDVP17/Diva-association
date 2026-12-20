@@ -17,6 +17,8 @@ import { GeneralRulesEditor } from "./general-rules-editor";
 import { PrivateRulesEditor } from "./private-rules-editor";
 import { PrivateConfigEditor } from "./private-config-editor";
 import { WithdrawalLimitsEditor } from "./withdrawal-limits-editor";
+import { SignOutButton } from "@/components/sign-out-button";
+import { signOutToLoginAction } from "@/lib/auth-actions";
 import { ROLE_KEY } from "@/lib/role-label";
 
 export const dynamic = "force-dynamic";
@@ -138,6 +140,10 @@ export default async function AdminSettingsPage() {
           {lang === "fr" ? "Options de création (Cotisations privées)" : "Private Cotisation Creation Options"}
         </h2>
         <PrivateConfigEditor initialConfig={privateConfig} lang={lang} />
+      </section>
+
+      <section className="mb-stack-gap-lg">
+        <SignOutButton lang={lang} onLogout={signOutToLoginAction} variant="outline" />
       </section>
     </main>
   );

@@ -12,6 +12,7 @@ import { PushPermissionPrompt } from "@/components/push-permission-prompt";
 import { NotificationBadgeSync } from "@/components/notification-badge-sync";
 import { InactivityAutoLogout } from "@/components/inactivity-auto-logout";
 import { SupabaseSessionBootstrap } from "@/components/supabase-session-bootstrap";
+import { signOutToLoginAction } from "@/lib/auth-actions";
 import { isAdminRole } from "@/lib/constants";
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
@@ -83,7 +84,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   return (
     <div className="min-h-screen flex flex-col bg-surface-container-lowest">
       <AdminTopBar userId={session.user.id} userName={session.user.name ?? "Admin"} isPresident={isPresident} lang={lang} />
-      <AdminSidebar lang={lang} isPresident={isPresident} counts={counts} />
+      <AdminSidebar lang={lang} isPresident={isPresident} counts={counts} onLogout={signOutToLoginAction} />
       <div className="flex-1 md:pl-60 pb-24 md:pb-8">
         <BackBar lang={lang} area="admin" />
         {children}

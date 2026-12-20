@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { translate, type Lang } from "@/lib/i18n/translations";
+import { SignOutButton } from "@/components/sign-out-button";
 
 const BASE_ITEMS = [
   { href: "/admin", label: "adminNavDashboard", icon: "space_dashboard" },
@@ -39,17 +40,20 @@ export function AdminSidebar({
   lang,
   isPresident,
   counts,
+  onLogout,
 }: {
   lang: Lang;
   isPresident: boolean;
   counts?: AdminNavCounts;
+  onLogout: () => Promise<void>;
 }) {
   const t = (key: Parameters<typeof translate>[1]) => translate(lang, key);
   const pathname = usePathname();
   const items = [...BASE_ITEMS, ...(isPresident ? [PRESIDENT_ITEM] : []), SETTINGS_ITEM];
 
   return (
-    <nav className="hidden md:flex flex-col fixed top-16 left-0 bottom-0 w-60 bg-primary text-on-primary px-3 py-4 gap-1 z-30 overflow-y-auto">
+    <nav className="hidden md:flex flex-col fixed top-16 left-0 bottom-0 w-60 bg-primary text-on-primary px-3 py-4 z-30">
+      <div className="flex-1 min-h-0 overflow-y-auto flex flex-col gap-1 pr-0.5">
       {items.map((item) => {
         const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
         const badge =
@@ -100,6 +104,8 @@ export function AdminSidebar({
           </Link>
         );
       })}
+      </div>
+      <SignOutButton lang={lang} onLogout={onLogout} variant="sidebar" />
     </nav>
   );
 }

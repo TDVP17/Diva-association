@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { translate, type Lang } from "@/lib/i18n/translations";
 import { ShareAppSection } from "@/components/share-app-section";
-import { clearBrowserSupabaseCookies, getSupabaseBrowserClient } from "@/lib/supabase/client";
+import { SignOutButton } from "@/components/sign-out-button";
 import { applyThemeMode, getStoredThemeMode, type ThemeMode } from "@/lib/theme";
 
 export interface TopRightMenuItem {
@@ -76,8 +76,8 @@ export function TopRightMenu({
       </button>
 
       {open && (
-        <div className="absolute right-0 top-12 z-50 w-64 bg-white rounded-xl shadow-lg border border-outline-variant overflow-hidden">
-          <div className="flex flex-col py-1">
+        <div className="absolute right-0 top-12 z-50 w-64 max-h-[calc(100dvh-5rem)] flex flex-col bg-surface-container-lowest text-on-surface rounded-xl shadow-lg border border-outline-variant overflow-hidden">
+          <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain flex flex-col py-1">
             {items.map((item) => (
               <Link
                 key={item.href}
@@ -101,7 +101,7 @@ export function TopRightMenu({
                 )}
               </Link>
             ))}
-            <div className="border-t border-slate-100">
+            <div className="border-t border-outline-variant/60">
               <button
                 type="button"
                 role="switch"
@@ -138,23 +138,12 @@ export function TopRightMenu({
               <ShareAppSection lang={lang} variant="menuItem" />
             </div>
           </div>
-          <form
-            action={async () => {
-              setOpen(false);
-              await getSupabaseBrowserClient()?.auth.signOut().catch(() => {});
-              clearBrowserSupabaseCookies();
-              await onLogout();
-            }}
-            className="border-t border-outline-variant"
-          >
-            <button
-              type="submit"
-              className="w-full flex items-center gap-3 px-4 py-3 text-error hover:bg-error/5 transition-colors"
-            >
-              <span className="material-symbols-outlined text-[20px]">logout</span>
-              <span className="font-label-md text-label-md">{t("signOut")}</span>
-            </button>
-          </form>
+          <SignOutButton
+            lang={lang}
+            onLogout={onLogout}
+            variant="menu"
+            onBeforeSignOut={() => setOpen(false)}
+          />
         </div>
       )}
     </div>
