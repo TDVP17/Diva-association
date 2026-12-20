@@ -3,7 +3,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin } from "@/lib/require-admin";
 import { logAudit } from "@/lib/audit";
-import { getSessionActiveRoundAndDueDate, getSlotNextUnpaidDueDate } from "@/lib/tontine-engine";
+import { getCycleDateForRound, getSessionActiveRoundAndDueDate, getSlotNextUnpaidDueDate, toDueDateKey } from "@/lib/tontine-engine";
 import { awardStarsForCompletedSession } from "@/lib/stars";
 import { enforceCycleCompletionForSession } from "@/lib/cycle-fines-lifecycle";
 import { reconcilePendingPayments } from "@/lib/reconcile-pending-payments";
@@ -42,34 +42,61 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
     .filter((p) => p.releasedAt || p.status === "CONFIRMED" || p.status === "RELEASED")
     .map((p) => p.dueDate);
 
-  const { dueDate: sessionDueDate } = getSessionActiveRoundAndDueDate({
+  const { round: activeRound, dueDate: sessionDueDate } = getSessionActiveRoundAndDueDate({
     type: s.type,
     startDate: s.startDate,
     maxPosition: totalSlotsCount,
     releasedPayoutDates,
   });
 
-  const slotContributions = allSlotIds.length
-    ? await prisma.contribution.findMany({
-      where: { membershipSlotId: { in: allSlotIds } },
-      select: {
-        id: true,
-        membershipSlotId: true,
-        dueDate: true,
-        status: true,
-        proofImageUrl: true,
-        proofImageUrls: true,
-      },
-    })
-    : [];
+  const [slotContributions, unpaidFinesRows] = allSlotIds.length
+    ? await Promise.all([
+        prisma.contribution.findMany({
+          where: { membershipSlotId: { in: allSlotIds } },
+          select: {
+            id: true,
+            membershipSlotId: true,
+            dueDate: true,
+            status: true,
+            proofImageUrl: true,
+            proofImageUrls: true,
+          },
+        }),
+        prisma.fine.findMany({
+          where: { membershipSlotId: { in: allSlotIds }, status: "UNPAID" },
+          select: { membershipSlotId: true, amount: true },
+        }),
+      ])
+    : [[], []];
+
+  const unpaidFineBySlot = new Map<string, number>();
+  for (const f of unpaidFinesRows) {
+    unpaidFineBySlot.set(
+      f.membershipSlotId,
+      (unpaidFineBySlot.get(f.membershipSlotId) ?? 0) + Number(f.amount),
+    );
+  }
 
   const sessionDueDateKey = sessionDueDate.toISOString().slice(0, 10);
   const paidSlotIds = new Set<string>();
   const pendingProofSlotIds = new Set<string>();
+  const slotUnpaidMeta = new Map<
+    string,
+    {
+      nextUnpaidDueDate: string | null;
+      nextUnpaidRound: number | null;
+      overdueRoundsCount: number;
+      isOverdue: boolean;
+      unpaidFineAmount: number;
+    }
+  >();
 
   for (const slotId of allSlotIds) {
     const rows = slotContributions.filter((c) => c.membershipSlotId === slotId);
     const paidRows = rows.filter((c) => c.status === "PAID");
+    const paidTimestamps = new Set(
+      paidRows.map((c) => toDueDateKey(new Date(c.dueDate)).getTime()),
+    );
     const nextUnpaid = getSlotNextUnpaidDueDate({
       type: s.type,
       startDate: s.startDate,
@@ -80,6 +107,25 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
     if (paidActiveCycle || nextUnpaid.isAllPaid) {
       paidSlotIds.add(slotId);
     }
+
+    let overdueRoundsCount = 0;
+    if (s.status !== "DRAFT" && activeRound > 1) {
+      for (let r = 1; r < activeRound; r++) {
+        const rDate = getCycleDateForRound(s.type, s.startDate, r);
+        if (!paidTimestamps.has(toDueDateKey(rDate).getTime())) {
+          overdueRoundsCount++;
+        }
+      }
+    }
+
+    slotUnpaidMeta.set(slotId, {
+      nextUnpaidDueDate: nextUnpaid.dueDate ? nextUnpaid.dueDate.toISOString() : null,
+      nextUnpaidRound: nextUnpaid.round,
+      overdueRoundsCount,
+      isOverdue: overdueRoundsCount > 0,
+      unpaidFineAmount: unpaidFineBySlot.get(slotId) ?? 0,
+    });
+
     const hasPendingProof = rows.some(
       (c) => c.status !== "PAID" && Boolean(c.proofImageUrl || (c.proofImageUrls && c.proofImageUrls.length > 0)),
     );
@@ -105,6 +151,8 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
     lockedAt: s.lockedAt ? s.lockedAt.toISOString() : null,
     validatedMembersCount: s.validatedMembersCount ?? 0,
     registeredSlots,
+    activeRound,
+    activeDueDate: sessionDueDate.toISOString(),
     slots: s.memberships
       .flatMap((m) =>
         m.slots.map((slot) => {
@@ -113,6 +161,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
               p.membershipSlotId === slot.id &&
               (p.status === "CONFIRMED" || p.status === "RELEASED" || Boolean(p.releasedAt)),
           );
+          const unpaidMeta = slotUnpaidMeta.get(slot.id);
           return {
             id: slot.id,
             membershipId: m.id,
@@ -128,6 +177,11 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
             ballDrawn: slot.ballDrawn,
             createdAt: slot.createdAt,
             paidThisCycle: paidSlotIds.has(slot.id),
+            nextUnpaidDueDate: unpaidMeta?.nextUnpaidDueDate ?? null,
+            nextUnpaidRound: unpaidMeta?.nextUnpaidRound ?? null,
+            overdueRoundsCount: unpaidMeta?.overdueRoundsCount ?? 0,
+            isOverdue: unpaidMeta?.isOverdue ?? false,
+            unpaidFineAmount: unpaidMeta?.unpaidFineAmount ?? 0,
             hasPendingProof: pendingProofSlotIds.has(slot.id),
             hasReceivedPayout: Boolean(slotPayout),
             payoutStatus: slotPayout?.status ?? "NONE",

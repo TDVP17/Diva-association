@@ -16,6 +16,8 @@ interface ContributionCard {
   totalMembers: number;
   paidMembers: number;
   unpaidMembers: number;
+  overdueSlotsCount?: number;
+  activeDueDate?: string;
   pendingProofsCount?: number;
   expectedAmount: number;
   receivedAmount: number;
@@ -132,6 +134,32 @@ export function AdminContributionsClient({ lang }: { lang: Lang }) {
               <Stat label={t("outstandingLabel")} value={formatXAF(c.outstandingAmount)} />
               <Stat label={t("finesOutstandingLabel")} value={formatXAF(c.finesOutstanding)} />
             </Link>
+            {(c.overdueSlotsCount ? c.overdueSlotsCount > 0 : c.unpaidMembers > 0) && c.status !== "DRAFT" && c.status !== "CLOSED" && (
+              <Link
+                href={`/admin/contributions/${c.id}?tab=members&filter=${c.overdueSlotsCount && c.overdueSlotsCount > 0 ? "overdue" : "unpaid"}`}
+                className={`flex items-center justify-between gap-2 px-3 py-2 rounded-lg border text-xs font-bold transition-colors ${
+                  c.overdueSlotsCount && c.overdueSlotsCount > 0
+                    ? "bg-red-50 border-red-300 text-red-900 hover:bg-red-100"
+                    : "bg-amber-50/70 border-amber-200 text-amber-900 hover:bg-amber-100"
+                }`}
+              >
+                <span className="flex items-center gap-1.5">
+                  <span className="material-symbols-outlined text-[16px]">
+                    {c.overdueSlotsCount && c.overdueSlotsCount > 0 ? "schedule" : "pending_actions"}
+                  </span>
+                  {c.overdueSlotsCount && c.overdueSlotsCount > 0
+                    ? lang === "fr"
+                      ? `${c.overdueSlotsCount} nom(s) en retard (échéance passée)`
+                      : `${c.overdueSlotsCount} overdue slot(s) (past due)`
+                    : lang === "fr"
+                      ? `${c.unpaidMembers} nom(s) pas encore cotisé(s)`
+                      : `${c.unpaidMembers} slot(s) not yet paid`}
+                </span>
+                <span className="underline flex-shrink-0">
+                  {lang === "fr" ? "Voir →" : "View →"}
+                </span>
+              </Link>
+            )}
           </div>
         ))}
       </div>

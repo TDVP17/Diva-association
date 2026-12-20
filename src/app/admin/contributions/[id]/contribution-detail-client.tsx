@@ -45,6 +45,11 @@ interface AdminSlot {
   officialPosition: number | null;
   ballDrawn: number | null;
   paidThisCycle: boolean;
+  nextUnpaidDueDate?: string | null;
+  nextUnpaidRound?: number | null;
+  overdueRoundsCount?: number;
+  isOverdue?: boolean;
+  unpaidFineAmount?: number;
   hasPendingProof?: boolean;
   hasReceivedPayout?: boolean;
   payoutStatus?: "NONE" | "DETAILS_SUBMITTED" | "RELEASED" | "CONFIRMED";
@@ -69,6 +74,8 @@ interface AdminSession {
   isPaused: boolean;
   lockedAt: string | null;
   registeredSlots: number;
+  activeRound?: number;
+  activeDueDate?: string;
   slots: AdminSlot[];
 }
 
@@ -311,8 +318,8 @@ export function ContributionDetailClient({ tontineSessionId, lang }: { tontineSe
 
   useEffect(() => {
     if (!transferTargetEmail.trim() || transferSelectedUser) {
-      setTransferUserResults([]);
-      return;
+      const clearTimer = setTimeout(() => setTransferUserResults([]), 0);
+      return () => clearTimeout(clearTimer);
     }
     const timer = setTimeout(async () => {
       setTransferSearchingUser(true);
@@ -399,11 +406,31 @@ export function ContributionDetailClient({ tontineSessionId, lang }: { tontineSe
   const [markingPaidSlotId, setMarkingPaidSlotId] = useState<string | null>(null);
   const [cancellingFineId, setCancellingFineId] = useState<string | null>(null);
   const [memberSearchQuery, setMemberSearchQuery] = useState("");
-  const [memberFilterStatus, setMemberFilterStatus] = useState<"ALL" | "UNPAID" | "PAID">("ALL");
+  const [memberFilterStatus, setMemberFilterStatus] = useState<"ALL" | "OVERDUE" | "UNPAID" | "PAID">("ALL");
+
+  function formatShortDate(iso?: string | null): string | null {
+    if (!iso) return null;
+    return new Date(iso).toLocaleDateString(lang === "fr" ? "fr-FR" : "en-GB", {
+      timeZone: "Africa/Douala",
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+    });
+  }
+
+  const overdueSlots = useMemo(
+    () => (session?.slots ?? []).filter((s) => Boolean(s.isOverdue)),
+    [session?.slots],
+  );
+  const unpaidSlots = useMemo(
+    () => (session?.slots ?? []).filter((s) => !s.paidThisCycle),
+    [session?.slots],
+  );
 
   const filteredSlots = useMemo(() => {
     if (!session?.slots) return [];
     return session.slots.filter((s) => {
+      if (memberFilterStatus === "OVERDUE" && !s.isOverdue) return false;
       if (memberFilterStatus === "UNPAID" && s.paidThisCycle) return false;
       if (memberFilterStatus === "PAID" && !s.paidThisCycle) return false;
       if (memberSearchQuery.trim()) {
@@ -420,10 +447,11 @@ export function ContributionDetailClient({ tontineSessionId, lang }: { tontineSe
   }, [session?.slots, memberFilterStatus, memberSearchQuery]);
 
   async function markSlotPaidManually(slot: AdminSlot) {
+    const dueLabel = formatShortDate(slot.nextUnpaidDueDate);
     const confirmMsg =
       lang === "fr"
-        ? `Confirmer que ${slot.beneficiaryName} (${slot.name}) a bien cotisé pour ce cycle ? (Validation manuelle — les éventuelles amendes du membre restent dues)`
-        : `Confirm that ${slot.beneficiaryName} (${slot.name}) has paid for this cycle? (Manual validation — any member fines remain due)`;
+        ? `Confirmer que ${slot.beneficiaryName} (${slot.name}) a bien cotisé${dueLabel ? ` pour l'échéance du ${dueLabel}` : " pour ce cycle"} ? (Validation manuelle — les éventuelles amendes du membre restent dues)`
+        : `Confirm that ${slot.beneficiaryName} (${slot.name}) has paid${dueLabel ? ` for ${dueLabel}` : " for this cycle"}? (Manual validation — any member fines remain due)`;
     if (!window.confirm(confirmMsg)) return;
 
     setMarkingPaidSlotId(slot.id);
@@ -431,7 +459,10 @@ export function ContributionDetailClient({ tontineSessionId, lang }: { tontineSe
       const res = await fetch("/api/admin/contributions/manual", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ membershipSlotId: slot.id }),
+        body: JSON.stringify({
+          membershipSlotId: slot.id,
+          ...(slot.nextUnpaidDueDate ? { dueDate: slot.nextUnpaidDueDate } : {}),
+        }),
       });
       const body = await res.json().catch(() => null);
       if (!res.ok) {
@@ -542,25 +573,33 @@ export function ContributionDetailClient({ tontineSessionId, lang }: { tontineSe
     if (typeof window !== "undefined") {
       const params = new URLSearchParams(window.location.search);
       const tabParam = params.get("tab");
-      if (tabParam && TABS.includes(tabParam as Tab)) {
-        setActiveTab(tabParam as Tab);
-      }
+      const filterParam = params.get("filter")?.toLowerCase();
       const fillSlot = params.get("fillSlot");
       const fillName = params.get("fillName");
       const fillPhone = params.get("fillPhone");
-      if (fillSlot) setDirectPayoutSlotId(fillSlot);
-      if (fillName) setDirectPayoutName(fillName);
-      if (fillPhone) setDirectPayoutPhone(fillPhone);
-      if (fillSlot || fillName || fillPhone) {
-        setActiveTab("foodTurn");
-        setTimeout(() => {
-          const formEl = document.getElementById("direct-payout-form-container");
-          if (formEl) {
-            formEl.scrollIntoView({ behavior: "smooth", block: "center" });
-            formEl.classList.add("ring-4", "ring-emerald-500/40");
-            setTimeout(() => formEl.classList.remove("ring-4", "ring-emerald-500/40"), 2500);
+      if (tabParam || filterParam || fillSlot || fillName || fillPhone) {
+        queueMicrotask(() => {
+          if (tabParam && TABS.includes(tabParam as Tab)) {
+            setActiveTab(tabParam as Tab);
           }
-        }, 400);
+          if (filterParam === "overdue") setMemberFilterStatus("OVERDUE");
+          else if (filterParam === "unpaid") setMemberFilterStatus("UNPAID");
+          else if (filterParam === "paid") setMemberFilterStatus("PAID");
+          if (fillSlot) setDirectPayoutSlotId(fillSlot);
+          if (fillName) setDirectPayoutName(fillName);
+          if (fillPhone) setDirectPayoutPhone(fillPhone);
+          if (fillSlot || fillName || fillPhone) {
+            setActiveTab("foodTurn");
+            setTimeout(() => {
+              const formEl = document.getElementById("direct-payout-form-container");
+              if (formEl) {
+                formEl.scrollIntoView({ behavior: "smooth", block: "center" });
+                formEl.classList.add("ring-4", "ring-emerald-500/40");
+                setTimeout(() => formEl.classList.remove("ring-4", "ring-emerald-500/40"), 2500);
+              }
+            }, 400);
+          }
+        });
       }
     }
   }, [tontineSessionId]);
@@ -1446,10 +1485,18 @@ export function ContributionDetailClient({ tontineSessionId, lang }: { tontineSe
                 {session.description}
               </p>
             )}
-            <div className="flex items-center gap-2 mt-2">
+            <div className="flex items-center gap-2 mt-2 flex-wrap">
               <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-secondary-container/30 text-on-secondary-container font-label-sm text-label-sm">
                 {t(sessionStatusKey(session.status))}
               </span>
+              {session.activeDueDate && session.status !== "DRAFT" && (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-primary/10 text-primary font-label-sm text-label-sm font-semibold">
+                  <span className="material-symbols-outlined text-[14px]">event</span>
+                  {lang === "fr"
+                    ? `Séance active : ${formatShortDate(session.activeDueDate)}`
+                    : `Active round: ${formatShortDate(session.activeDueDate)}`}
+                </span>
+              )}
               {session.isPaused && (
                 <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-secondary-container/40 text-on-secondary-container font-label-sm text-label-sm">
                   {t("pausedBadge")}
@@ -1473,6 +1520,62 @@ export function ContributionDetailClient({ tontineSessionId, lang }: { tontineSe
           </div>
         )}
       </div>
+
+      {session.status !== "DRAFT" && (overdueSlots.length > 0 || unpaidSlots.length > 0) && (
+        <div
+          className={`p-3.5 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 shadow-2xs ${
+            overdueSlots.length > 0
+              ? "bg-red-50/90 border-red-300 text-red-950"
+              : "bg-amber-50/80 border-amber-200 text-amber-950"
+          }`}
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className={`material-symbols-outlined text-[22px] flex-shrink-0 ${overdueSlots.length > 0 ? "text-red-600" : "text-amber-600"}`}>
+              {overdueSlots.length > 0 ? "schedule" : "pending_actions"}
+            </span>
+            <div className="min-w-0">
+              <p className="text-xs sm:text-sm font-bold">
+                {overdueSlots.length > 0
+                  ? lang === "fr"
+                    ? `${overdueSlots.length} nom(s) en retard (échéance passée non cotisée)`
+                    : `${overdueSlots.length} overdue slot(s) (past due unpaid)`
+                  : lang === "fr"
+                    ? `${unpaidSlots.length} nom(s) n'ont pas encore cotisé pour la séance active`
+                    : `${unpaidSlots.length} slot(s) not yet paid for the active round`}
+              </p>
+              <p className="text-[11px] opacity-85">
+                {lang === "fr"
+                  ? `${new Set((overdueSlots.length > 0 ? overdueSlots : unpaidSlots).map((s) => s.userId)).size} membre(s) distinct(s) · ${unpaidSlots.length}/${session.slots.length} impayé(s) sur la séance du ${formatShortDate(session.activeDueDate) ?? ""}`
+                  : `${new Set((overdueSlots.length > 0 ? overdueSlots : unpaidSlots).map((s) => s.userId)).size} distinct member(s) · ${unpaidSlots.length}/${session.slots.length} unpaid for ${formatShortDate(session.activeDueDate) ?? ""}`}
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2 flex-wrap flex-shrink-0">
+            {overdueSlots.length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab("members");
+                  setMemberFilterStatus("OVERDUE");
+                }}
+                className="px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-bold cursor-pointer transition-colors"
+              >
+                {lang === "fr" ? `Voir les retardataires (${overdueSlots.length})` : `View overdue (${overdueSlots.length})`}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab("members");
+                setMemberFilterStatus("UNPAID");
+              }}
+              className="px-3 py-1.5 rounded-lg bg-white border border-amber-400 text-amber-950 hover:bg-amber-100 text-xs font-bold cursor-pointer transition-colors"
+            >
+              {lang === "fr" ? `Voir non cotisés (${unpaidSlots.length})` : `View unpaid (${unpaidSlots.length})`}
+            </button>
+          </div>
+        </div>
+      )}
 
       {pendingProofsCount > 0 && activeTab !== "payments" && (
         <div className="p-4 rounded-xl bg-amber-50 border-2 border-amber-400 text-amber-950 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm">
@@ -2505,6 +2608,17 @@ export function ContributionDetailClient({ tontineSessionId, lang }: { tontineSe
                 </button>
                 <button
                   type="button"
+                  onClick={() => setMemberFilterStatus("OVERDUE")}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                    memberFilterStatus === "OVERDUE"
+                      ? "bg-red-600 text-white shadow-2xs"
+                      : "bg-red-50 text-red-900 border border-red-200/80 hover:bg-red-100"
+                  }`}
+                >
+                  {lang === "fr" ? "En retard (Passées)" : "Overdue"} ({overdueSlots.length})
+                </button>
+                <button
+                  type="button"
                   onClick={() => setMemberFilterStatus("UNPAID")}
                   className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                     memberFilterStatus === "UNPAID"
@@ -2512,7 +2626,7 @@ export function ContributionDetailClient({ tontineSessionId, lang }: { tontineSe
                       : "bg-amber-50 text-amber-900 border border-amber-200/60 hover:bg-amber-100"
                   }`}
                 >
-                  {lang === "fr" ? "À cocher (Impayés)" : "To Mark (Unpaid)"} ({session.slots.filter((s) => !s.paidThisCycle).length})
+                  {lang === "fr" ? "Non cotisés (Séance)" : "Unpaid (Current)"} ({unpaidSlots.length})
                 </button>
                 <button
                   type="button"
@@ -2527,6 +2641,52 @@ export function ContributionDetailClient({ tontineSessionId, lang }: { tontineSe
                 </button>
               </div>
             </div>
+
+            {(memberFilterStatus === "OVERDUE" || memberFilterStatus === "UNPAID") && filteredSlots.length > 0 && (
+              <div className="mb-3 px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                <div className="text-slate-700">
+                  <span className="font-bold text-slate-900">
+                    {new Set(filteredSlots.map((s) => s.userId)).size} {lang === "fr" ? "membre(s)" : "member(s)"}
+                  </span>{" "}
+                  · {filteredSlots.length} {lang === "fr" ? "nom(s)" : "slot(s)"} ·{" "}
+                  <span className="font-bold text-primary">
+                    {formatXAF(filteredSlots.length * (session.amount + session.fee))}
+                  </span>
+                  {filteredSlots.some((s) => (s.unpaidFineAmount ?? 0) > 0) && (
+                    <span className="text-red-700 font-semibold">
+                      {" "}
+                      + {formatXAF(filteredSlots.reduce((sum, s) => sum + (s.unpaidFineAmount ?? 0), 0))}{" "}
+                      {lang === "fr" ? "d'amendes" : "fines"}
+                    </span>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const lines = filteredSlots.map((s, idx) => {
+                      const d = formatShortDate(s.nextUnpaidDueDate) ?? "";
+                      const fineTxt = (s.unpaidFineAmount ?? 0) > 0 ? ` + Amende ${formatXAF(s.unpaidFineAmount!)}` : "";
+                      return `${idx + 1}. ${s.beneficiaryName} (${s.name})${d ? ` — ${d}` : ""}${fineTxt}`;
+                    });
+                    handleCopy(lines.join("\n"), "unpaid-list");
+                  }}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-100 text-slate-800 font-bold cursor-pointer self-start sm:self-auto"
+                >
+                  <span className="material-symbols-outlined text-[14px]">
+                    {copiedKey === "unpaid-list" ? "check" : "content_copy"}
+                  </span>
+                  <span>
+                    {copiedKey === "unpaid-list"
+                      ? lang === "fr"
+                        ? "Liste copiée !"
+                        : "List copied!"
+                      : lang === "fr"
+                        ? "Copier la liste"
+                        : "Copy list"}
+                  </span>
+                </button>
+              </div>
+            )}
 
             <div className="bg-surface rounded-xl shadow-[0px_4px_20px_rgba(30,41,59,0.05)] border border-outline-variant/30 overflow-hidden divide-y divide-outline-variant/20">
               {filteredSlots.length === 0 ? (
@@ -2557,7 +2717,7 @@ export function ContributionDetailClient({ tontineSessionId, lang }: { tontineSe
                         </Link>
                       </div>
 
-                      <div className="flex items-center gap-1.5 flex-shrink-0">
+                      <div className="flex items-center gap-1.5 flex-shrink-0 flex-wrap justify-end">
                         {s.officialPosition && (
                           <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-primary/10 text-primary">
                             #{s.officialPosition}
@@ -2577,9 +2737,25 @@ export function ContributionDetailClient({ tontineSessionId, lang }: { tontineSe
                             <span className="material-symbols-outlined text-[13px]">add_photo_alternate</span>
                             <span>{lang === "fr" ? "Preuve" : "Proof"}</span>
                           </button>
+                        ) : s.isOverdue ? (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full font-label-sm text-[11px] font-bold bg-red-100 text-red-900 border border-red-300">
+                            <span className="material-symbols-outlined text-[12px]">schedule</span>
+                            <span>
+                              {lang === "fr" ? "En retard" : "Overdue"}
+                              {s.nextUnpaidDueDate ? ` · ${formatShortDate(s.nextUnpaidDueDate)}` : ""}
+                              {(s.overdueRoundsCount ?? 0) > 1 ? ` (${s.overdueRoundsCount})` : ""}
+                            </span>
+                          </span>
                         ) : (
                           <span className="inline-flex items-center px-2 py-0.5 rounded-full font-label-sm text-[11px] font-bold bg-amber-50 text-amber-900 border border-amber-200">
-                            {t("unpaidStatus")}
+                            {s.nextUnpaidDueDate
+                              ? `${lang === "fr" ? "En attente" : "Pending"} · ${formatShortDate(s.nextUnpaidDueDate)}`
+                              : t("unpaidStatus")}
+                          </span>
+                        )}
+                        {(s.unpaidFineAmount ?? 0) > 0 && (
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-red-50 text-red-800 border border-red-200">
+                            {lang === "fr" ? "Amende" : "Fine"}: {formatXAF(s.unpaidFineAmount!)}
                           </span>
                         )}
                       </div>
