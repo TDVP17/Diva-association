@@ -13,6 +13,10 @@ import {
   InsufficientWalletBalanceError,
 } from "@/lib/wallet-ledger";
 import { sendPayout, FapshiPayoutError } from "@/lib/fapshi-payout";
+import {
+  reconcilePendingFapshiWithdrawals,
+  settleOrRefundFapshiWithdrawal,
+} from "@/lib/wallet-withdrawal-reconcile";
 import { fapshiMediumFor } from "@/lib/mobile-money-provider";
 import { scheduleInAppNotifications } from "@/lib/notifications/dispatch";
 import { sendEmailSafe } from "@/lib/email/resend";
@@ -29,19 +33,39 @@ const withdrawSchema = z.object({
   pin: z.string().regex(/^\d{4}$/, "Veuillez saisir votre code PIN à 4 chiffres."),
 });
 
-export async function GET() {
+export async function GET(request: Request) {
   const session = await auth();
   if (!session?.user?.id) {
     return NextResponse.json({ error: "Non autorisé" }, { status: 401 });
   }
 
-  const withdrawals = await prisma.walletWithdrawal.findMany({
-    where: { userId: session.user.id },
-    orderBy: { createdAt: "desc" },
-    take: 30,
-  });
+  const url = new URL(request.url);
+  const checkWithdrawalId = url.searchParams.get("withdrawalId")?.trim();
+  const checkTransId = url.searchParams.get("transId")?.trim();
+
+  if (checkWithdrawalId || checkTransId) {
+    await settleOrRefundFapshiWithdrawal({
+      withdrawalId: checkWithdrawalId || undefined,
+      transId: checkTransId || undefined,
+    }).catch(() => {});
+  } else {
+    await reconcilePendingFapshiWithdrawals({ userId: session.user.id }).catch(() => {});
+  }
+
+  const [userRow, withdrawals] = await Promise.all([
+    prisma.user.findUnique({
+      where: { id: session.user.id },
+      select: { walletBalance: true },
+    }),
+    prisma.walletWithdrawal.findMany({
+      where: { userId: session.user.id },
+      orderBy: { createdAt: "desc" },
+      take: 30,
+    }),
+  ]);
 
   return NextResponse.json({
+    walletBalance: Number(userRow?.walletBalance || 0),
     withdrawals: withdrawals.map((w) => ({
       id: w.id,
       amount: Number(w.amount),
@@ -217,10 +241,14 @@ export async function POST(request: Request) {
   const accountName = (method.accountName || user.name).trim();
   const threshold = limits.withdrawalApprovalThreshold ?? 50_000;
   const requiresAdminApproval = amount >= threshold;
+  const hasFapshiPayout = Boolean(
+    process.env.FAPSHI_PAYOUT_API_USER && process.env.FAPSHI_PAYOUT_API_KEY,
+  );
 
   // 4. Atomic debit + create WalletWithdrawal
   let withdrawal;
   let balanceAfter = 0;
+  let debitTransactionId = "";
 
   try {
     const result = await prisma.$transaction(async (tx) => {
@@ -228,6 +256,7 @@ export async function POST(request: Request) {
         userId,
         amount,
         fee: 0, // 0% fees for the member per Cahier des Charges
+        status: !requiresAdminApproval && hasFapshiPayout ? "PENDING" : "COMPLETED",
         type: "WITHDRAWAL",
         description: requiresAdminApproval
           ? `Demande de retrait vers ${method.provider} ${method.phone} (en attente validation Admin)`
@@ -252,11 +281,12 @@ export async function POST(request: Request) {
         },
       });
 
-      return { created, balanceAfter: debit.balanceAfter };
+      return { created, balanceAfter: debit.balanceAfter, debitTransactionId: debit.transactionId };
     });
 
     withdrawal = result.created;
     balanceAfter = result.balanceAfter;
+    debitTransactionId = result.debitTransactionId;
   } catch (err) {
     if (err instanceof InsufficientWalletBalanceError) {
       return NextResponse.json({ error: err.message }, { status: 400 });
@@ -341,10 +371,6 @@ export async function POST(request: Request) {
   }
 
   // 5B. < 50,000 FCFA -> Instant automated Fapshi payout
-  const hasFapshiPayout = Boolean(
-    process.env.FAPSHI_PAYOUT_API_USER && process.env.FAPSHI_PAYOUT_API_KEY,
-  );
-
   let fapshiTransId: string;
   if (hasFapshiPayout) {
     try {
@@ -364,16 +390,24 @@ export async function POST(request: Request) {
           where: { id: withdrawal.id },
           data: {
             status: "FAILED",
+            reversedAt: new Date(),
             rejectionReason:
               err instanceof FapshiPayoutError
                 ? err.message
                 : "Échec du transfert Fapshi Payout",
           },
         });
+        if (debitTransactionId) {
+          await tx.walletTransaction.update({
+            where: { id: debitTransactionId },
+            data: { status: "FAILED" },
+          });
+        }
         await creditWalletTx(tx, {
           userId,
           amount,
           type: "REFUND",
+          reference: `REF-WDR-${withdrawal.id.slice(-12).toUpperCase()}`,
           description: `Remboursement automatique suite à l'échec du retrait ${method.phone}`,
           metadata: { withdrawalId: withdrawal.id },
         });
@@ -389,6 +423,76 @@ export async function POST(request: Request) {
         { status: 502 },
       );
     }
+
+    await prisma.$transaction([
+      prisma.walletWithdrawal.update({
+        where: { id: withdrawal.id },
+        data: {
+          status: "AUTO_PROCESSED",
+          fapshiTransId,
+        },
+      }),
+      ...(debitTransactionId
+        ? [
+            prisma.walletTransaction.update({
+              where: { id: debitTransactionId },
+              data: { fapshiTxRef: fapshiTransId },
+            }),
+          ]
+        : []),
+    ]);
+
+    // Fapshi /payout responds synchronously before MTN/Orange settles (usually 1-2 mins later).
+    // Pause briefly and check live status: if Fapshi already failed, refund immediately!
+    await new Promise((r) => setTimeout(r, 1500));
+    const liveRes = await settleOrRefundFapshiWithdrawal({
+      withdrawalId: withdrawal.id,
+      transId: fapshiTransId,
+    });
+
+    if (liveRes.status === "FAILED" || liveRes.status === "EXPIRED") {
+      return NextResponse.json(
+        {
+          error: `Le virement opérateur a échoué (${liveRes.reason || "Fapshi"}). Les ${formatXAF(amount)} ont été automatiquement recrédités sur votre Portefeuille.`,
+          refunded: true,
+          newBalance: liveRes.newBalance ?? balanceAfter + amount,
+        },
+        { status: 502 },
+      );
+    }
+
+    if (liveRes.status === "COMPLETED") {
+      return NextResponse.json({
+        ok: true,
+        withdrawalId: withdrawal.id,
+        status: "COMPLETED",
+        requiresAdminApproval: false,
+        fapshiTransId,
+        newBalance: balanceAfter,
+        message: `Retrait automatique de ${formatXAF(amount)} effectué avec succès vers ${method.provider} ${method.phone} (0 % de frais) !`,
+      });
+    }
+
+    await logAudit({
+      actorId: userId,
+      actorRole: session.user.role,
+      action: "wallet_withdrawal_auto_initiated",
+      targetType: "WalletWithdrawal",
+      targetId: withdrawal.id,
+      metadata: { amount, phone: method.phone, provider: method.provider, fapshiTransId },
+      request,
+    });
+
+    return NextResponse.json({
+      ok: true,
+      withdrawalId: withdrawal.id,
+      status: "AUTO_PROCESSED",
+      pendingConfirmation: true,
+      requiresAdminApproval: false,
+      fapshiTransId,
+      newBalance: balanceAfter,
+      message: `Transfert de ${formatXAF(amount)} envoyé vers ${method.provider} ${method.phone}. Confirmation opérateur en cours (remboursement automatique en cas d'échec)...`,
+    });
   } else {
     fapshiTransId = `AUTO-LOCAL-${withdrawal.id.slice(-8).toUpperCase()}`;
   }

@@ -164,20 +164,26 @@ export function AdminWithdrawalsClient({
                   <span className="text-base font-extrabold text-slate-900">{formatXAF(w.amount)}</span>
                   <span
                     className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
-                      w.status === "PENDING_ADMIN"
+                      w.status === "PENDING_ADMIN" ||
+                      w.status === "AUTO_PROCESSED" ||
+                      w.status === "APPROVED"
                         ? "bg-amber-100 text-amber-900"
-                        : w.status === "COMPLETED" || w.status === "AUTO_PROCESSED"
+                        : w.status === "COMPLETED"
                           ? "bg-emerald-100 text-emerald-800"
                           : "bg-red-100 text-red-700"
                     }`}
                   >
                     {w.status === "PENDING_ADMIN"
                       ? "En attente Admin"
-                      : w.status === "COMPLETED"
-                        ? "Viré"
-                        : w.status === "REJECTED"
-                          ? "Refusé & Remboursé"
-                          : w.status}
+                      : w.status === "AUTO_PROCESSED" || w.status === "APPROVED"
+                        ? "En cours Fapshi"
+                        : w.status === "COMPLETED"
+                          ? "Viré"
+                          : w.status === "FAILED"
+                            ? "Échoué & Remboursé"
+                            : w.status === "REJECTED"
+                              ? "Refusé & Remboursé"
+                              : w.status}
                   </span>
                 </div>
                 <p className="text-xs font-bold text-slate-800">

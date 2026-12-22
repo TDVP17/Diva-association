@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { requireAdmin } from "@/lib/require-admin";
 import { creditWalletTx } from "@/lib/wallet-ledger";
 import { sendPayout, FapshiPayoutError } from "@/lib/fapshi-payout";
+import { settleOrRefundFapshiWithdrawal } from "@/lib/wallet-withdrawal-reconcile";
 import { checkFinancialServiceAvailability } from "@/lib/financial-service-control";
 import { fapshiMediumFor } from "@/lib/mobile-money-provider";
 import { scheduleInAppNotifications } from "@/lib/notifications/dispatch";
@@ -196,11 +197,10 @@ export async function PATCH(
 
   // APPROVE
   let fapshiTransId: string;
-  if (
+  const usesFapshi =
     parsed.data.channel === "FAPSHI" &&
-    process.env.FAPSHI_PAYOUT_API_USER &&
-    process.env.FAPSHI_PAYOUT_API_KEY
-  ) {
+    Boolean(process.env.FAPSHI_PAYOUT_API_USER && process.env.FAPSHI_PAYOUT_API_KEY);
+  if (usesFapshi) {
     const serviceCheck = await checkFinancialServiceAvailability({
       provider: withdrawal.provider,
       direction: "OUT",
@@ -239,6 +239,60 @@ export async function PATCH(
     }
   } else {
     fapshiTransId = `ADMIN-DIRECT-${withdrawal.id.slice(-8).toUpperCase()}`;
+  }
+
+  if (usesFapshi) {
+    await prisma.walletWithdrawal.update({
+      where: { id: withdrawal.id },
+      data: {
+        status: "APPROVED",
+        fapshiTransId,
+        approvedByAdminId: admin.user.id,
+        approvedAt: new Date(),
+      },
+    });
+    const wWindowStart = new Date(withdrawal.createdAt.getTime() - 10_000);
+    const wWindowEnd = new Date(withdrawal.createdAt.getTime() + 10_000);
+    await prisma.walletTransaction.updateMany({
+      where: {
+        userId: withdrawal.userId,
+        type: "WITHDRAWAL",
+        amount: withdrawal.amount,
+        createdAt: { gte: wWindowStart, lte: wWindowEnd },
+      },
+      data: { status: "PENDING", fapshiTxRef: fapshiTransId },
+    });
+
+    await new Promise((r) => setTimeout(r, 1500));
+    const liveRes = await settleOrRefundFapshiWithdrawal({
+      withdrawalId: withdrawal.id,
+      transId: fapshiTransId,
+    });
+    if (liveRes.status === "FAILED" || liveRes.status === "EXPIRED") {
+      return NextResponse.json(
+        {
+          error: `Le virement Fapshi a échoué (${liveRes.reason || "échec opérateur"}). Le solde du membre a été recrédité automatiquement.`,
+          refunded: true,
+        },
+        { status: 502 },
+      );
+    }
+
+    await logAudit({
+      actorId: admin.user.id,
+      actorRole: admin.user.role,
+      action: "wallet_withdrawal_approved",
+      targetType: "WalletWithdrawal",
+      targetId: withdrawal.id,
+      metadata: { amount, channel: parsed.data.channel, fapshiTransId, finalStatus: liveRes.status },
+      request,
+    });
+
+    return NextResponse.json({
+      ok: true,
+      status: liveRes.status === "COMPLETED" ? "COMPLETED" : "APPROVED",
+      fapshiTransId,
+    });
   }
 
   await prisma.walletWithdrawal.update({

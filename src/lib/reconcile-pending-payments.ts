@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { processFapshiTransaction } from "@/lib/process-fapshi-transaction";
 import { settlePendingFapshiDeposit } from "@/lib/wallet-reconcile";
+import { reconcilePendingFapshiWithdrawals } from "@/lib/wallet-withdrawal-reconcile";
 
 export interface ReconcilePendingOptions {
   /** Scope pending checks to a single user (member pages / fines / wallet). */
@@ -121,6 +122,13 @@ export async function reconcilePendingPayments(
         console.warn(`[reconcile] error checking wallet topup ${tx.fapshiTxRef}:`, err);
       }
     }
+
+    const wRes = await reconcilePendingFapshiWithdrawals({
+      userId: options.userId,
+      maxAgeHours,
+    }).catch(() => ({ checked: 0, confirmed: 0, refunded: 0 }));
+    checked += wRes.checked;
+    settled += wRes.confirmed + wRes.refunded;
   }
 
   return { checked, settled };

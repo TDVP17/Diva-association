@@ -173,6 +173,16 @@ export function WalletClient({
   const [withdrawing, setWithdrawing] = useState(false);
   const [withdrawError, setWithdrawError] = useState<string | null>(null);
   const [withdrawSuccess, setWithdrawSuccess] = useState<string | null>(null);
+  const [pendingWithdrawalId, setPendingWithdrawalId] = useState<string | null>(
+    () =>
+      initialWithdrawals.find(
+        (w) => w.status === "AUTO_PROCESSED" || w.status === "APPROVED",
+      )?.id ?? null,
+  );
+  const [withdrawalNotice, setWithdrawalNotice] = useState<{
+    type: "error" | "success";
+    text: string;
+  } | null>(null);
 
   // PIN modal state
   const [isPinOpen, setIsPinOpen] = useState(false);
@@ -217,6 +227,138 @@ export function WalletClient({
         .catch(() => {});
     }
   }, [isPinOpen]);
+
+  // Poll pending Fapshi withdrawal so asynchronous operator failure refunds immediately in UI
+  useEffect(() => {
+    if (!pendingWithdrawalId) return;
+    let cancelled = false;
+    let attempts = 0;
+
+    const pollWithdrawal = async () => {
+      attempts += 1;
+      try {
+        const res = await fetch(
+          `/api/wallet/withdraw?withdrawalId=${encodeURIComponent(pendingWithdrawalId)}`,
+          { cache: "no-store" },
+        );
+        if (!res.ok || cancelled) return;
+        const data = await res.json();
+        const item = Array.isArray(data.withdrawals)
+          ? (data.withdrawals as WithdrawalItem[]).find((w) => w.id === pendingWithdrawalId)
+          : undefined;
+        if (!item || cancelled) return;
+
+        if (item.status === "FAILED" || item.status === "REJECTED") {
+          setWithdrawals((prev) =>
+            prev.map((w) => (w.id === item.id ? { ...w, ...item } : w)),
+          );
+          if (typeof data.walletBalance === "number") {
+            setBalance(data.walletBalance);
+          }
+          const nowStr = new Date().toLocaleString(lang === "en" ? "en-US" : "fr-FR", {
+            day: "numeric",
+            month: "short",
+            year: "numeric",
+            hour: "2-digit",
+            minute: "2-digit",
+          });
+          setOperations((prev) => {
+            const updated = prev.map((op) =>
+              op.id === `wop-${item.id}` || op.id === item.id
+                ? {
+                    ...op,
+                    title: lang === "en" ? "Withdrawal failed" : "Retrait échoué",
+                    status: lang === "en" ? "Failed · Refunded" : "Échoué · Remboursé",
+                  }
+                : op,
+            );
+            const refundId = `wrefund-${item.id}`;
+            const refundRef = `REF-WDR-${item.id.slice(-12).toUpperCase()}`;
+            if (updated.some((op) => op.id === refundId || op.txRef === refundRef)) {
+              return updated;
+            }
+            return [
+              {
+                id: refundId,
+                type: "REFUND",
+                direction: "IN",
+                title:
+                  lang === "en"
+                    ? "Failed withdrawal refund"
+                    : "Remboursement retrait échoué",
+                subtitle: `${item.provider} · ${item.phone}`,
+                amount: item.amount,
+                formattedAmount: `+ ${formatXAF(item.amount)}`,
+                fee: 0,
+                date: nowStr,
+                timestamp: Date.now(),
+                status: lang === "en" ? "Confirmed" : "Validé",
+                payerPhone: item.phone,
+                phoneLabel: lang === "en" ? "Recipient phone" : "Tél. destinataire",
+                txRef: refundRef,
+                balanceAfter:
+                  typeof data.walletBalance === "number" ? data.walletBalance : undefined,
+              },
+              ...updated,
+            ];
+          });
+          setWithdrawalNotice({
+            type: "error",
+            text:
+              lang === "en"
+                ? `Your ${formatXAF(item.amount)} Mobile Money payout failed and was refunded to your wallet.`
+                : `Votre retrait Mobile Money de ${formatXAF(item.amount)} a échoué côté opérateur et a été remboursé dans votre portefeuille.`,
+          });
+          setPendingWithdrawalId(null);
+          router.refresh();
+          return;
+        }
+
+        if (item.status === "COMPLETED") {
+          setWithdrawals((prev) =>
+            prev.map((w) => (w.id === item.id ? { ...w, ...item } : w)),
+          );
+          if (typeof data.walletBalance === "number") {
+            setBalance(data.walletBalance);
+          }
+          setOperations((prev) =>
+            prev.map((op) =>
+              op.id === `wop-${item.id}` || op.id === item.id
+                ? {
+                    ...op,
+                    title: lang === "en" ? "Withdrawal completed" : "Retrait effectué",
+                    status: lang === "en" ? "Confirmed" : "Validé",
+                  }
+                : op,
+            ),
+          );
+          setWithdrawalNotice({
+            type: "success",
+            text:
+              lang === "en"
+                ? `Your ${formatXAF(item.amount)} withdrawal was confirmed.`
+                : `Votre retrait de ${formatXAF(item.amount)} a été confirmé.`,
+          });
+          setPendingWithdrawalId(null);
+          router.refresh();
+          return;
+        }
+      } catch {
+        // Ignore transient network errors during polling
+      }
+      if (attempts >= 15 && !cancelled) {
+        setPendingWithdrawalId(null);
+      }
+    };
+
+    const initialTimer = setTimeout(pollWithdrawal, 2500);
+    const interval = setInterval(pollWithdrawal, 5000);
+    return () => {
+      cancelled = true;
+      clearTimeout(initialTimer);
+      clearInterval(interval);
+    };
+  }, [pendingWithdrawalId, lang, router]);
 
   // Fee calculations & live operator detection for top-up + global operator suspension check
   const feeRate = initialFeePercentage / 100;
@@ -593,6 +735,11 @@ export function WalletClient({
       setWithdrawSuccess(data.message);
       setWithdrawPin("");
 
+      const isPendingFapshi = Boolean(data.pendingConfirmation);
+      if (isPendingFapshi && data.withdrawalId) {
+        setPendingWithdrawalId(String(data.withdrawalId));
+      }
+
       const chosen = approvedMethods.find((m) => m.id === selectedMethodId);
       if (chosen) {
         setWithdrawals((prev) => [
@@ -611,16 +758,38 @@ export function WalletClient({
 
         setOperations((prev) => [
           {
-            id: `wop-${Date.now()}`,
+            id: data.withdrawalId ? `wop-${data.withdrawalId}` : `wop-${Date.now()}`,
             type: "WITHDRAWAL",
             direction: "OUT",
-            title: data.requiresAdminApproval ? "Retrait (en attente Admin)" : "Retrait effectué",
+            title: data.requiresAdminApproval
+              ? lang === "en"
+                ? "Withdrawal (pending Admin)"
+                : "Retrait (en attente Admin)"
+              : isPendingFapshi
+                ? lang === "en"
+                  ? "Withdrawal pending"
+                  : "Retrait en cours"
+                : lang === "en"
+                  ? "Withdrawal completed"
+                  : "Retrait effectué",
             subtitle: `${chosen.provider} · ${chosen.phone} (0% frais)`,
             amount: withdrawAmount,
             formattedAmount: `- ${formatXAF(withdrawAmount)}`,
             fee: 0,
             date: formatNowDateTime(),
             timestamp: Date.now(),
+            status:
+              data.requiresAdminApproval || isPendingFapshi
+                ? lang === "en"
+                  ? "Pending"
+                  : "En cours"
+                : lang === "en"
+                  ? "Confirmed"
+                  : "Validé",
+            payerPhone: chosen.phone,
+            phoneLabel: lang === "en" ? "Recipient phone" : "Tél. destinataire",
+            txRef: data.fapshiTransId || data.withdrawalId || undefined,
+            balanceAfter: typeof data.newBalance === "number" ? data.newBalance : undefined,
           },
           ...prev,
         ]);
@@ -791,6 +960,25 @@ export function WalletClient({
               </span>
             </button>
           </div>
+
+          {withdrawalNotice && (
+            <div
+              className={`rounded-xl px-3 py-2 text-xs font-semibold flex items-center justify-between gap-2 border ${
+                withdrawalNotice.type === "error"
+                  ? "bg-red-50 text-red-800 border-red-200"
+                  : "bg-emerald-50 text-emerald-800 border-emerald-200"
+              }`}
+            >
+              <span>{withdrawalNotice.text}</span>
+              <button
+                type="button"
+                onClick={() => setWithdrawalNotice(null)}
+                className="text-[11px] font-bold opacity-70 hover:opacity-100 cursor-pointer shrink-0"
+              >
+                ✕
+              </button>
+            </div>
+          )}
 
           {/* ── Carte principale du solde (Vert Foncé DIVA Asso) ── */}
           <div className="bg-[#0b3d2e] rounded-2xl p-4 sm:p-5 text-white shadow-lg relative overflow-hidden flex flex-col gap-3 border border-emerald-900/40">
@@ -1130,7 +1318,15 @@ export function WalletClient({
                         >
                           {op.formattedAmount}
                         </span>
-                        <span className="block text-[9px] font-bold text-emerald-800">
+                        <span
+                          className={`block text-[9px] font-bold ${
+                            op.status?.includes("Échoué") || op.status?.includes("Failed")
+                              ? "text-red-600"
+                              : op.status === "En cours" || op.status === "Pending"
+                                ? "text-amber-600"
+                                : "text-emerald-800"
+                          }`}
+                        >
                           {op.status}
                         </span>
                       </div>

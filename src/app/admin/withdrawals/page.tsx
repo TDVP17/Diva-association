@@ -1,11 +1,14 @@
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin } from "@/lib/require-admin";
+import { reconcilePendingFapshiWithdrawals } from "@/lib/wallet-withdrawal-reconcile";
 import { AdminWithdrawalsClient, type AdminWithdrawalRow } from "./admin-withdrawals-client";
 
 export default async function AdminWithdrawalsPage() {
   const admin = await requireAdmin();
   if (!admin) redirect("/dashboard");
+
+  await reconcilePendingFapshiWithdrawals().catch(() => {});
 
   const withdrawals = await prisma.walletWithdrawal.findMany({
     include: {

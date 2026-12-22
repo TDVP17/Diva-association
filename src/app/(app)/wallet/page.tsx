@@ -7,6 +7,7 @@ import { getWithdrawalLockStatus } from "@/lib/wallet-pin";
 import { getEffectiveWithdrawalLimits } from "@/lib/withdrawal-limits";
 import { getFallbackPaymentConfig } from "@/lib/fallback-payment-config";
 import { syncLoanPenaltiesForUser } from "@/lib/loans";
+import { reconcilePendingFapshiWithdrawals } from "@/lib/wallet-withdrawal-reconcile";
 import { isUserWalletWithdrawalBlocked } from "@/lib/wallet-withdrawal-blocks";
 import { getBeneficiaryFeeShareRatio } from "@/lib/private-tontine-finance";
 import { WalletClient } from "./wallet-client";
@@ -22,7 +23,10 @@ export default async function WalletPage() {
   const userId = session.user.id;
   const lang = await getLang();
 
-  await syncLoanPenaltiesForUser(userId).catch(() => { });
+  await Promise.all([
+    syncLoanPenaltiesForUser(userId).catch(() => {}),
+    reconcilePendingFapshiWithdrawals({ userId }).catch(() => {}),
+  ]);
 
   const [
     walletData,

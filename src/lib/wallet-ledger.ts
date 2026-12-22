@@ -24,6 +24,7 @@ export interface WalletLedgerInput {
   amount: number;
   type: WalletTransactionType;
   description: string;
+  status?: string;
   fee?: number;
   reference?: string;
   fapshiTxRef?: string | null;
@@ -76,7 +77,7 @@ export async function creditWalletTx(
       balanceBefore,
       balanceAfter,
       reference,
-      status: "COMPLETED",
+      status: input.status ?? "COMPLETED",
       type: input.type,
       description: input.description,
       fapshiTxRef: input.fapshiTxRef ?? null,
@@ -145,7 +146,7 @@ export async function debitWalletTx(
       balanceBefore,
       balanceAfter,
       reference,
-      status: "COMPLETED",
+      status: input.status ?? "COMPLETED",
       type: input.type,
       description: input.description,
       fapshiTxRef: input.fapshiTxRef ?? null,

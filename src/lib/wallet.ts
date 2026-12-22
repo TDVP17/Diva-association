@@ -138,7 +138,10 @@ export async function getUserWalletData(
     : {
         userId,
         createdAt: { gte: oneMonthAgo },
-        status: { in: ["SUCCESSFUL", "COMPLETED", "PAID"] },
+        OR: [
+          { status: { in: ["SUCCESSFUL", "COMPLETED", "PAID"] } },
+          { type: "WITHDRAWAL" as const, status: { in: ["PENDING", "FAILED"] } },
+        ],
       };
 
   // 1. Fetch wallet ledger, contributions, relative contributions, and payouts
@@ -309,9 +312,17 @@ export async function getUserWalletData(
               ? "Pot / Indemnity received"
               : "Cagnotte / Indemnité reçue"
             : tx.type === "WITHDRAWAL"
-              ? lang === "en"
-                ? "Withdrawal completed"
-                : "Retrait effectué"
+              ? tx.status === "PENDING"
+                ? lang === "en"
+                  ? "Withdrawal pending"
+                  : "Retrait en cours"
+                : tx.status === "FAILED"
+                  ? lang === "en"
+                    ? "Withdrawal failed"
+                    : "Retrait échoué"
+                  : lang === "en"
+                    ? "Withdrawal completed"
+                    : "Retrait effectué"
               : tx.type === "TRANSFER_IN"
                 ? lang === "en"
                   ? "Transfer received"
@@ -351,7 +362,15 @@ export async function getUserWalletData(
           ? lang === "en"
             ? "Confirmed"
             : "Validé"
-          : tx.status,
+          : tx.status === "PENDING"
+            ? lang === "en"
+              ? "Pending"
+              : "En cours"
+            : tx.status === "FAILED"
+              ? lang === "en"
+                ? "Failed · Refunded"
+                : "Échoué · Remboursé"
+              : tx.status,
       beneficiaryName: metaBeneficiary || user.name,
       payerPhone: resolvedPhone,
       phoneLabel: resolvedPhone ? resolvedPhoneLabel : null,
