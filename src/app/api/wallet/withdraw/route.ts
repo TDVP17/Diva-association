@@ -3,7 +3,6 @@ import { z } from "zod";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import {
-  AUTO_WITHDRAWAL_LIMIT_XAF,
   verifyWalletPin,
   getWithdrawalLockStatus,
 } from "@/lib/wallet-pin";

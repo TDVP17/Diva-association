@@ -183,6 +183,7 @@ export function WalletClient({
     type: "error" | "success";
     text: string;
   } | null>(null);
+  const [withdrawalPollNonce, setWithdrawalPollNonce] = useState(0);
 
   // PIN modal state
   const [isPinOpen, setIsPinOpen] = useState(false);
@@ -228,13 +229,21 @@ export function WalletClient({
     }
   }, [isPinOpen]);
 
-  // Poll pending Fapshi withdrawal so asynchronous operator failure refunds immediately in UI
+  // Poll pending Fapshi withdrawal so asynchronous operator failure refunds immediately in UI.
+  // Respects Fapshi's 6 req/min limit (11s interval) and covers up to ~6 min (MTN/Orange can take 2-3 min).
   useEffect(() => {
     if (!pendingWithdrawalId) return;
     let cancelled = false;
     let attempts = 0;
+    let inFlight = false;
+    let lastCheckedAt = 0;
 
     const pollWithdrawal = async () => {
+      if (cancelled || inFlight) return;
+      const now = Date.now();
+      if (now - lastCheckedAt < 5000) return;
+      inFlight = true;
+      lastCheckedAt = now;
       attempts += 1;
       try {
         const res = await fetch(
@@ -345,20 +354,32 @@ export function WalletClient({
         }
       } catch {
         // Ignore transient network errors during polling
+      } finally {
+        inFlight = false;
       }
-      if (attempts >= 15 && !cancelled) {
+      if (attempts >= 33 && !cancelled) {
         setPendingWithdrawalId(null);
       }
     };
 
-    const initialTimer = setTimeout(pollWithdrawal, 2500);
-    const interval = setInterval(pollWithdrawal, 5000);
+    const handleVisibilityOrFocus = () => {
+      if (document.visibilityState === "visible") {
+        void pollWithdrawal();
+      }
+    };
+
+    const initialTimer = setTimeout(pollWithdrawal, withdrawalPollNonce > 0 ? 50 : 6000);
+    const interval = setInterval(pollWithdrawal, 11000);
+    window.addEventListener("focus", handleVisibilityOrFocus);
+    document.addEventListener("visibilitychange", handleVisibilityOrFocus);
     return () => {
       cancelled = true;
       clearTimeout(initialTimer);
       clearInterval(interval);
+      window.removeEventListener("focus", handleVisibilityOrFocus);
+      document.removeEventListener("visibilitychange", handleVisibilityOrFocus);
     };
-  }, [pendingWithdrawalId, lang, router]);
+  }, [pendingWithdrawalId, withdrawalPollNonce, lang, router]);
 
   // Fee calculations & live operator detection for top-up + global operator suspension check
   const feeRate = initialFeePercentage / 100;
@@ -960,6 +981,23 @@ export function WalletClient({
               </span>
             </button>
           </div>
+
+          {pendingWithdrawalId && (
+            <div className="rounded-xl px-3 py-2 text-xs font-semibold flex items-center justify-between gap-2 border bg-amber-50 text-amber-900 border-amber-200">
+              <span>
+                {lang === "en"
+                  ? "Mobile Money payout verification in progress (can take 2–3 min). Auto-refunded if it fails."
+                  : "Virement Mobile Money en cours de vérification (2 à 3 min max). Remboursement automatique en cas d'échec."}
+              </span>
+              <button
+                type="button"
+                onClick={() => setWithdrawalPollNonce((n) => n + 1)}
+                className="text-[11px] font-bold underline underline-offset-2 shrink-0 cursor-pointer"
+              >
+                {lang === "en" ? "Check now" : "Vérifier"}
+              </button>
+            </div>
+          )}
 
           {withdrawalNotice && (
             <div
