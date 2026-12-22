@@ -2186,13 +2186,24 @@ async function checkAndTriggerMilestone100Percent(
       return;
     }
 
+    const { data: sessInfo } = await supabase
+      .from("tontine_sessions")
+      .select("isPrivate, creatorId, privateAdditionalFeePayoutPct")
+      .eq("id", sessionId)
+      .maybeSingle<{
+        isPrivate: boolean;
+        creatorId: string | null;
+        privateAdditionalFeePayoutPct: number | null;
+      }>();
+
+    const isPrivateSession = Boolean(sessInfo?.isPrivate);
     const designated = existingRoundPayout
       ? approvedList.find((s) => s.id === existingRoundPayout.membershipSlotId)
       : approvedList
           .filter(
             (s) =>
               s.officialPosition !== null &&
-              s.ballDrawn !== null &&
+              (isPrivateSession || s.ballDrawn !== null) &&
               (!s.payouts ||
                 !s.payouts.some(
                   (p) =>
@@ -2212,7 +2223,14 @@ async function checkAndTriggerMilestone100Percent(
 
     const paidAmount = paidList.reduce((sum, c) => sum + Number(c.amountPaid || 0), 0);
     const paidFees = paidList.reduce((sum, c) => sum + Number(c.feePaid || 0), 0);
-    const pot = Math.round(paidAmount + 0.25 * paidFees);
+    const feeRatio = isPrivateSession
+      ? Math.max(0, Math.min(100, Math.round(Number(sessInfo?.privateAdditionalFeePayoutPct ?? 100)))) / 100
+      : 0.25;
+    const collectedBeneficiaryFee = Math.round(paidFees * feeRatio);
+    const collectedCreatorFee = isPrivateSession
+      ? Math.max(0, Math.round(paidFees) - collectedBeneficiaryFee)
+      : 0;
+    const pot = Math.round(paidAmount) + collectedBeneficiaryFee;
 
     const beneficiaryUser = designated.memberships.users;
     const nowIso = new Date().toISOString();
@@ -2321,7 +2339,7 @@ async function checkAndTriggerMilestone100Percent(
     if (!claimed) return;
 
     if (creditNow > 0) {
-      await creditWalletEdge(supabase, {
+      const credited = await creditWalletEdge(supabase, {
         userId: beneficiaryUser.id,
         amount: creditNow,
         description: isStage2Supplement
@@ -2335,6 +2353,55 @@ async function checkAndTriggerMilestone100Percent(
         },
         refPrefix: "PAY",
       });
+      if (!credited) {
+        console.error(
+          `[fapshi-pay] creditWalletEdge failed for payout ${targetPayoutId} (${creditNow} FCFA), rolling back payout status`,
+        );
+        if (existingPayout) {
+          await supabase
+            .from("payouts")
+            .update({
+              status: existingPayout.status,
+              pot: prevPot,
+              deducted: prevDeducted,
+              netPayout: prevNetPayout,
+              releasedAt: existingPayout.releasedAt,
+              memberConfirmedAt: null,
+            })
+            .eq("id", existingPayout.id);
+        } else {
+          await supabase.from("payouts").delete().eq("id", targetPayoutId);
+        }
+        return;
+      }
+    }
+
+    if (isPrivateSession && sessInfo?.creatorId && collectedCreatorFee > 0) {
+      const { data: priorCreatorTxs } = await supabase
+        .from("wallet_transactions")
+        .select("amount, metadata")
+        .eq("userId", sessInfo.creatorId)
+        .eq("type", "PAYOUT");
+      const alreadyCreatorPaid = (priorCreatorTxs ?? [])
+        .filter((w: { metadata?: Record<string, unknown> | null }) =>
+          w.metadata?.payoutId === targetPayoutId && w.metadata?.role === "CREATOR_FEE",
+        )
+        .reduce((sum: number, w: { amount: number | string }) => sum + Number(w.amount || 0), 0);
+      const creatorDelta = Math.max(0, collectedCreatorFee - alreadyCreatorPaid);
+      if (creatorDelta > 0) {
+        await creditWalletEdge(supabase, {
+          userId: sessInfo.creatorId,
+          amount: creatorDelta,
+          description: `Complément part gestionnaire frais additionnels (${sessionLabel} · ${designated.beneficiaryName})`,
+          metadata: {
+            payoutId: targetPayoutId,
+            role: "CREATOR_FEE",
+            stage: isStage2Supplement ? "SUPPLEMENT" : "FULL",
+            tontineSessionId: sessionId,
+          },
+          refPrefix: "CRFEE",
+        });
+      }
     }
 
     const benLang: "fr" | "en" = beneficiaryUser.preferredLang === "en" ? "en" : "fr";
@@ -2820,20 +2887,24 @@ async function creditWalletEdge(
     const balanceBefore = Number(userRow.walletBalance ?? 0);
     const balanceAfter = balanceBefore + cleanAmount;
 
-    const { data: updatedRows } = await supabase
+    const { data: updatedRows, error: updErr } = await supabase
       .from("users")
       .update({
         walletBalance: balanceAfter,
-        updatedAt: new Date().toISOString(),
       })
       .eq("id", params.userId)
       .eq("walletBalance", userRow.walletBalance)
       .select("id");
 
+    if (updErr) {
+      console.error("[fapshi-pay] creditWalletEdge users update error:", updErr);
+      return false;
+    }
+
     if (updatedRows && updatedRows.length > 0) {
       const prefix = params.refPrefix ?? "IND";
       const ref = `${prefix}-${createId().slice(-10).toUpperCase()}`;
-      await supabase.from("wallet_transactions").insert({
+      const { error: wtErr } = await supabase.from("wallet_transactions").insert({
         id: createId(),
         userId: params.userId,
         amount: cleanAmount,
@@ -2847,6 +2918,9 @@ async function creditWalletEdge(
         metadata: params.metadata ?? null,
         createdAt: new Date().toISOString(),
       });
+      if (wtErr) {
+        console.error("[fapshi-pay] creditWalletEdge wallet_transactions insert error:", wtErr);
+      }
       return true;
     }
   }
@@ -3038,6 +3112,12 @@ async function creditLateBeneficiaryWithHalfFineEdge(
         },
       });
 
+      if (!credited && params.fineId) {
+        await supabase
+          .from("fines")
+          .update({ penaltyDistributedAt: null, updatedAt: new Date().toISOString() })
+          .eq("id", params.fineId);
+      }
       if (credited) {
         const benLang: "fr" | "en" = targetUser.preferredLang === "en" ? "en" : "fr";
         const firstName = targetUser.name.trim().split(/\s+/)[0] || targetUser.name;
