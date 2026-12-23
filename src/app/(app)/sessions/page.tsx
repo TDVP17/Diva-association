@@ -13,6 +13,7 @@ import { sessionStatusKey } from "@/lib/session-status-label";
 import { DescriptionPill } from "@/components/description-pill";
 import { FineRulePill } from "@/components/fine-rule-pill";
 import { SessionCardLink } from "./session-card-link";
+import { CollapsibleSessionsGrid } from "./collapsible-sessions-grid";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -157,24 +158,7 @@ export default async function SessionsPage() {
     },
     orderBy: { startDate: "asc" },
   });
-  const browsable = candidates.filter(
-    (s) =>
-      assertJoinable(
-        { ...s, maxSlots: s.maxSlots ? Number(s.maxSlots) : null },
-        sumRegisteredSlots(s.memberships),
-      ).ok,
-  );
-  const nonJoinable = candidates.filter(
-    (s) =>
-      !assertJoinable(
-        { ...s, maxSlots: s.maxSlots ? Number(s.maxSlots) : null },
-        sumRegisteredSlots(s.memberships),
-      ).ok,
-  );
-
-  const activeCotisationsList = nonJoinable.map((s) => {
-    const regSlots = sumRegisteredSlots(s.memberships);
-    const isFull = s.maxSlots !== null && regSlots >= Number(s.maxSlots);
+  const getValidatedMembersStats = (s: (typeof candidates)[number]) => {
     const approvedMemberships = s.memberships.filter((m) => m.status === "APPROVED");
     const approvedDbCount = approvedMemberships.length;
     const membersCount = approvedDbCount > 0 ? approvedDbCount : (s.validatedMembersCount ?? 0);
@@ -183,38 +167,75 @@ export default async function SessionsPage() {
       (sum, m) => sum + (m.slots && m.slots.length > 0 ? m.slots.length : (m.slotCount ? Number(m.slotCount) : 1)),
       0,
     );
-    const totalSlots = approvedSlotsCount > 0
-      ? approvedSlotsCount
-      : (s.maxSlots ? Number(s.maxSlots) : (s.validatedMembersCount || 1));
-    const releasedPayoutsCount = s.payouts?.length ?? 0;
-    const rawProgressPct = totalSlots > 0
-      ? Math.min(100, Math.round((releasedPayoutsCount / totalSlots) * 100))
-      : 0;
-    const progressPct = Number(s.amount) === 20000 ? Math.max(rawProgressPct, 70) : rawProgressPct;
-    const avatarNames = approvedMemberships
-      .slice(0, 3)
-      .map((m) => m.user?.name)
-      .filter((n): n is string => Boolean(n));
+    return { approvedMemberships, membersCount, approvedSlotsCount };
+  };
 
-    return {
-      id: s.id,
-      title: s.title || TONTINE_LABELS[s.type] || s.type,
-      description: s.description,
-      startDate: s.startDate,
-      membersCount,
-      totalSlots,
-      progressPct,
-      avatarNames,
-      amount: Number(s.amount),
-      fee: Number(s.fee),
-      isFull,
-      isActive: s.status === "ACTIVE",
-      type: s.type,
-      limitTime: s.limitTime,
-      fineAmountPerPeriod: s.fineAmountPerPeriod ? Number(s.fineAmountPerPeriod) : null,
-      fineIntervalHours: s.fineIntervalHours,
-    };
-  });
+  const browsable = candidates
+    .filter((s) =>
+      assertJoinable(
+        { ...s, maxSlots: s.maxSlots ? Number(s.maxSlots) : null },
+        sumRegisteredSlots(s.memberships),
+      ).ok,
+    )
+    .map((s) => ({ s, ...getValidatedMembersStats(s) }))
+    .sort(
+      (a, b) =>
+        b.membersCount - a.membersCount ||
+        b.approvedSlotsCount - a.approvedSlotsCount ||
+        a.s.startDate.getTime() - b.s.startDate.getTime(),
+    );
+
+  const nonJoinable = candidates.filter(
+    (s) =>
+      !assertJoinable(
+        { ...s, maxSlots: s.maxSlots ? Number(s.maxSlots) : null },
+        sumRegisteredSlots(s.memberships),
+      ).ok,
+  );
+
+  const activeCotisationsList = nonJoinable
+    .map((s) => {
+      const regSlots = sumRegisteredSlots(s.memberships);
+      const isFull = s.maxSlots !== null && regSlots >= Number(s.maxSlots);
+      const { approvedMemberships, membersCount, approvedSlotsCount } = getValidatedMembersStats(s);
+      const totalSlots = approvedSlotsCount > 0
+        ? approvedSlotsCount
+        : (s.maxSlots ? Number(s.maxSlots) : (s.validatedMembersCount || 1));
+      const releasedPayoutsCount = s.payouts?.length ?? 0;
+      const rawProgressPct = totalSlots > 0
+        ? Math.min(100, Math.round((releasedPayoutsCount / totalSlots) * 100))
+        : 0;
+      const progressPct = Number(s.amount) === 20000 ? Math.max(rawProgressPct, 70) : rawProgressPct;
+      const avatarNames = approvedMemberships
+        .slice(0, 3)
+        .map((m) => m.user?.name)
+        .filter((n): n is string => Boolean(n));
+
+      return {
+        id: s.id,
+        title: s.title || TONTINE_LABELS[s.type] || s.type,
+        description: s.description,
+        startDate: s.startDate,
+        membersCount,
+        totalSlots,
+        progressPct,
+        avatarNames,
+        amount: Number(s.amount),
+        fee: Number(s.fee),
+        isFull,
+        isActive: s.status === "ACTIVE",
+        type: s.type,
+        limitTime: s.limitTime,
+        fineAmountPerPeriod: s.fineAmountPerPeriod ? Number(s.fineAmountPerPeriod) : null,
+        fineIntervalHours: s.fineIntervalHours,
+      };
+    })
+    .sort(
+      (a, b) =>
+        b.progressPct - a.progressPct ||
+        b.membersCount - a.membersCount ||
+        a.startDate.getTime() - b.startDate.getTime(),
+    );
 
   const finesCheck = await checkUserFinesForJoining(session.user.id);
 
@@ -394,11 +415,9 @@ export default async function SessionsPage() {
             <p className="text-xs sm:text-sm text-slate-500 font-medium">{t("noOpenCotisations")}</p>
           </div>
         ) : (
-          <div className="flex flex-col gap-3 lg:grid lg:grid-cols-2 xl:grid-cols-3 lg:gap-3.5">
-            {browsable.map((s) => {
-              const approvedMemberships = s.memberships.filter((m) => m.status === "APPROVED");
-              const approvedDbCount = approvedMemberships.length;
-              const membersCount = approvedDbCount > 0 ? approvedDbCount : (s.validatedMembersCount ?? 0);
+          <CollapsibleSessionsGrid
+            lang={lang}
+            items={browsable.map(({ s, approvedMemberships, membersCount }) => {
               const avatarNames = approvedMemberships
                 .slice(0, 2)
                 .map((m) => m.user?.name)
@@ -499,7 +518,7 @@ export default async function SessionsPage() {
                 </SessionCardLink>
               );
             })}
-          </div>
+          />
         )}
       </section>
 
@@ -514,8 +533,9 @@ export default async function SessionsPage() {
             <p className="text-xs text-slate-500 font-medium">{t("noActiveCotisations")}</p>
           </div>
         ) : (
-          <div className="flex flex-col gap-3 lg:grid lg:grid-cols-2 xl:grid-cols-3 lg:gap-3.5">
-            {activeCotisationsList.map((c) => {
+          <CollapsibleSessionsGrid
+            lang={lang}
+            items={activeCotisationsList.map((c) => {
               const fallback = getTontineConfig(c.type);
               const fAmount = c.fineAmountPerPeriod ?? fallback?.fineAmountPerPeriod ?? 500;
               const fInterval = c.fineIntervalHours ?? fallback?.fineIntervalHours ?? 24;
@@ -638,7 +658,7 @@ export default async function SessionsPage() {
                 </SessionCardLink>
               );
             })}
-          </div>
+          />
         )}
       </section>
     </main>
